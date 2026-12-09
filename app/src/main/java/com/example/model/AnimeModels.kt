@@ -1,0 +1,148 @@
+package com.example.model
+
+import androidx.compose.ui.graphics.Color
+
+enum class EpisodeType {
+    CANON,
+    FILLER,
+    RECAP
+}
+
+enum class WatchStatus(val label: String) {
+    WATCHING("Watching"),
+    COMPLETED("Completed"),
+    PLAN_TO_WATCH("Plan to watch"),
+    NONE("Not in list")
+}
+
+enum class WatchOrderKind(val badgeLabel: String) {
+    MAIN("Main"),
+    SIDE_STORY("Side"),
+    RECAP_SKIP("Skip")
+}
+
+data class Episode(
+    val number: Int,
+    val title: String,
+    val durationMinutes: Int = 23,
+    val type: EpisodeType,
+    val isWatched: Boolean = false
+)
+
+data class WatchOrderEntry(
+    val id: String,
+    val stepNumber: Int,
+    val title: String,
+    val subtitle: String,
+    val kind: WatchOrderKind,
+    val isCompleted: Boolean = false,
+    val isCurrent: Boolean = false
+)
+
+data class Anime(
+    val id: String,
+    val title: String,
+    val monogram: String,
+    val year: Int,
+    val format: String,
+    val genres: List<String>,
+    val isAdult: Boolean = false,
+    val accentColor: Color,
+    val totalEpisodes: Int,
+    val episodes: List<Episode>,
+    val watchOrder: List<WatchOrderEntry>,
+    val watchStatus: WatchStatus = WatchStatus.NONE,
+    val isCoreCatalog: Boolean = true,
+    val synopsisNote: String = ""
+) {
+    val canonCount: Int
+        get() = episodes.count { it.type == EpisodeType.CANON }
+
+    val fillerCount: Int
+        get() = episodes.count { it.type == EpisodeType.FILLER }
+
+    val recapCount: Int
+        get() = episodes.count { it.type == EpisodeType.RECAP }
+
+    val skippableCount: Int
+        get() = episodes.count { it.type != EpisodeType.CANON }
+
+    val watchedCount: Int
+        get() = episodes.count { it.isWatched }
+
+    val watchedCanonCount: Int
+        get() = episodes.count { it.type == EpisodeType.CANON && it.isWatched }
+
+    val hoursSaved: Int
+        get() = (skippableCount * 23) / 60
+
+    val hoursLeftCanon: Int
+        get() {
+            val remainingCanon = episodes.count { it.type == EpisodeType.CANON && !it.isWatched }
+            return (remainingCanon * 23) / 60
+        }
+
+    val nextCanonEpisode: Episode?
+        get() = episodes.firstOrNull { it.type == EpisodeType.CANON && !it.isWatched }
+
+    val nextAnyEpisode: Episode?
+        get() = episodes.firstOrNull { !it.isWatched }
+
+    val hasNoFillerAhead: Boolean
+        get() {
+            val next = nextCanonEpisode ?: return true
+            return episodes.none { it.number > next.number && it.type != EpisodeType.CANON }
+        }
+}
+
+data class AiringEntry(
+    val id: String,
+    val animeId: String,
+    val title: String,
+    val monogram: String,
+    val accentColor: Color,
+    val episodeNote: String,
+    val reminderEnabled: Boolean = false
+)
+
+data class AiringDay(
+    val id: String,
+    val shortDay: String,
+    val fullDay: String,
+    val dateNumber: String,
+    val isToday: Boolean = false,
+    val entries: List<AiringEntry>
+)
+
+enum class BotSender {
+    USER,
+    BOT
+}
+
+data class BotFillerEmbed(
+    val animeId: String,
+    val title: String,
+    val accentColor: Color
+)
+
+data class BotRecommendation(
+    val animeId: String,
+    val title: String,
+    val monogram: String,
+    val accentColor: Color
+)
+
+data class BotMessage(
+    val id: String,
+    val sender: BotSender,
+    val text: String,
+    val fillerEmbed: BotFillerEmbed? = null,
+    val recommendations: List<BotRecommendation> = emptyList()
+)
+
+data class AppPreferences(
+    val isNightMode: Boolean = false,
+    val skipFillerEnabled: Boolean = true,
+    val hideEpisodeTitles: Boolean = true,
+    val safeContentFilterEnabled: Boolean = true
+)

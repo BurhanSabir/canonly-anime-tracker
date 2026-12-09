@@ -1,0 +1,6 @@
+{
+  "name": "Canonly",
+  "description": "Printed-manga anime tracker with filler maps, watch orders, airing schedule, and guide Q&A.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
