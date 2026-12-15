@@ -41,6 +41,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +51,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.model.Episode
 import com.example.model.EpisodeType
 import com.example.ui.theme.CanonlyTheme
@@ -217,11 +221,12 @@ fun HatchedCoverBlock(
     showHalftoneDots: Boolean = false,
     monogramSize: TextUnit = 18.sp,
     borderColor: Color = CanonlyTheme.colors.border,
-    borderWidth: Dp = 1.5.dp,
+    borderWidth: Dp = 2.dp,
     contentOnLight: Color = Color.White,
     overlayTopEnd: (@Composable BoxScope.() -> Unit)? = null
 ) {
     val shape = RoundedCornerShape(cornerRadius)
+    val safeMonogram = monogram.take(3)
     Box(
         modifier = modifier
             .clip(shape)
@@ -264,22 +269,74 @@ fun HatchedCoverBlock(
             }
         }
 
-        Text(
-            text = monogram,
-            fontFamily = SpaceGroteskFontFamily,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = monogramSize,
-            color = contentOnLight,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(horizontal = 8.dp, vertical = 6.dp)
-        )
+        if (safeMonogram.isNotEmpty()) {
+            Text(
+                text = safeMonogram,
+                fontFamily = SpaceGroteskFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = monogramSize,
+                color = contentOnLight,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(horizontal = 6.dp, vertical = 5.dp)
+            )
+        }
 
         if (overlayTopEnd != null) {
             overlayTopEnd()
         }
+    }
+}
+
+/**
+ * Printed-manga framed anime cover using Coil when an AniList cover URL is available,
+ * with HatchedCoverBlock underneath as an immediate loading/offline placeholder.
+ */
+@Composable
+fun MangaCoverArtwork(
+    coverImageUrl: String?,
+    monogram: String,
+    accentColor: Color,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 12.dp,
+    borderColor: Color = CanonlyTheme.colors.border,
+    borderWidth: Dp = 2.dp,
+    monogramSize: TextUnit = 14.sp
+) {
+    val shape = RoundedCornerShape(cornerRadius)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(accentColor)
+    ) {
+        HatchedCoverBlock(
+            monogram = monogram,
+            accentColor = accentColor,
+            cornerRadius = cornerRadius,
+            monogramSize = monogramSize,
+            borderColor = Color.Transparent,
+            borderWidth = 0.dp,
+            modifier = Modifier.fillMaxSize()
+        )
+        if (!coverImageUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(coverImageUrl)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .border(borderWidth, borderColor, shape)
+        )
     }
 }
 

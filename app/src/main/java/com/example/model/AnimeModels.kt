@@ -39,6 +39,12 @@ data class WatchOrderEntry(
     val isCurrent: Boolean = false
 )
 
+data class NextAiringInfo(
+    val episode: Int,
+    val airingAtSeconds: Long? = null,
+    val timeUntilAiringSeconds: Int? = null
+)
+
 data class Anime(
     val id: String,
     val title: String,
@@ -53,7 +59,16 @@ data class Anime(
     val watchOrder: List<WatchOrderEntry>,
     val watchStatus: WatchStatus = WatchStatus.NONE,
     val isCoreCatalog: Boolean = true,
-    val synopsisNote: String = ""
+    val synopsisNote: String = "",
+    val anilistId: Int? = null,
+    val coverImageUrl: String? = null,
+    val averageScore: Int? = null,
+    val airingStatus: String? = null,
+    val seasonLabel: String? = null,
+    val episodeDurationMinutes: Int? = null,
+    val description: String? = null,
+    val nextAiringEpisode: NextAiringInfo? = null,
+    val hasSampleFillerGuide: Boolean = isCoreCatalog
 ) {
     val canonCount: Int
         get() = episodes.count { it.type == EpisodeType.CANON }

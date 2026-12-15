@@ -144,7 +144,8 @@ fun CalendarScreen(
                 item {
                     MangaPanelCard(
                         modifier = Modifier.fillMaxWidth(),
-                        hasShadow = false
+                        hasShadow = true,
+                        shadowOffset = 4.dp
                     ) {
                         Column(
                             modifier = Modifier
@@ -210,28 +211,23 @@ private fun WeekDayChip(
         else -> colors.border
     }
 
-    val shadowMod = if (isSelected) {
-        Modifier
-            .padding(end = 2.dp, bottom = 3.dp)
-            .mangaHardShadow(
-                shadowColor = colors.red,
-                cornerRadius = 12.dp,
-                offsetX = 2.dp,
-                offsetY = 3.dp
-            )
-    } else {
-        Modifier
-    }
+    val shadowColor = if (isSelected) colors.red else colors.shadow
 
     Surface(
         onClick = onClick,
         modifier = modifier
-            .then(shadowMod)
+            .padding(end = 4.dp, bottom = 4.dp)
+            .mangaHardShadow(
+                shadowColor = shadowColor,
+                cornerRadius = 12.dp,
+                offsetX = 4.dp,
+                offsetY = 4.dp
+            )
             .defaultMinSize(minHeight = 68.dp)
             .testTag("calendar_day_${day.id}"),
         shape = shape,
         color = if (isSelected) colors.invertedSurface else colors.surface,
-        border = BorderStroke(if (isSelected || day.isToday) 2.dp else 1.5.dp, borderColor)
+        border = BorderStroke(2.dp, borderColor)
     ) {
         Column(
             modifier = Modifier.padding(vertical = 8.dp, horizontal = 2.dp),
@@ -281,7 +277,8 @@ private fun AiringEntryCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("airing_card_${entry.id}"),
-        hasShadow = false,
+        hasShadow = true,
+        shadowOffset = 4.dp,
         onClick = onOpenDetail,
         contentPadding = PaddingValues(12.dp)
     ) {

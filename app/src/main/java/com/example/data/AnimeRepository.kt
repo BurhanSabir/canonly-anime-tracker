@@ -1,5 +1,6 @@
 package com.example.data
 
+import com.example.data.anilist.AniListSearchFilter
 import com.example.model.AiringDay
 import com.example.model.Anime
 import com.example.model.AppPreferences
@@ -7,9 +8,12 @@ import com.example.model.BotMessage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
+class AnimeBlockedException(
+    message: String = "This title isn't available in Canonly"
+) : Exception(message)
+
 /**
  * Repository abstraction separating UI/ViewModels from data source implementation.
- * Currently backed by SampleAnimeRepository; designed to swap cleanly to AniList API later.
  */
 interface AnimeRepository {
     val animeCatalog: StateFlow<List<Anime>>
@@ -19,6 +23,14 @@ interface AnimeRepository {
     val preferences: StateFlow<AppPreferences>
 
     fun observeAnime(animeId: String): Flow<Anime?>
+
+    suspend fun searchAnime(
+        query: String,
+        filter: AniListSearchFilter
+    ): Result<List<Anime>> = Result.success(animeCatalog.value)
+
+    suspend fun fetchAnimeDetail(animeId: String): Result<Anime?> =
+        Result.success(animeCatalog.value.firstOrNull { it.id == animeId })
 
     fun toggleNightMode()
     fun toggleSkipFiller()

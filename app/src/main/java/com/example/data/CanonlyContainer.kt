@@ -3,6 +3,7 @@ package com.example.data
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import com.example.data.anilist.AniListRemoteDataSource
 import com.example.ui.viewmodel.AnimeDetailViewModel
 import com.example.ui.viewmodel.BotViewModel
 import com.example.ui.viewmodel.CalendarViewModel
@@ -13,7 +14,7 @@ import com.example.ui.viewmodel.WatchOrderViewModel
 
 /**
  * Simple constructor-injection container holding the shared AnimeRepository and ContentFilter.
- * Swapping SampleAnimeRepository for an AniListRepository requires changing only this binding.
+ * OkHttp disables disk caching for AniList API calls, while Coil retains its standard image disk cache.
  */
 object CanonlyContainer {
     val contentFilter: ContentFilter = ContentFilter()
@@ -22,20 +23,33 @@ object CanonlyContainer {
     private var _repository: AnimeRepository? = null
 
     val repository: AnimeRepository
-        get() = _repository ?: SampleAnimeRepository(contentFilter).also { _repository = it }
+        get() = _repository ?: buildRepository(preferencesStore = null).also { _repository = it }
 
     fun init(context: Context) {
+        val appContext = context.applicationContext
         if (_repository == null) {
             synchronized(this) {
                 if (_repository == null) {
-                    val store = DataStorePreferencesStore(context.applicationContext)
-                    _repository = SampleAnimeRepository(
-                        contentFilter = contentFilter,
-                        preferencesStore = store
-                    )
+                    val store = DataStorePreferencesStore(appContext)
+                    _repository = buildRepository(preferencesStore = store)
                 }
             }
         }
+    }
+
+    private fun buildRepository(preferencesStore: AppPreferencesStore?): AnimeRepository {
+        val sampleRepo = SampleAnimeRepository(
+            contentFilter = contentFilter,
+            preferencesStore = preferencesStore
+        )
+        val remoteSource = AniListRemoteDataSource(
+            api = AniListRemoteDataSource.createDefaultApi()
+        )
+        return AniListRepository(
+            sampleRepository = sampleRepo,
+            remoteDataSource = remoteSource,
+            contentFilter = contentFilter
+        )
     }
 
     fun viewModelFactory(animeId: String = ""): ViewModelProvider.Factory =
@@ -54,7 +68,7 @@ object CanonlyContainer {
                     modelClass.isAssignableFrom(ProfileViewModel::class.java) ->
                         ProfileViewModel(repository, contentFilter) as T
                     modelClass.isAssignableFrom(AnimeDetailViewModel::class.java) ->
-                        AnimeDetailViewModel(animeId, repository) as T
+                        AnimeDetailViewModel(animeId, repository, contentFilter) as T
                     modelClass.isAssignableFrom(WatchOrderViewModel::class.java) ->
                         WatchOrderViewModel(animeId, repository) as T
                     else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

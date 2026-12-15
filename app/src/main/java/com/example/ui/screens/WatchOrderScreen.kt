@@ -54,6 +54,7 @@ import com.example.ui.components.DayNightToggleButton
 import com.example.ui.components.MangaActionButton
 import com.example.ui.components.MangaPanelCard
 import com.example.ui.components.mangaDashedBorder
+import com.example.ui.components.mangaHardShadow
 import com.example.ui.theme.CanonlyTheme
 import com.example.ui.theme.SpaceGroteskFontFamily
 import com.example.ui.viewmodel.WatchOrderUiState
@@ -404,7 +405,7 @@ private fun TimelineOrderRow(
                         backgroundColor = accentColor,
                         borderColor = colors.border,
                         hasShadow = true,
-                        shadowOffset = 3.dp,
+                        shadowOffset = 4.dp,
                         onClick = onClick,
                         contentPadding = PaddingValues(12.dp)
                     ) {
@@ -425,8 +426,15 @@ private fun TimelineOrderRow(
                         onClick = onClick,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(end = 4.dp, bottom = 4.dp)
+                            .mangaHardShadow(
+                                shadowColor = colors.shadow,
+                                cornerRadius = 16.dp,
+                                offsetX = 4.dp,
+                                offsetY = 4.dp
+                            )
                             .defaultMinSize(minHeight = 60.dp)
-                            .mangaDashedBorder(colors.border, strokeWidth = 1.5.dp, cornerRadius = 16.dp)
+                            .mangaDashedBorder(colors.border, strokeWidth = 2.dp, cornerRadius = 16.dp)
                             .testTag("order_step_${entry.id}"),
                         shape = RoundedCornerShape(16.dp),
                         color = colors.background
@@ -446,28 +454,27 @@ private fun TimelineOrderRow(
                     }
                 }
                 else -> {
-                    Surface(
-                        onClick = onClick,
+                    MangaPanelCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 60.dp)
                             .testTag("order_step_${entry.id}"),
-                        shape = RoundedCornerShape(16.dp),
-                        color = colors.surface,
-                        border = BorderStroke(1.5.dp, colors.lines)
+                        backgroundColor = colors.surface,
+                        borderColor = colors.border,
+                        hasShadow = true,
+                        shadowOffset = 4.dp,
+                        onClick = onClick,
+                        contentPadding = PaddingValues(12.dp)
                     ) {
-                        Box(modifier = Modifier.padding(12.dp)) {
-                            OrderStepContent(
-                                title = entry.title,
-                                subtitle = entry.subtitle,
-                                badgeText = entry.kind.badgeLabel,
-                                titleColor = colors.text,
-                                subtitleColor = colors.mutedText,
-                                badgeBg = colors.surfaceMuted,
-                                badgeFg = colors.text,
-                                badgeBorder = colors.lines
-                            )
-                        }
+                        OrderStepContent(
+                            title = entry.title,
+                            subtitle = entry.subtitle,
+                            badgeText = entry.kind.badgeLabel,
+                            titleColor = colors.text,
+                            subtitleColor = colors.mutedText,
+                            badgeBg = colors.surfaceMuted,
+                            badgeFg = colors.text,
+                            badgeBorder = colors.border
+                        )
                     }
                 }
             }
@@ -529,7 +536,9 @@ private fun TimelineNodeBadge(
             ) {
                 Text(
                     text = entry.stepNumber.toString(),
-                    style = MaterialTheme.typography.labelLarge,
+                    fontFamily = SpaceGroteskFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
                     color = Color.White
                 )
             }
@@ -545,7 +554,9 @@ private fun TimelineNodeBadge(
             ) {
                 Text(
                     text = entry.stepNumber.toString(),
-                    style = MaterialTheme.typography.labelLarge,
+                    fontFamily = SpaceGroteskFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
                     color = colors.text
                 )
             }

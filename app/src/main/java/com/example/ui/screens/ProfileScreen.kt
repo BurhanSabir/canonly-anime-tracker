@@ -43,6 +43,7 @@ import com.example.ui.components.CanonlyLogoBadge
 import com.example.ui.components.DayNightToggleButton
 import com.example.ui.components.HatchedCoverBlock
 import com.example.ui.components.MangaPanelCard
+import com.example.ui.components.mangaHardShadow
 import com.example.ui.theme.CanonlyTheme
 import com.example.ui.theme.SpaceGroteskFontFamily
 import com.example.ui.viewmodel.ProfileListTab
@@ -141,7 +142,7 @@ fun ProfileScreen(
                 MangaPanelCard(
                     modifier = Modifier.fillMaxWidth(),
                     hasShadow = true,
-                    shadowOffset = 3.dp,
+                    shadowOffset = 4.dp,
                     contentPadding = PaddingValues(0.dp)
                 ) {
                     Column {
@@ -262,10 +263,17 @@ private fun StatTile(
 ) {
     val colors = CanonlyTheme.colors
     Surface(
-        modifier = modifier,
+        modifier = modifier
+            .padding(end = 4.dp, bottom = 4.dp)
+            .mangaHardShadow(
+                shadowColor = colors.shadow,
+                cornerRadius = 16.dp,
+                offsetX = 4.dp,
+                offsetY = 4.dp
+            ),
         shape = RoundedCornerShape(16.dp),
         color = if (inverted) colors.invertedSurface else colors.surface,
-        border = BorderStroke(CanonlyTheme.spacing.borderThick, colors.border)
+        border = BorderStroke(2.dp, colors.border)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
@@ -356,7 +364,8 @@ private fun WatchlistRowCard(
 
     MangaPanelCard(
         modifier = Modifier.fillMaxWidth(),
-        hasShadow = false,
+        hasShadow = true,
+        shadowOffset = 4.dp,
         onClick = onClick,
         contentPadding = PaddingValues(12.dp)
     ) {
@@ -396,7 +405,11 @@ private fun WatchlistRowCard(
                     )
                 }
                 Text(
-                    text = "${anime.watchedCount} / ${anime.totalEpisodes} eps watched",
+                    text = if (anime.totalEpisodes > 0) {
+                        "${anime.watchedCount} / ${anime.totalEpisodes} eps watched"
+                    } else {
+                        "${anime.watchedCount} / ? eps · ${anime.format}"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.mutedText
                 )

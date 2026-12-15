@@ -53,6 +53,7 @@ import com.example.ui.components.DayNightToggleButton
 import com.example.ui.components.FillerMapBar
 import com.example.ui.components.HatchedCoverBlock
 import com.example.ui.components.MangaPanelCard
+import com.example.ui.components.mangaHardShadow
 import com.example.ui.theme.CanonlyTheme
 import com.example.ui.viewmodel.BotUiState
 
@@ -326,7 +327,7 @@ private fun BotMessageBubble(
         MangaPanelCard(
             modifier = Modifier.fillMaxWidth(),
             hasShadow = true,
-            shadowOffset = 3.dp,
+            shadowOffset = 4.dp,
             contentPadding = PaddingValues(14.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -402,10 +403,17 @@ private fun BotMessageBubble(
                             Surface(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .padding(end = 4.dp, bottom = 4.dp)
+                                    .mangaHardShadow(
+                                        shadowColor = colors.shadow,
+                                        cornerRadius = 14.dp,
+                                        offsetX = 4.dp,
+                                        offsetY = 4.dp
+                                    )
                                     .clickable { onOpenDetail(rec.animeId) },
                                 shape = RoundedCornerShape(14.dp),
                                 color = colors.background,
-                                border = BorderStroke(1.5.dp, colors.border)
+                                border = BorderStroke(2.dp, colors.border)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(8.dp),

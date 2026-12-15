@@ -26,129 +26,381 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.model.Anime
-import com.example.model.WatchStatus
 import com.example.ui.components.DayNightToggleButton
-import com.example.ui.components.HatchedCoverBlock
+import com.example.ui.components.MangaActionButton
+import com.example.ui.components.MangaCoverArtwork
 import com.example.ui.components.MangaPanelCard
 import com.example.ui.theme.CanonlyTheme
+import com.example.ui.viewmodel.SearchContentState
 import com.example.ui.viewmodel.SearchFilterChip
 import com.example.ui.viewmodel.SearchUiState
+import kotlinx.coroutines.launch
 
 @Composable
 fun SearchScreen(
     uiState: SearchUiState,
     onQueryChange: (String) -> Unit,
     onSelectChip: (SearchFilterChip) -> Unit,
+    onRetry: () -> Unit,
     onOpenAnimeDetail: (String) -> Unit,
-    onAddToList: (String) -> Unit,
     onToggleNightMode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = CanonlyTheme.colors
     val spacing = CanonlyTheme.spacing
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val comingSoonMessage = stringResource(R.string.my_list_coming_soon)
 
-    Column(
+    val showComingSoonSnackbar: () -> Unit = {
+        coroutineScope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(
+                message = comingSoonMessage,
+                duration = SnackbarDuration.Short
+            )
+        }
+    }
+
+    val subtitleText = when (val state = uiState.contentState) {
+        is SearchContentState.Success -> if (state.isTrending) {
+            "Trending now · ${state.results.size} titles"
+        } else {
+            "AniList search · ${state.results.size} results"
+        }
+        is SearchContentState.Loading -> if (uiState.isTrendingMode) {
+            "Loading trending anime..."
+        } else {
+            "Searching AniList..."
+        }
+        is SearchContentState.Empty -> "No anime found"
+        is SearchContentState.Error -> state.message
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background)
-            .padding(top = spacing.md)
     ) {
-        // Header
-        Row(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.screenHorizontal),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .fillMaxSize()
+                .padding(top = spacing.md)
         ) {
-            Column {
-                Text(
-                    text = "Search",
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = colors.text
-                )
-                Text(
-                    text = "Safe-filtered catalog · ${uiState.results.size} titles",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.mutedText
-                )
-            }
-            DayNightToggleButton(
-                isNightMode = uiState.isNightMode,
-                onToggle = onToggleNightMode,
-                compact = true
-            )
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // Printed-manga Search Input
-        MangaPanelCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.screenHorizontal),
-            hasShadow = true,
-            shadowOffset = 3.dp,
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-        ) {
+            // Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = spacing.screenHorizontal),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = "Search anime",
-                    tint = colors.mutedText,
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Box(modifier = Modifier.weight(1f)) {
-                    if (uiState.query.isEmpty()) {
-                        Text(
-                            text = "Search Naruto, One Piece, AoT...",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = colors.mutedText
-                        )
-                    }
-                    BasicTextField(
-                        value = uiState.query,
-                        onValueChange = onQueryChange,
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.text),
-                        cursorBrush = SolidColor(colors.red),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("search_input")
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Search",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = colors.text
+                    )
+                    Text(
+                        text = subtitleText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.mutedText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (uiState.query.isNotEmpty()) {
+                DayNightToggleButton(
+                    isNightMode = uiState.isNightMode,
+                    onToggle = onToggleNightMode,
+                    compact = true
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Printed-manga Search Input
+            MangaPanelCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.screenHorizontal),
+                hasShadow = true,
+                shadowOffset = 4.dp,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = "Search anime",
+                        tint = colors.mutedText,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (uiState.query.isEmpty()) {
+                            Text(
+                                text = "Search anime on AniList...",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = colors.mutedText
+                            )
+                        }
+                        BasicTextField(
+                            value = uiState.query,
+                            onValueChange = onQueryChange,
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.text),
+                            cursorBrush = SolidColor(colors.red),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("search_input")
+                        )
+                    }
+                    if (uiState.query.isNotEmpty()) {
+                        Surface(
+                            onClick = { onQueryChange("") },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("search_clear_button"),
+                            color = Color.Transparent
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Clear search",
+                                    tint = colors.text,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // AniList Filter Chips
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = spacing.screenHorizontal),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(SearchFilterChip.entries) { chip ->
+                    val selected = chip == uiState.selectedChip
                     Surface(
-                        onClick = { onQueryChange("") },
-                        modifier = Modifier.size(48.dp),
-                        color = androidx.compose.ui.graphics.Color.Transparent
+                        onClick = { onSelectChip(chip) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("search_chip_${chip.name.lowercase()}"),
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (selected) colors.invertedSurface else colors.surface,
+                        border = BorderStroke(spacing.borderThick, colors.border)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Clear search",
-                                tint = colors.text,
-                                modifier = Modifier.size(20.dp)
+                        Box(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = chip.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (selected) colors.onInvertedSurface else colors.text
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            when (val content = uiState.contentState) {
+                is SearchContentState.Loading -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(spacing.xl),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        MangaPanelCard(
+                            modifier = Modifier.testTag("search_loading_card"),
+                            hasShadow = true,
+                            shadowOffset = 4.dp
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.padding(20.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    color = colors.red,
+                                    strokeWidth = 3.dp,
+                                    modifier = Modifier.size(32.dp)
+                                )
+                                Text(
+                                    text = if (uiState.isTrendingMode) {
+                                        "Loading trending anime..."
+                                    } else {
+                                        "Searching AniList..."
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.text
+                                )
+                            }
+                        }
+                    }
+                }
+
+                is SearchContentState.Empty -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(spacing.xl),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        MangaPanelCard(
+                            modifier = Modifier.testTag("search_empty_card"),
+                            hasShadow = true,
+                            shadowOffset = 4.dp
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(16.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.FilterList,
+                                    contentDescription = "No anime found",
+                                    tint = colors.red,
+                                    modifier = Modifier.size(36.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.search_empty_title),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = colors.text,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = "Try another keyword or switch back to All.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.mutedText,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                }
+
+                is SearchContentState.Error -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(spacing.xl),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        MangaPanelCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("search_error_card"),
+                            hasShadow = true,
+                            shadowOffset = 4.dp,
+                            onClick = onRetry
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.WifiOff,
+                                    contentDescription = content.message,
+                                    tint = colors.red,
+                                    modifier = Modifier.size(36.dp)
+                                )
+                                Text(
+                                    text = content.message,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = colors.text,
+                                    textAlign = TextAlign.Center
+                                )
+                                MangaActionButton(
+                                    text = "Tap to retry",
+                                    onClick = onRetry,
+                                    containerColor = colors.red,
+                                    contentColor = colors.onRed,
+                                    hasShadow = false,
+                                    modifier = Modifier.testTag("search_retry_button"),
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Refresh,
+                                            contentDescription = null,
+                                            tint = colors.onRed,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                is SearchContentState.Success -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = spacing.screenHorizontal,
+                            end = spacing.screenHorizontal,
+                            bottom = spacing.xxl
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (content.isTrending) {
+                            item(key = "trending_header") {
+                                Text(
+                                    text = stringResource(R.string.search_trending_now),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = colors.text,
+                                    modifier = Modifier
+                                        .padding(top = 2.dp, bottom = 2.dp)
+                                        .testTag("search_trending_header")
+                                )
+                            }
+                        }
+                        items(content.results, key = { it.id }) { anime ->
+                            SearchResultCard(
+                                anime = anime,
+                                onOpenDetail = { onOpenAnimeDetail(anime.id) },
+                                onAddToList = showComingSoonSnackbar
                             )
                         }
                     }
@@ -156,89 +408,22 @@ fun SearchScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Filter Chips
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = spacing.screenHorizontal),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(SearchFilterChip.entries) { chip ->
-                val selected = chip == uiState.selectedChip
-                Surface(
-                    onClick = { onSelectChip(chip) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("search_chip_${chip.name.lowercase()}"),
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (selected) colors.invertedSurface else colors.surface,
-                    border = BorderStroke(spacing.borderThick, colors.border)
-                ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = chip.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) colors.onInvertedSurface else colors.text
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        if (uiState.results.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(spacing.xl),
-                contentAlignment = Alignment.Center
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = spacing.screenHorizontal, vertical = 12.dp)
+        ) { snackbarData ->
+            Snackbar(
+                containerColor = colors.invertedSurface,
+                contentColor = colors.onInvertedSurface,
+                shape = RoundedCornerShape(14.dp)
             ) {
-                MangaPanelCard(hasShadow = false) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(16.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.FilterList,
-                            contentDescription = "No results",
-                            tint = colors.red,
-                            modifier = Modifier.size(36.dp)
-                        )
-                        Text(
-                            text = "No matching anime found",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = colors.text
-                        )
-                        Text(
-                            text = "Try clearing your search or switching back to All.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.mutedText
-                        )
-                    }
-                }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = spacing.screenHorizontal,
-                    end = spacing.screenHorizontal,
-                    bottom = spacing.xxl
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(uiState.results, key = { it.id }) { anime ->
-                    SearchResultCard(
-                        anime = anime,
-                        onOpenDetail = { onOpenAnimeDetail(anime.id) },
-                        onAddToList = { onAddToList(anime.id) }
-                    )
-                }
+                Text(
+                    text = snackbarData.visuals.message,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.onInvertedSurface
+                )
             }
         }
     }
@@ -251,14 +436,26 @@ private fun SearchResultCard(
     onAddToList: () -> Unit
 ) {
     val colors = CanonlyTheme.colors
-    val inList = anime.watchStatus != WatchStatus.NONE
+    val yearLabel = if (anime.year > 0) anime.year.toString() else "TBA"
+    val episodesLabel = if (anime.totalEpisodes > 0) "${anime.totalEpisodes} eps" else "Ongoing"
+    val metaLine = "$yearLabel · ${anime.format} · $episodesLabel"
+    val genreLine = buildString {
+        if (anime.genres.isNotEmpty()) {
+            append(anime.genres.take(2).joinToString(" · "))
+        }
+        anime.averageScore?.let { score ->
+            if (isNotEmpty()) append(" · ")
+            append("${score}%")
+        }
+    }
+    val buttonFg = if (anime.accentColor.luminance() > 0.62f) Color(0xFF15120F) else Color.White
 
     MangaPanelCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("search_result_${anime.id}"),
         hasShadow = true,
-        shadowOffset = 3.dp,
+        shadowOffset = 4.dp,
         onClick = onOpenDetail,
         contentPadding = PaddingValues(12.dp)
     ) {
@@ -267,11 +464,13 @@ private fun SearchResultCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            HatchedCoverBlock(
+            MangaCoverArtwork(
+                coverImageUrl = anime.coverImageUrl,
                 monogram = anime.monogram,
                 accentColor = anime.accentColor,
+                contentDescription = "${anime.title} cover",
                 monogramSize = 14.sp,
-                modifier = Modifier.size(width = 62.dp, height = 78.dp)
+                modifier = Modifier.size(width = 64.dp, height = 90.dp)
             )
 
             Column(
@@ -282,43 +481,57 @@ private fun SearchResultCard(
                     text = anime.title,
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.text,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${anime.year} · ${anime.totalEpisodes} eps · ${anime.genres.joinToString(" · ")}",
+                    text = metaLine,
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.mutedText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = if (anime.skippableCount > 0) Icons.Rounded.FastForward else Icons.Rounded.Check,
-                        contentDescription = null,
-                        tint = if (anime.skippableCount > 0) colors.red else anime.accentColor,
-                        modifier = Modifier.size(14.dp)
-                    )
+                if (anime.hasSampleFillerGuide) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (anime.skippableCount > 0) Icons.Rounded.FastForward else Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = if (anime.skippableCount > 0) colors.red else anime.accentColor,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = if (anime.skippableCount > 0) {
+                                "${anime.canonCount} canon · ${anime.skippableCount} filler"
+                            } else {
+                                "${anime.canonCount} canon · 0 filler"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                } else if (genreLine.isNotEmpty()) {
                     Text(
-                        text = if (anime.skippableCount > 0) {
-                            "${anime.canonCount} canon · ${anime.skippableCount} filler/recap"
-                        } else {
-                            "${anime.canonCount} canon · 0 filler"
-                        },
+                        text = genreLine,
                         style = MaterialTheme.typography.labelSmall,
-                        color = colors.text
+                        color = colors.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
             Surface(
-                onClick = if (inList) onOpenDetail else onAddToList,
-                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                onClick = onAddToList,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("search_add_${anime.id}"),
                 shape = RoundedCornerShape(12.dp),
-                color = if (inList) colors.surfaceMuted else anime.accentColor,
+                color = anime.accentColor,
                 border = BorderStroke(1.5.dp, colors.border)
             ) {
                 Row(
@@ -327,15 +540,15 @@ private fun SearchResultCard(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Icon(
-                        imageVector = if (inList) Icons.Rounded.Check else Icons.Rounded.Add,
-                        contentDescription = if (inList) "In list" else "Add to list",
-                        tint = if (inList) colors.text else androidx.compose.ui.graphics.Color.White,
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Add to list",
+                        tint = buttonFg,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = if (inList) "Saved" else "Add",
+                        text = "Add",
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (inList) colors.text else androidx.compose.ui.graphics.Color.White
+                        color = buttonFg
                     )
                 }
             }

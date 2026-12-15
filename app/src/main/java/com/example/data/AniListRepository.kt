@@ -1,0 +1,331 @@
+package com.example.data
+
+import com.example.data.anilist.AniListDataSource
+import com.example.data.anilist.AniListMediaDto
+import com.example.data.anilist.AniListSearchFilter
+import com.example.data.anilist.AniListTextUtils
+import com.example.model.AiringDay
+import com.example.model.Anime
+import com.example.model.AppPreferences
+import com.example.model.BotMessage
+import com.example.model.NextAiringInfo
+import com.example.model.WatchStatus
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Step 2 repository combining AniList GraphQL API (Search & Anime Detail) with
+ * SampleAnimeRepository (Home, Calendar, AnimeBot, Watch Order, and Core 6 filler guides).
+ *
+ * API responses are cached strictly in-memory; no AniList JSON responses are saved to disk or Firebase.
+ */
+class AniListRepository(
+    private val sampleRepository: SampleAnimeRepository,
+    private val remoteDataSource: AniListDataSource,
+    private val contentFilter: ContentFilter = ContentFilter()
+) : AnimeRepository {
+
+    // In-memory only API caches
+    private val searchDtoCache = ConcurrentHashMap<Pair<String, AniListSearchFilter>, List<AniListMediaDto>>()
+    private val summaryDtoCache = MutableStateFlow<Map<Int, AniListMediaDto>>(emptyMap())
+    private val detailDtoCache = MutableStateFlow<Map<Int, AniListMediaDto>>(emptyMap())
+
+    override val animeCatalog: StateFlow<List<Anime>> = sampleRepository.animeCatalog
+    override val airingWeek: StateFlow<List<AiringDay>> = sampleRepository.airingWeek
+    override val botMessages: StateFlow<List<BotMessage>> = sampleRepository.botMessages
+    override val botQuestionsRemaining: StateFlow<Int> = sampleRepository.botQuestionsRemaining
+    override val preferences: StateFlow<AppPreferences> = sampleRepository.preferences
+
+    override fun observeAnime(animeId: String): Flow<Anime?> {
+        val canonicalSampleId = resolveSampleId(animeId)
+        val anilistId = resolveAniListId(animeId)
+
+        return combine(
+            sampleRepository.animeCatalog,
+            summaryDtoCache,
+            detailDtoCache
+        ) { sampleList, summaries, details ->
+            val dto = anilistId?.let { details[it] ?: summaries[it] }
+            val sampleMatch = canonicalSampleId?.let { id ->
+                sampleList.firstOrNull { it.id == id }
+            }
+
+            val resolved = when {
+                sampleMatch != null && dto != null -> mergeDtoIntoSample(sampleMatch, dto)
+                sampleMatch != null -> sampleMatch
+                dto != null -> mapDtoToAnime(dto, WatchStatus.NONE)
+                else -> null
+            }
+
+            if (resolved != null && contentFilter.isAllowed(resolved)) resolved else null
+        }
+    }
+
+    override suspend fun searchAnime(
+        query: String,
+        filter: AniListSearchFilter
+    ): Result<List<Anime>> {
+        val normalizedKey = query.trim().lowercase() to filter
+        val cached = searchDtoCache[normalizedKey]
+        if (cached != null) {
+            return Result.success(mapDtoListWithStatus(cached))
+        }
+
+        return try {
+            val dtos = remoteDataSource.searchOrTrending(query, filter)
+            val safeDtos = dtos.filter { dto ->
+                contentFilter.isAllowed(mapDtoToAnime(dto, WatchStatus.NONE))
+            }
+            searchDtoCache[normalizedKey] = safeDtos
+            summaryDtoCache.update { current ->
+                current + safeDtos.associateBy { it.id }
+            }
+            Result.success(mapDtoListWithStatus(safeDtos))
+        } catch (e: Throwable) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun fetchAnimeDetail(animeId: String): Result<Anime?> {
+        val anilistId = resolveAniListId(animeId)
+        if (anilistId == null) {
+            val sample = sampleRepository.animeCatalog.value.firstOrNull { it.id == animeId }
+                ?: return Result.failure(AnimeBlockedException())
+            return if (contentFilter.isAllowed(sample)) {
+                Result.success(sample)
+            } else {
+                Result.failure(AnimeBlockedException())
+            }
+        }
+
+        val cached = detailDtoCache.value[anilistId]
+        if (cached != null) {
+            val merged = buildMergedAnime(cached)
+            return if (contentFilter.isAllowed(merged)) {
+                Result.success(merged)
+            } else {
+                detailDtoCache.update { it - anilistId }
+                summaryDtoCache.update { it - anilistId }
+                Result.failure(AnimeBlockedException())
+            }
+        }
+
+        return try {
+            val dto = remoteDataSource.fetchAnimeDetail(anilistId)
+            if (dto == null) {
+                summaryDtoCache.update { it - anilistId }
+                Result.failure(AnimeBlockedException())
+            } else {
+                val candidate = mapDtoToAnime(dto, WatchStatus.NONE)
+                if (!contentFilter.isAllowed(candidate)) {
+                    summaryDtoCache.update { it - dto.id }
+                    Result.failure(AnimeBlockedException())
+                } else {
+                    val merged = buildMergedAnime(dto)
+                    if (!contentFilter.isAllowed(merged)) {
+                        summaryDtoCache.update { it - dto.id }
+                        Result.failure(AnimeBlockedException())
+                    } else {
+                        detailDtoCache.update { it + (dto.id to dto) }
+                        summaryDtoCache.update { it + (dto.id to dto) }
+                        Result.success(merged)
+                    }
+                }
+            }
+        } catch (e: Throwable) {
+            Result.failure(e)
+        }
+    }
+
+    private fun mapDtoListWithStatus(dtos: List<AniListMediaDto>): List<Anime> {
+        val mapped = dtos.map { dto -> buildMergedAnime(dto) }
+        return contentFilter.filterAnimeList(mapped)
+    }
+
+    private fun buildMergedAnime(dto: AniListMediaDto): Anime {
+        val sampleId = aniListToCoreSampleId[dto.id]
+        val sampleMatch = sampleId?.let { id ->
+            sampleRepository.animeCatalog.value.firstOrNull { it.id == id }
+        }
+        if (sampleMatch != null) {
+            return mergeDtoIntoSample(sampleMatch, dto)
+        }
+        return mapDtoToAnime(dto, WatchStatus.NONE)
+    }
+
+    private fun mergeDtoIntoSample(sample: Anime, dto: AniListMediaDto): Anime {
+        val displayTitle = dto.title?.english?.takeIf { it.isNotBlank() }
+            ?: dto.title?.romaji?.takeIf { it.isNotBlank() }
+            ?: sample.title
+        val coverUrl = dto.coverImage?.extraLarge ?: dto.coverImage?.large
+        val accent = if (dto.coverImage?.color != null) {
+            AniListTextUtils.parseAniListColor(dto.coverImage.color, dto.id)
+        } else {
+            sample.accentColor
+        }
+        val strippedDesc = AniListTextUtils.stripHtmlTags(dto.description).ifBlank {
+            sample.description ?: sample.synopsisNote
+        }
+        val seasonText = AniListTextUtils.formatSeasonLabel(
+            season = dto.season,
+            seasonYear = dto.seasonYear,
+            startYear = dto.startDate?.year
+        ).ifBlank { sample.year.toString() }
+
+        return sample.copy(
+            title = displayTitle,
+            year = dto.seasonYear ?: dto.startDate?.year ?: sample.year,
+            format = dto.format?.let { AniListTextUtils.formatMediaFormat(it) } ?: sample.format,
+            genres = dto.genres.ifEmpty { sample.genres },
+            isAdult = sample.isAdult || (dto.isAdult == true),
+            accentColor = accent,
+            totalEpisodes = dto.episodes ?: sample.totalEpisodes,
+            anilistId = dto.id,
+            coverImageUrl = coverUrl ?: sample.coverImageUrl,
+            averageScore = dto.averageScore ?: sample.averageScore,
+            airingStatus = AniListTextUtils.formatMediaStatus(dto.status).ifBlank { sample.airingStatus },
+            seasonLabel = seasonText,
+            episodeDurationMinutes = dto.duration ?: sample.episodeDurationMinutes,
+            description = strippedDesc,
+            nextAiringEpisode = dto.nextAiringEpisode?.let {
+                NextAiringInfo(
+                    episode = it.episode,
+                    airingAtSeconds = it.airingAt,
+                    timeUntilAiringSeconds = it.timeUntilAiring
+                )
+            } ?: sample.nextAiringEpisode,
+            hasSampleFillerGuide = sample.isCoreCatalog
+        )
+    }
+
+    private fun mapDtoToAnime(dto: AniListMediaDto, watchStatus: WatchStatus): Anime {
+        val displayTitle = dto.title?.english?.takeIf { it.isNotBlank() }
+            ?: dto.title?.romaji?.takeIf { it.isNotBlank() }
+            ?: "Anime #${dto.id}"
+        val year = dto.seasonYear ?: dto.startDate?.year ?: 0
+        val coverUrl = dto.coverImage?.extraLarge ?: dto.coverImage?.large
+        val accent = AniListTextUtils.parseAniListColor(dto.coverImage?.color, dto.id)
+        val strippedDesc = AniListTextUtils.stripHtmlTags(dto.description)
+        val seasonText = AniListTextUtils.formatSeasonLabel(
+            season = dto.season,
+            seasonYear = dto.seasonYear,
+            startYear = dto.startDate?.year
+        )
+
+        return Anime(
+            id = canonicalIdForAniList(dto.id),
+            title = displayTitle,
+            monogram = AniListTextUtils.buildMonogram(displayTitle),
+            year = year,
+            format = AniListTextUtils.formatMediaFormat(dto.format),
+            genres = dto.genres,
+            isAdult = dto.isAdult == true,
+            accentColor = accent,
+            totalEpisodes = dto.episodes ?: 0,
+            episodes = emptyList(),
+            watchOrder = emptyList(),
+            watchStatus = watchStatus,
+            isCoreCatalog = false,
+            synopsisNote = strippedDesc,
+            anilistId = dto.id,
+            coverImageUrl = coverUrl,
+            averageScore = dto.averageScore,
+            airingStatus = AniListTextUtils.formatMediaStatus(dto.status).ifBlank { null },
+            seasonLabel = seasonText.ifBlank { null },
+            episodeDurationMinutes = dto.duration,
+            description = strippedDesc.ifBlank { null },
+            nextAiringEpisode = dto.nextAiringEpisode?.let {
+                NextAiringInfo(
+                    episode = it.episode,
+                    airingAtSeconds = it.airingAt,
+                    timeUntilAiringSeconds = it.timeUntilAiring
+                )
+            },
+            hasSampleFillerGuide = false
+        )
+    }
+
+    override fun toggleNightMode() = sampleRepository.toggleNightMode()
+    override fun toggleSkipFiller() = sampleRepository.toggleSkipFiller()
+    override fun toggleHideEpisodeTitles() = sampleRepository.toggleHideEpisodeTitles()
+
+    override fun toggleEpisodeWatched(animeId: String, episodeNumber: Int) {
+        val sampleId = resolveSampleId(animeId) ?: return
+        sampleRepository.toggleEpisodeWatched(sampleId, episodeNumber)
+    }
+
+    override fun markNextEpisodeWatched(animeId: String) {
+        val sampleId = resolveSampleId(animeId) ?: return
+        sampleRepository.markNextEpisodeWatched(sampleId)
+    }
+
+    override fun cycleWatchStatus(animeId: String) {
+        val sampleId = resolveSampleId(animeId) ?: return
+        sampleRepository.cycleWatchStatus(sampleId)
+    }
+
+    override fun addToWatchList(animeId: String) {
+        val sampleId = resolveSampleId(animeId) ?: return
+        sampleRepository.addToWatchList(sampleId)
+    }
+
+    override fun toggleWatchOrderStep(animeId: String, stepId: String) {
+        val sampleId = resolveSampleId(animeId) ?: return
+        sampleRepository.toggleWatchOrderStep(sampleId, stepId)
+    }
+
+    override fun advanceWatchOrder(animeId: String) {
+        val sampleId = resolveSampleId(animeId) ?: return
+        sampleRepository.advanceWatchOrder(sampleId)
+    }
+
+    override fun toggleAiringReminder(entryId: String) =
+        sampleRepository.toggleAiringReminder(entryId)
+
+    override fun askAnimeBot(question: String) =
+        sampleRepository.askAnimeBot(question)
+
+    private fun resolveSampleId(animeId: String): String? {
+        if (sampleRepository.animeCatalog.value.any { it.id == animeId }) {
+            return animeId
+        }
+        val parsedId = extractAniListId(animeId) ?: return null
+        return aniListToCoreSampleId[parsedId]
+    }
+
+    private fun resolveAniListId(animeId: String): Int? {
+        coreSampleToAniListId[animeId]?.let { return it }
+        return extractAniListId(animeId)
+    }
+
+    companion object {
+        private const val ANILIST_ID_PREFIX = "anilist_"
+
+        val coreSampleToAniListId: Map<String, Int> = mapOf(
+            "naruto" to 20,
+            "one_piece" to 21,
+            "hunter_x_hunter" to 11061,
+            "attack_on_titan" to 16498,
+            "fma_brotherhood" to 5114,
+            "jujutsu_kaisen" to 113415
+        )
+
+        val aniListToCoreSampleId: Map<Int, String> =
+            coreSampleToAniListId.entries.associate { (sampleId, aniId) -> aniId to sampleId }
+
+        fun canonicalIdForAniList(anilistId: Int): String {
+            return aniListToCoreSampleId[anilistId] ?: "$ANILIST_ID_PREFIX$anilistId"
+        }
+
+        fun extractAniListId(rawId: String): Int? {
+            if (rawId.startsWith(ANILIST_ID_PREFIX)) {
+                return rawId.removePrefix(ANILIST_ID_PREFIX).toIntOrNull()
+            }
+            return rawId.toIntOrNull()
+        }
+    }
+}

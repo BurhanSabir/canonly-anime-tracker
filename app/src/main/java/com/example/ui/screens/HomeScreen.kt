@@ -51,6 +51,7 @@ import com.example.ui.components.DayNightToggleButton
 import com.example.ui.components.HatchedCoverBlock
 import com.example.ui.components.MangaActionButton
 import com.example.ui.components.MangaPanelCard
+import com.example.ui.components.mangaHardShadow
 import com.example.ui.theme.CanonlyTheme
 import com.example.ui.theme.SpaceGroteskFontFamily
 import com.example.ui.viewmodel.HomeUiState
@@ -174,7 +175,8 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("skip_filler_card"),
-                hasShadow = false,
+                hasShadow = true,
+                shadowOffset = 4.dp,
                 onClick = onToggleSkipFiller
             ) {
                 Row(
@@ -487,7 +489,8 @@ private fun SecondaryWatchingCard(
 
     MangaPanelCard(
         modifier = modifier.testTag("secondary_anime_${anime.id}"),
-        hasShadow = false,
+        hasShadow = true,
+        shadowOffset = 4.dp,
         onClick = onClick,
         contentPadding = PaddingValues(10.dp)
     ) {
@@ -514,7 +517,7 @@ private fun SecondaryWatchingCard(
                     text = subLine,
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.mutedText,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -533,10 +536,18 @@ private fun AiringPreviewTile(
 
     Surface(
         onClick = onClick,
-        modifier = modifier.defaultMinSize(minHeight = 76.dp),
+        modifier = modifier
+            .padding(end = 4.dp, bottom = 4.dp)
+            .mangaHardShadow(
+                shadowColor = colors.shadow,
+                cornerRadius = 14.dp,
+                offsetX = 4.dp,
+                offsetY = 4.dp
+            )
+            .defaultMinSize(minHeight = 76.dp),
         shape = RoundedCornerShape(14.dp),
         color = if (isHighlighted) colors.invertedSurface else colors.surface,
-        border = BorderStroke(CanonlyTheme.spacing.borderThick, colors.border)
+        border = BorderStroke(2.dp, colors.border)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -589,7 +600,7 @@ private fun RecommendationCoverTile(
 
     Column(
         modifier = Modifier
-            .width(126.dp)
+            .width(130.dp)
             .clickable(onClick = onOpenDetail)
             .testTag("rec_card_${anime.id}")
     ) {
@@ -601,6 +612,13 @@ private fun RecommendationCoverTile(
             borderWidth = 2.dp,
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(end = 4.dp, bottom = 4.dp)
+                .mangaHardShadow(
+                    shadowColor = colors.shadow,
+                    cornerRadius = 14.dp,
+                    offsetX = 4.dp,
+                    offsetY = 4.dp
+                )
                 .height(86.dp),
             overlayTopEnd = {
                 Box(

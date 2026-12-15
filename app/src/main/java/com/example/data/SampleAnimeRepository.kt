@@ -406,7 +406,7 @@ class SampleAnimeRepository(
                     id = "air_sun_1",
                     animeId = "frieren",
                     title = "Frieren: Beyond Journey's End",
-                    monogram = "FRIEREN",
+                    monogram = "FRI",
                     accentColor = AnimeAccentColors.Frieren,
                     episodeNote = "New episode · Sunday",
                     reminderEnabled = true
@@ -415,7 +415,7 @@ class SampleAnimeRepository(
                     id = "air_sun_2",
                     animeId = "haikyuu",
                     title = "Haikyuu!!",
-                    monogram = "HAIKYU",
+                    monogram = "HKY",
                     accentColor = AnimeAccentColors.Haikyuu,
                     episodeNote = "New episode · Sunday",
                     reminderEnabled = true
@@ -424,7 +424,7 @@ class SampleAnimeRepository(
                     id = "air_sun_3",
                     animeId = "dbs_beerus",
                     title = "Dragon Ball Super: Beerus",
-                    monogram = "DB SUPER",
+                    monogram = "DBS",
                     accentColor = AnimeAccentColors.DragonBallSuper,
                     episodeNote = "New episode · Sunday",
                     reminderEnabled = false
@@ -599,7 +599,7 @@ class SampleAnimeRepository(
             val vinlandSaga = Anime(
                 id = "vinland_saga",
                 title = "Vinland Saga",
-                monogram = "VINLAND",
+                monogram = "VIN",
                 year = 2019,
                 format = "TV",
                 genres = listOf("Action", "Drama", "Historical"),
@@ -618,7 +618,7 @@ class SampleAnimeRepository(
             val frieren = Anime(
                 id = "frieren",
                 title = "Frieren: Beyond Journey's End",
-                monogram = "FRIEREN",
+                monogram = "FRI",
                 year = 2023,
                 format = "TV",
                 genres = listOf("Adventure", "Drama", "Fantasy"),
@@ -637,7 +637,7 @@ class SampleAnimeRepository(
             val haikyuu = Anime(
                 id = "haikyuu",
                 title = "Haikyuu!!",
-                monogram = "HAIKYU",
+                monogram = "HKY",
                 year = 2014,
                 format = "TV",
                 genres = listOf("Sports", "Drama"),
@@ -657,7 +657,7 @@ class SampleAnimeRepository(
             val dbsBeerus = Anime(
                 id = "dbs_beerus",
                 title = "Dragon Ball Super: Beerus",
-                monogram = "DB SUPER",
+                monogram = "DBS",
                 year = 2026,
                 format = "TV",
                 genres = listOf("Action", "Adventure"),
@@ -693,7 +693,7 @@ class SampleAnimeRepository(
                 Anime(
                     id = "hunter_x_hunter",
                     title = "Hunter × Hunter (2011)",
-                    monogram = "H×H",
+                    monogram = "HXH",
                     year = 2011,
                     format = "TV",
                     genres = listOf("Action", "Adventure", "Fantasy"),
@@ -708,7 +708,7 @@ class SampleAnimeRepository(
                 Anime(
                     id = "naruto",
                     title = "Naruto",
-                    monogram = "NARUTO",
+                    monogram = "NAR",
                     year = 2002,
                     format = "TV",
                     genres = listOf("Action", "Adventure"),
@@ -753,7 +753,7 @@ class SampleAnimeRepository(
                 Anime(
                     id = "fma_brotherhood",
                     title = "Fullmetal Alchemist: Brotherhood",
-                    monogram = "FMAB",
+                    monogram = "FMA",
                     year = 2009,
                     format = "TV",
                     genres = listOf("Action", "Adventure", "Drama"),

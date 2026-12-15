@@ -1,3 +1,10 @@
 <resources>
     <string name="app_name">Canonly</string>
+    <string name="search_trending_now">Trending now</string>
+    <string name="search_empty_title">No anime found</string>
+    <string name="network_error_retry">No internet. Tap to retry</string>
+    <string name="rate_limit_error_retry">Too many requests, try again in a moment</string>
+    <string name="filler_guide_coming_soon">Filler guide coming soon</string>
+    <string name="title_unavailable_in_canonly">This title isn\u2019t available in Canonly</string>
+    <string name="my_list_coming_soon">My List is coming soon</string>
 </resources>

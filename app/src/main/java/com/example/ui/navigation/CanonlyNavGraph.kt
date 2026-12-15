@@ -166,10 +166,10 @@ fun CanonlyApp() {
                     uiState = state,
                     onQueryChange = vm::onQueryChange,
                     onSelectChip = vm::selectChip,
+                    onRetry = vm::retry,
                     onOpenAnimeDetail = { animeId ->
                         navController.navigate(CanonlyRoutes.animeDetail(animeId))
                     },
-                    onAddToList = vm::toggleWatchStatus,
                     onToggleNightMode = vm::toggleNightMode,
                     modifier = Modifier.statusBarsPadding()
                 )
@@ -236,6 +236,7 @@ fun CanonlyApp() {
                 AnimeDetailScreen(
                     uiState = state,
                     onBack = { navController.popBackStack() },
+                    onRetry = vm::refreshDetail,
                     onOpenWatchOrder = { id ->
                         navController.navigate(CanonlyRoutes.watchOrder(id))
                     },

@@ -88,6 +88,11 @@ class CanonlyRepositoryTest {
         val mainSteps = aot.watchOrder.filter { it.kind == WatchOrderKind.MAIN }
         assertEquals(7, mainSteps.size)
         assertEquals(2, mainSteps.count { it.isCompleted })
+
+        assertTrue(catalog.all { it.monogram.length <= 3 })
+        assertTrue(
+            repo.airingWeek.value.flatMap { it.entries }.all { it.monogram.length <= 3 }
+        )
     }
 
     @Test

@@ -122,10 +122,10 @@ data class CanonlySpacingTokens(
     val screenHorizontal: Dp = 16.dp,
     val sectionGap: Dp = 18.dp,
     val cardPadding: Dp = 14.dp,
-    val borderThin: Dp = 1.5.dp,
+    val borderThin: Dp = 2.dp,
     val borderThick: Dp = 2.dp,
     val shadowOffset: Dp = 4.dp,
-    val shadowOffsetSmall: Dp = 3.dp,
+    val shadowOffsetSmall: Dp = 4.dp,
     val cornerSm: Dp = 10.dp,
     val cornerMd: Dp = 16.dp,
     val cornerLg: Dp = 20.dp,
@@ -151,12 +151,6 @@ val PlusJakartaSansFontFamily = FontFamily(
     Font(R.font.plus_jakarta_sans, FontWeight.Medium),
     Font(R.font.plus_jakarta_sans, FontWeight.SemiBold),
     Font(R.font.plus_jakarta_sans, FontWeight.Bold)
-)
-
-val JetBrainsMonoFontFamily = FontFamily(
-    Font(R.font.jetbrains_mono, FontWeight.Normal),
-    Font(R.font.jetbrains_mono, FontWeight.Medium),
-    Font(R.font.jetbrains_mono, FontWeight.Bold)
 )
 
 val CanonlyTypography = Typography(
@@ -213,16 +207,16 @@ val CanonlyTypography = Typography(
         lineHeight = 16.sp
     ),
     labelMedium = TextStyle(
-        fontFamily = JetBrainsMonoFontFamily,
+        fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 11.sp,
         lineHeight = 14.sp
     ),
     labelSmall = TextStyle(
-        fontFamily = JetBrainsMonoFontFamily,
+        fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 10.sp,
-        lineHeight = 13.sp
+        fontSize = 11.sp,
+        lineHeight = 14.sp
     )
 )
 

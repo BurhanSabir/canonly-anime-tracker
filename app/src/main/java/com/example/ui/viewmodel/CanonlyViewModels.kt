@@ -2,8 +2,11 @@ package com.example.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.AnimeBlockedException
 import com.example.data.AnimeRepository
 import com.example.data.ContentFilter
+import com.example.data.anilist.AniListRateLimitException
+import com.example.data.anilist.AniListSearchFilter
 import com.example.model.AiringDay
 import com.example.model.Anime
 import com.example.model.AppPreferences
@@ -13,12 +16,18 @@ import com.example.model.EpisodeType
 import com.example.model.WatchOrderEntry
 import com.example.model.WatchOrderKind
 import com.example.model.WatchStatus
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 // ============================================================================
 // HOME VIEWMODEL
@@ -76,62 +85,100 @@ class HomeViewModel(
 }
 
 // ============================================================================
-// SEARCH VIEWMODEL
+// SEARCH VIEWMODEL (AniList Trending & 400ms Debounced Search via flatMapLatest)
 // ============================================================================
 
-enum class SearchFilterChip(val label: String) {
-    ALL("All"),
-    CORE_SIX("Core 6"),
-    ZERO_FILLER("Low Filler"),
-    IN_MY_LIST("In My List"),
-    ACTION("Action"),
-    ADVENTURE("Adventure")
+enum class SearchFilterChip(
+    val label: String,
+    val apiFilter: AniListSearchFilter
+) {
+    ALL("All", AniListSearchFilter.ALL),
+    TV("TV", AniListSearchFilter.TV),
+    MOVIE("Movie", AniListSearchFilter.MOVIE),
+    ACTION("Action", AniListSearchFilter.ACTION),
+    ADVENTURE("Adventure", AniListSearchFilter.ADVENTURE)
+}
+
+sealed interface SearchContentState {
+    data object Loading : SearchContentState
+    data class Success(
+        val results: List<Anime>,
+        val isTrending: Boolean
+    ) : SearchContentState
+    data object Empty : SearchContentState
+    data class Error(val message: String) : SearchContentState
 }
 
 data class SearchUiState(
     val query: String = "",
     val selectedChip: SearchFilterChip = SearchFilterChip.ALL,
-    val results: List<Anime> = emptyList(),
+    val contentState: SearchContentState = SearchContentState.Loading,
     val isNightMode: Boolean = false
-)
+) {
+    val isTrendingMode: Boolean
+        get() = query.trim().isEmpty()
+}
 
 class SearchViewModel(
     private val repository: AnimeRepository,
-    private val contentFilter: ContentFilter
+    private val contentFilter: ContentFilter,
+    private val debounceMillis: Long = 400L
 ) : ViewModel() {
 
     private val queryFlow = MutableStateFlow("")
     private val chipFlow = MutableStateFlow(SearchFilterChip.ALL)
+    private val retryTrigger = MutableStateFlow(0)
+    private var lastCompletedQuery: String = ""
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val searchContentFlow: Flow<SearchContentState> =
+        combine(queryFlow, chipFlow, retryTrigger) { query, chip, retry ->
+            Triple(query, chip, retry)
+        }.flatMapLatest { (query, chip, _) ->
+            flow {
+                val trimmed = query.trim()
+                val shouldDebounce = trimmed.isNotEmpty() && trimmed != lastCompletedQuery
+                if (shouldDebounce && debounceMillis > 0L) {
+                    delay(debounceMillis)
+                }
+                emit(SearchContentState.Loading)
+                val result = repository.searchAnime(trimmed, chip.apiFilter)
+                lastCompletedQuery = trimmed
+                result.fold(
+                    onSuccess = { items ->
+                        val safeItems = contentFilter.filterAnimeList(items)
+                        if (safeItems.isEmpty()) {
+                            emit(SearchContentState.Empty)
+                        } else {
+                            emit(
+                                SearchContentState.Success(
+                                    results = safeItems,
+                                    isTrending = trimmed.isEmpty()
+                                )
+                            )
+                        }
+                    },
+                    onFailure = { error ->
+                        val message = when (error) {
+                            is AniListRateLimitException -> "Too many requests, try again in a moment"
+                            else -> "No internet. Tap to retry"
+                        }
+                        emit(SearchContentState.Error(message))
+                    }
+                )
+            }
+        }
 
     val uiState: StateFlow<SearchUiState> = combine(
-        repository.animeCatalog,
+        searchContentFlow,
         repository.preferences,
         queryFlow,
         chipFlow
-    ) { rawCatalog, prefs, query, chip ->
-        val safeCatalog = contentFilter.filterAnimeList(rawCatalog)
-        val filteredByChip = when (chip) {
-            SearchFilterChip.ALL -> safeCatalog
-            SearchFilterChip.CORE_SIX -> safeCatalog.filter { it.isCoreCatalog }
-            SearchFilterChip.ZERO_FILLER -> safeCatalog.filter { it.skippableCount <= 2 }
-            SearchFilterChip.IN_MY_LIST -> safeCatalog.filter { it.watchStatus != WatchStatus.NONE }
-            SearchFilterChip.ACTION -> safeCatalog.filter { "Action" in it.genres }
-            SearchFilterChip.ADVENTURE -> safeCatalog.filter { "Adventure" in it.genres }
-        }
-        val cleanQuery = query.trim().lowercase()
-        val results = if (cleanQuery.isEmpty()) {
-            filteredByChip
-        } else {
-            filteredByChip.filter { anime ->
-                anime.title.lowercase().contains(cleanQuery) ||
-                    anime.genres.any { it.lowercase().contains(cleanQuery) } ||
-                    anime.monogram.lowercase().contains(cleanQuery)
-            }
-        }
+    ) { content, prefs, query, chip ->
         SearchUiState(
             query = query,
             selectedChip = chip,
-            results = results,
+            contentState = content,
             isNightMode = prefs.isNightMode
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())
@@ -144,7 +191,10 @@ class SearchViewModel(
         chipFlow.value = chip
     }
 
-    fun toggleWatchStatus(animeId: String) = repository.addToWatchList(animeId)
+    fun retry() {
+        retryTrigger.update { it + 1 }
+    }
+
     fun toggleNightMode() = repository.toggleNightMode()
 }
 
@@ -336,6 +386,9 @@ sealed interface EpisodeDisplayRow {
 
 data class AnimeDetailUiState(
     val anime: Anime? = null,
+    val isLoading: Boolean = true,
+    val isBlocked: Boolean = false,
+    val errorMessage: String? = null,
     val displayRows: List<EpisodeDisplayRow> = emptyList(),
     val expandedBlockStarts: Set<Int> = emptySet(),
     val showFillerGuideDialog: Boolean = false,
@@ -344,21 +397,62 @@ data class AnimeDetailUiState(
 
 class AnimeDetailViewModel(
     private val animeId: String,
-    private val repository: AnimeRepository
+    private val repository: AnimeRepository,
+    private val contentFilter: ContentFilter = ContentFilter()
 ) : ViewModel() {
 
     private val expandedBlocksFlow = MutableStateFlow<Set<Int>>(emptySet())
     private val showGuideDialogFlow = MutableStateFlow(false)
+    private val isLoadingFlow = MutableStateFlow(true)
+    private val isBlockedFlow = MutableStateFlow(false)
+    private val errorMessageFlow = MutableStateFlow<String?>(null)
+
+    init {
+        refreshDetail()
+    }
+
+    fun refreshDetail() {
+        viewModelScope.launch {
+            isLoadingFlow.value = true
+            isBlockedFlow.value = false
+            errorMessageFlow.value = null
+            val result = repository.fetchAnimeDetail(animeId)
+            isLoadingFlow.value = false
+            result.fold(
+                onSuccess = { fetched ->
+                    if (fetched != null && !contentFilter.isAllowed(fetched)) {
+                        isBlockedFlow.value = true
+                    }
+                },
+                onFailure = { error ->
+                    when (error) {
+                        is AnimeBlockedException -> isBlockedFlow.value = true
+                        is AniListRateLimitException ->
+                            errorMessageFlow.value = "Too many requests, try again in a moment"
+                        else ->
+                            errorMessageFlow.value = "No internet. Tap to retry"
+                    }
+                }
+            )
+        }
+    }
 
     val uiState: StateFlow<AnimeDetailUiState> = combine(
         repository.observeAnime(animeId),
         repository.preferences,
         expandedBlocksFlow,
-        showGuideDialogFlow
-    ) { anime, prefs, expandedStarts, showDialog ->
-        val rows = if (anime != null) {
+        showGuideDialogFlow,
+        combine(isLoadingFlow, isBlockedFlow, errorMessageFlow) { loading, blocked, error ->
+            Triple(loading, blocked, error)
+        }
+    ) { observedAnime, prefs, expandedStarts, showDialog, (loading, blocked, error) ->
+        val failsFilter = observedAnime != null && !contentFilter.isAllowed(observedAnime)
+        val effectiveBlocked = blocked || failsFilter
+        val safeAnime = if (effectiveBlocked) null else observedAnime
+
+        val rows = if (safeAnime != null && safeAnime.hasSampleFillerGuide) {
             buildEpisodeRows(
-                anime = anime,
+                anime = safeAnime,
                 skipFillerEnabled = prefs.skipFillerEnabled,
                 expandedStarts = expandedStarts
             )
@@ -367,7 +461,10 @@ class AnimeDetailViewModel(
         }
 
         AnimeDetailUiState(
-            anime = anime,
+            anime = safeAnime,
+            isLoading = loading && !effectiveBlocked,
+            isBlocked = effectiveBlocked,
+            errorMessage = if (effectiveBlocked) null else error,
             displayRows = rows,
             expandedBlockStarts = expandedStarts,
             showFillerGuideDialog = showDialog,
