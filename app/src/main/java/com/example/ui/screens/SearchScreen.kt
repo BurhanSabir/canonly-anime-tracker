@@ -32,15 +32,9 @@ import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -54,15 +48,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.Anime
+import com.example.model.WatchStatus
+import com.example.ui.components.ConfirmRemoveFromListDialog
 import com.example.ui.components.DayNightToggleButton
 import com.example.ui.components.MangaActionButton
 import com.example.ui.components.MangaCoverArtwork
 import com.example.ui.components.MangaPanelCard
+import com.example.ui.components.WatchlistStatusBottomSheet
 import com.example.ui.theme.CanonlyTheme
 import com.example.ui.viewmodel.SearchContentState
 import com.example.ui.viewmodel.SearchFilterChip
 import com.example.ui.viewmodel.SearchUiState
-import kotlinx.coroutines.launch
 
 @Composable
 fun SearchScreen(
@@ -71,24 +67,17 @@ fun SearchScreen(
     onSelectChip: (SearchFilterChip) -> Unit,
     onRetry: () -> Unit,
     onOpenAnimeDetail: (String) -> Unit,
+    onOpenWatchlistSheet: (Anime) -> Unit,
+    onSaveWatchlistSheet: (WatchStatus, Int?, Int) -> Unit,
+    onRequestRemoveFromSheet: () -> Unit,
+    onConfirmRemoveFromSheet: () -> Unit,
+    onDismissRemoveConfirm: () -> Unit,
+    onDismissWatchlistSheet: () -> Unit,
     onToggleNightMode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = CanonlyTheme.colors
     val spacing = CanonlyTheme.spacing
-    val snackbarHostState = remember { SnackbarHostState() }
-    val coroutineScope = rememberCoroutineScope()
-    val comingSoonMessage = stringResource(R.string.my_list_coming_soon)
-
-    val showComingSoonSnackbar: () -> Unit = {
-        coroutineScope.launch {
-            snackbarHostState.currentSnackbarData?.dismiss()
-            snackbarHostState.showSnackbar(
-                message = comingSoonMessage,
-                duration = SnackbarDuration.Short
-            )
-        }
-    }
 
     val subtitleText = when (val state = uiState.contentState) {
         is SearchContentState.Success -> if (state.isTrending) {
@@ -400,31 +389,29 @@ fun SearchScreen(
                             SearchResultCard(
                                 anime = anime,
                                 onOpenDetail = { onOpenAnimeDetail(anime.id) },
-                                onAddToList = showComingSoonSnackbar
+                                onOpenSheet = { onOpenWatchlistSheet(anime) }
                             )
                         }
                     }
                 }
             }
         }
+    }
 
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = spacing.screenHorizontal, vertical = 12.dp)
-        ) { snackbarData ->
-            Snackbar(
-                containerColor = colors.invertedSurface,
-                contentColor = colors.onInvertedSurface,
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Text(
-                    text = snackbarData.visuals.message,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.onInvertedSurface
-                )
-            }
+    uiState.sheetState?.let { sheet ->
+        WatchlistStatusBottomSheet(
+            target = sheet.target,
+            existingEntry = sheet.existingEntry,
+            onSave = onSaveWatchlistSheet,
+            onRequestRemove = onRequestRemoveFromSheet,
+            onDismiss = onDismissWatchlistSheet
+        )
+        if (sheet.showRemoveConfirm) {
+            ConfirmRemoveFromListDialog(
+                title = sheet.target.title,
+                onConfirm = onConfirmRemoveFromSheet,
+                onDismiss = onDismissRemoveConfirm
+            )
         }
     }
 }
@@ -433,7 +420,7 @@ fun SearchScreen(
 private fun SearchResultCard(
     anime: Anime,
     onOpenDetail: () -> Unit,
-    onAddToList: () -> Unit
+    onOpenSheet: () -> Unit
 ) {
     val colors = CanonlyTheme.colors
     val yearLabel = if (anime.year > 0) anime.year.toString() else "TBA"
@@ -448,7 +435,15 @@ private fun SearchResultCard(
             append("${score}%")
         }
     }
-    val buttonFg = if (anime.accentColor.luminance() > 0.62f) Color(0xFF15120F) else Color.White
+    val inList = anime.watchStatus != WatchStatus.NONE
+    val buttonBg = if (inList) colors.invertedSurface else anime.accentColor
+    val buttonFg = if (inList) {
+        colors.onInvertedSurface
+    } else if (anime.accentColor.luminance() > 0.62f) {
+        Color(0xFF15120F)
+    } else {
+        Color.White
+    }
 
     MangaPanelCard(
         modifier = Modifier
@@ -526,13 +521,13 @@ private fun SearchResultCard(
             }
 
             Surface(
-                onClick = onAddToList,
+                onClick = onOpenSheet,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("search_add_${anime.id}"),
                 shape = RoundedCornerShape(12.dp),
-                color = anime.accentColor,
-                border = BorderStroke(1.5.dp, colors.border)
+                color = buttonBg,
+                border = BorderStroke(2.dp, colors.border)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -540,15 +535,16 @@ private fun SearchResultCard(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = "Add to list",
+                        imageVector = if (inList) Icons.Rounded.Check else Icons.Rounded.Add,
+                        contentDescription = if (inList) anime.watchStatus.label else "Add to list",
                         tint = buttonFg,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "Add",
+                        text = if (inList) anime.watchStatus.label else "Add",
                         style = MaterialTheme.typography.labelLarge,
-                        color = buttonFg
+                        color = buttonFg,
+                        maxLines = 1
                     )
                 }
             }

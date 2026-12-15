@@ -11,8 +11,27 @@ enum class EpisodeType {
 enum class WatchStatus(val label: String) {
     WATCHING("Watching"),
     COMPLETED("Completed"),
-    PLAN_TO_WATCH("Plan to watch"),
-    NONE("Not in list")
+    PLAN_TO_WATCH("Plan to Watch"),
+    ON_HOLD("On Hold"),
+    DROPPED("Dropped"),
+    NONE("Not in list");
+
+    companion object {
+        val activeStatuses: List<WatchStatus> = listOf(
+            WATCHING,
+            COMPLETED,
+            PLAN_TO_WATCH,
+            ON_HOLD,
+            DROPPED
+        )
+
+        fun fromStored(raw: String?): WatchStatus {
+            if (raw.isNullOrBlank()) return NONE
+            return entries.firstOrNull {
+                it.name.equals(raw, ignoreCase = true) || it.label.equals(raw, ignoreCase = true)
+            } ?: NONE
+        }
+    }
 }
 
 enum class WatchOrderKind(val badgeLabel: String) {
@@ -68,7 +87,10 @@ data class Anime(
     val episodeDurationMinutes: Int? = null,
     val description: String? = null,
     val nextAiringEpisode: NextAiringInfo? = null,
-    val hasSampleFillerGuide: Boolean = isCoreCatalog
+    val hasSampleFillerGuide: Boolean = isCoreCatalog,
+    val knownTotalEpisodes: Int? = if (totalEpisodes > 0) totalEpisodes else null,
+    val currentEpisode: Int = 0,
+    val userRating: Int? = null
 ) {
     val canonCount: Int
         get() = episodes.count { it.type == EpisodeType.CANON }
@@ -83,7 +105,7 @@ data class Anime(
         get() = episodes.count { it.type != EpisodeType.CANON }
 
     val watchedCount: Int
-        get() = episodes.count { it.isWatched }
+        get() = if (hasSampleFillerGuide) episodes.count { it.isWatched } else currentEpisode
 
     val watchedCanonCount: Int
         get() = episodes.count { it.type == EpisodeType.CANON && it.isWatched }
@@ -93,9 +115,18 @@ data class Anime(
 
     val hoursLeftCanon: Int
         get() {
-            val remainingCanon = episodes.count { it.type == EpisodeType.CANON && !it.isWatched }
-            return (remainingCanon * 23) / 60
+            val remainingCanon = if (hasSampleFillerGuide) {
+                episodes.count { it.type == EpisodeType.CANON && !it.isWatched }
+            } else {
+                val total = knownTotalEpisodes ?: 0
+                (total - currentEpisode).coerceAtLeast(0)
+            }
+            val dur = episodeDurationMinutes ?: 23
+            return (remainingCanon * dur) / 60
         }
+
+    val maxAiredEpisode: Int?
+        get() = knownTotalEpisodes ?: nextAiringEpisode?.let { (it.episode - 1).coerceAtLeast(0) }
 
     val nextCanonEpisode: Episode?
         get() = episodes.firstOrNull { it.type == EpisodeType.CANON && !it.isWatched }
@@ -105,6 +136,7 @@ data class Anime(
 
     val hasNoFillerAhead: Boolean
         get() {
+            if (!hasSampleFillerGuide) return true
             val next = nextCanonEpisode ?: return true
             return episodes.none { it.number > next.number && it.type != EpisodeType.CANON }
         }

@@ -6,5 +6,8 @@
     <string name="rate_limit_error_retry">Too many requests, try again in a moment</string>
     <string name="filler_guide_coming_soon">Filler guide coming soon</string>
     <string name="title_unavailable_in_canonly">This title isn\u2019t available in Canonly</string>
-    <string name="my_list_coming_soon">My List is coming soon</string>
+    <string name="your_list_is_empty">Your list is empty</string>
+    <string name="find_an_anime">Find an anime</string>
+    <string name="remove_from_list">Remove from list</string>
+    <string name="mark_as_completed_title">Mark as Completed?</string>
 </resources>

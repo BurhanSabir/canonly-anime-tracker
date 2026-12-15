@@ -17,10 +17,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,14 +37,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.model.Anime
 import com.example.ui.components.CanonlyLogoBadge
 import com.example.ui.components.DayNightToggleButton
-import com.example.ui.components.HatchedCoverBlock
+import com.example.ui.components.MangaActionButton
+import com.example.ui.components.MangaCoverArtwork
 import com.example.ui.components.MangaPanelCard
 import com.example.ui.components.mangaHardShadow
 import com.example.ui.theme.CanonlyTheme
@@ -56,6 +62,7 @@ fun ProfileScreen(
     onToggleNightMode: () -> Unit,
     onToggleSkipFiller: () -> Unit,
     onToggleHideTitles: () -> Unit,
+    onOpenSearch: () -> Unit,
     onOpenAnimeDetail: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -91,7 +98,7 @@ fun ProfileScreen(
                             color = colors.text
                         )
                         Text(
-                            text = "Sample mode · Local tracker",
+                            text = "Offline watchlist · Local storage",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.mutedText
                         )
@@ -104,7 +111,7 @@ fun ProfileScreen(
             }
         }
 
-        // Watchlist Stats Row
+        // Watchlist Stats Row (Computed strictly from Room)
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -114,19 +121,25 @@ fun ProfileScreen(
                     value = uiState.totalEpisodesWatched.toString(),
                     label = "Eps watched",
                     inverted = false,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("profile_stat_watched")
                 )
                 StatTile(
                     value = uiState.totalFillerSkipped.toString(),
                     label = "Filler skipped",
                     inverted = false,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("profile_stat_skipped")
                 )
                 StatTile(
                     value = "${uiState.totalHoursSaved} hrs",
                     label = "Time saved",
                     inverted = true,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("profile_stat_hours")
                 )
             }
         }
@@ -199,7 +212,7 @@ fun ProfileScreen(
             }
         }
 
-        // My Watchlist Tabs
+        // My Watchlist 5 Status Tabs
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
@@ -207,36 +220,30 @@ fun ProfileScreen(
                     style = MaterialTheme.typography.titleLarge,
                     color = colors.text
                 )
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = colors.surfaceMuted
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        ProfileListTab.entries.forEach { tab ->
-                            val selected = tab == uiState.selectedTab
-                            Surface(
-                                onClick = { onSelectTab(tab) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("profile_tab_${tab.name.lowercase()}"),
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (selected) colors.surface else Color.Transparent,
-                                border = if (selected) BorderStroke(1.5.dp, colors.border) else null
+                    items(ProfileListTab.entries) { tab ->
+                        val selected = tab == uiState.selectedTab
+                        Surface(
+                            onClick = { onSelectTab(tab) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("profile_tab_${tab.name.lowercase()}"),
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (selected) colors.invertedSurface else colors.surface,
+                            border = BorderStroke(2.dp, colors.border)
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = tab.label,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (selected) colors.text else colors.mutedText,
-                                        maxLines = 1
-                                    )
-                                }
+                                Text(
+                                    text = tab.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (selected) colors.onInvertedSurface else colors.text,
+                                    maxLines = 1
+                                )
                             }
                         }
                     }
@@ -244,12 +251,64 @@ fun ProfileScreen(
             }
         }
 
-        // Watchlist Items
-        items(uiState.watchlistAnime, key = { it.id }) { anime ->
-            WatchlistRowCard(
-                anime = anime,
-                onClick = { onOpenAnimeDetail(anime.id) }
-            )
+        // Watchlist Items or Empty State
+        if (uiState.watchlistAnime.isEmpty()) {
+            item {
+                MangaPanelCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_empty_watchlist_card"),
+                    hasShadow = true,
+                    shadowOffset = 4.dp,
+                    contentPadding = PaddingValues(18.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = if (uiState.totalWatchlistCount == 0) {
+                                stringResource(R.string.your_list_is_empty)
+                            } else {
+                                "Nothing in ${uiState.selectedTab.label}"
+                            },
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.text
+                        )
+                        Text(
+                            text = if (uiState.totalWatchlistCount == 0) {
+                                "Anime you add from Search or Details will appear here and work offline."
+                            } else {
+                                "Shows marked as ${uiState.selectedTab.label} will appear in this tab."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.mutedText
+                        )
+                        if (uiState.totalWatchlistCount == 0) {
+                            MangaActionButton(
+                                text = stringResource(R.string.find_an_anime),
+                                onClick = onOpenSearch,
+                                containerColor = colors.red,
+                                contentColor = colors.onRed,
+                                hasShadow = false,
+                                modifier = Modifier.testTag("profile_find_anime_button"),
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = null,
+                                        tint = colors.onRed,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            items(uiState.watchlistAnime, key = { it.anilistId ?: it.id }) { anime ->
+                WatchlistRowCard(
+                    anime = anime,
+                    onClick = { onOpenAnimeDetail(anime.id) }
+                )
+            }
         }
     }
 }
@@ -363,7 +422,9 @@ private fun WatchlistRowCard(
     }
 
     MangaPanelCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("profile_watchlist_${anime.id}"),
         hasShadow = true,
         shadowOffset = 4.dp,
         onClick = onClick,
@@ -374,11 +435,13 @@ private fun WatchlistRowCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            HatchedCoverBlock(
+            MangaCoverArtwork(
+                coverImageUrl = anime.coverImageUrl,
                 monogram = anime.monogram,
                 accentColor = anime.accentColor,
+                contentDescription = "${anime.title} cover",
                 monogramSize = 12.sp,
-                modifier = Modifier.size(width = 54.dp, height = 68.dp)
+                modifier = Modifier.size(width = 54.dp, height = 74.dp)
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -397,18 +460,31 @@ private fun WatchlistRowCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = anime.watchStatus.label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = colors.red
-                    )
+                    anime.userRating?.let { score ->
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Star,
+                                contentDescription = "Rated $score out of 10",
+                                tint = colors.red,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "$score/10",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = colors.text
+                            )
+                        }
+                    }
                 }
                 Text(
                     text = if (anime.totalEpisodes > 0) {
                         "${anime.watchedCount} / ${anime.totalEpisodes} eps watched"
                     } else {
-                        "${anime.watchedCount} / ? eps · ${anime.format}"
+                        "${anime.watchedCount} eps watched · Ongoing"
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.mutedText

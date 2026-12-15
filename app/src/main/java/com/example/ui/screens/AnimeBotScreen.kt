@@ -49,10 +49,13 @@ import androidx.compose.ui.unit.sp
 import com.example.data.SampleAnimeRepository
 import com.example.model.BotMessage
 import com.example.model.BotSender
+import com.example.model.WatchStatus
+import com.example.ui.components.ConfirmRemoveFromListDialog
 import com.example.ui.components.DayNightToggleButton
 import com.example.ui.components.FillerMapBar
 import com.example.ui.components.HatchedCoverBlock
 import com.example.ui.components.MangaPanelCard
+import com.example.ui.components.WatchlistStatusBottomSheet
 import com.example.ui.components.mangaHardShadow
 import com.example.ui.theme.CanonlyTheme
 import com.example.ui.viewmodel.BotUiState
@@ -66,6 +69,11 @@ fun AnimeBotScreen(
     onSendSuggestion: (String) -> Unit,
     onOpenAnimeDetail: (String) -> Unit,
     onAddRecommendation: (String) -> Unit,
+    onSaveWatchlistSheet: (WatchStatus, Int?, Int) -> Unit,
+    onRequestRemoveFromSheet: () -> Unit,
+    onConfirmRemoveFromSheet: () -> Unit,
+    onDismissRemoveConfirm: () -> Unit,
+    onDismissWatchlistSheet: () -> Unit,
     onToggleNightMode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -292,6 +300,23 @@ fun AnimeBotScreen(
                     )
                 }
             }
+        }
+    }
+
+    uiState.sheetState?.let { sheet ->
+        WatchlistStatusBottomSheet(
+            target = sheet.target,
+            existingEntry = sheet.existingEntry,
+            onSave = onSaveWatchlistSheet,
+            onRequestRemove = onRequestRemoveFromSheet,
+            onDismiss = onDismissWatchlistSheet
+        )
+        if (sheet.showRemoveConfirm) {
+            ConfirmRemoveFromListDialog(
+                title = sheet.target.title,
+                onConfirm = onConfirmRemoveFromSheet,
+                onDismiss = onDismissRemoveConfirm
+            )
         }
     }
 }

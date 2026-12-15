@@ -21,11 +21,18 @@ import com.example.data.anilist.AniListTextUtils
 import com.example.data.anilist.AniListTitleDto
 import com.example.data.anilist.GraphQLRequest
 import com.example.data.anilist.GraphQLResponse
+import com.example.data.watchlist.ListEntryEntity
+import com.example.data.watchlist.WatchedEpisodeEntity
+import com.example.data.watchlist.WatchlistDao
+import com.example.data.watchlist.WatchlistRepository
 import com.example.model.WatchStatus
 import com.example.ui.viewmodel.AnimeDetailViewModel
 import com.example.ui.viewmodel.SearchContentState
 import com.example.ui.viewmodel.SearchFilterChip
 import com.example.ui.viewmodel.SearchViewModel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -362,7 +369,8 @@ class AniListIntegrationTest {
                     remoteDataSource = fakeSource,
                     contentFilter = ContentFilter()
                 )
-                val vm = AnimeDetailViewModel("anilist_888", repo, ContentFilter())
+                val watchlistRepo = WatchlistRepository(InMemoryTestWatchlistDao())
+                val vm = AnimeDetailViewModel("anilist_888", repo, watchlistRepo, ContentFilter())
                 val job = launch { vm.uiState.collect {} }
 
                 advanceUntilIdle()
@@ -422,7 +430,8 @@ class AniListIntegrationTest {
                     remoteDataSource = fakeSource,
                     contentFilter = ContentFilter()
                 )
-                val vm = SearchViewModel(repo, ContentFilter(), debounceMillis = 400L)
+                val watchlistRepo = WatchlistRepository(InMemoryTestWatchlistDao())
+                val vm = SearchViewModel(repo, watchlistRepo, ContentFilter(), debounceMillis = 400L)
                 val collectJob = launch { vm.uiState.collect {} }
 
                 advanceUntilIdle()
@@ -455,5 +464,73 @@ class AniListIntegrationTest {
         } finally {
             Dispatchers.resetMain()
         }
+    }
+}
+
+internal class InMemoryTestWatchlistDao : WatchlistDao {
+    private val entriesFlow = MutableStateFlow<List<ListEntryEntity>>(emptyList())
+    private val watchedFlow = MutableStateFlow<List<WatchedEpisodeEntity>>(emptyList())
+
+    override fun observeAllEntries(): Flow<List<ListEntryEntity>> =
+        entriesFlow.map { list -> list.sortedByDescending { it.updatedAt } }
+
+    override fun observeEntry(anilistId: Int): Flow<ListEntryEntity?> =
+        entriesFlow.map { list -> list.firstOrNull { it.anilistId == anilistId } }
+
+    override fun observeAllWatchedEpisodes(): Flow<List<WatchedEpisodeEntity>> =
+        watchedFlow.map { list -> list.sortedBy { it.episodeNumber } }
+
+    override fun observeWatchedEpisodes(anilistId: Int): Flow<List<WatchedEpisodeEntity>> =
+        watchedFlow.map { list ->
+            list.filter { it.anilistId == anilistId }.sortedBy { it.episodeNumber }
+        }
+
+    override suspend fun getEntry(anilistId: Int): ListEntryEntity? =
+        entriesFlow.value.firstOrNull { it.anilistId == anilistId }
+
+    override suspend fun getWatchedEpisodes(anilistId: Int): List<WatchedEpisodeEntity> =
+        watchedFlow.value.filter { it.anilistId == anilistId }.sortedBy { it.episodeNumber }
+
+    override suspend fun insertEntry(entry: ListEntryEntity) {
+        check(entriesFlow.value.none { it.anilistId == entry.anilistId }) {
+            "UNIQUE constraint failed: ListEntry.anilistId=${entry.anilistId}"
+        }
+        entriesFlow.value = entriesFlow.value + entry
+    }
+
+    override suspend fun updateEntry(entry: ListEntryEntity) {
+        entriesFlow.value = entriesFlow.value.map {
+            if (it.anilistId == entry.anilistId) entry else it
+        }
+    }
+
+    override suspend fun insertWatchedEpisodes(episodes: List<WatchedEpisodeEntity>) {
+        val existingEntryIds = entriesFlow.value.mapTo(HashSet()) { it.anilistId }
+        val current = watchedFlow.value.toMutableList()
+        episodes.forEach { ep ->
+            check(ep.anilistId in existingEntryIds) {
+                "FOREIGN KEY constraint failed: WatchedEpisode.anilistId=${ep.anilistId}"
+            }
+            if (current.none { it.anilistId == ep.anilistId && it.episodeNumber == ep.episodeNumber }) {
+                current += ep
+            }
+        }
+        watchedFlow.value = current
+    }
+
+    override suspend fun deleteWatchedEpisodesFrom(anilistId: Int, fromEpisode: Int) {
+        watchedFlow.value = watchedFlow.value.filterNot {
+            it.anilistId == anilistId && it.episodeNumber >= fromEpisode
+        }
+    }
+
+    override suspend fun deleteAllWatchedEpisodes(anilistId: Int) {
+        watchedFlow.value = watchedFlow.value.filterNot { it.anilistId == anilistId }
+    }
+
+    override suspend fun deleteEntry(anilistId: Int) {
+        // Simulates ForeignKey(onDelete = ForeignKey.CASCADE)
+        deleteAllWatchedEpisodes(anilistId)
+        entriesFlow.value = entriesFlow.value.filterNot { it.anilistId == anilistId }
     }
 }

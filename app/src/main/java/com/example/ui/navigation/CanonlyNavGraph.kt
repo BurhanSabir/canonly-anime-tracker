@@ -143,6 +143,7 @@ fun CanonlyApp() {
                 val state by vm.uiState.collectAsStateWithLifecycle()
                 HomeScreen(
                     uiState = state,
+                    events = vm.events,
                     onOpenSearch = { navigateToTab(CanonlyRoutes.SEARCH) },
                     onOpenCalendar = { navigateToTab(CanonlyRoutes.CALENDAR) },
                     onOpenAnimeDetail = { animeId ->
@@ -152,8 +153,16 @@ fun CanonlyApp() {
                         navController.navigate(CanonlyRoutes.watchOrder(animeId))
                     },
                     onMarkNextWatched = vm::markNextEpisodeWatched,
+                    onUndoProgress = vm::undoProgress,
+                    onConfirmMarkCompleted = vm::confirmMarkCompleted,
+                    onDismissMarkCompleted = vm::dismissMarkCompleted,
                     onToggleSkipFiller = vm::toggleSkipFiller,
-                    onToggleAddToList = vm::toggleAddToList,
+                    onOpenWatchlistSheet = vm::openWatchlistSheet,
+                    onSaveWatchlistSheet = vm::saveWatchlistSheet,
+                    onRequestRemoveFromSheet = vm::requestRemoveFromSheet,
+                    onConfirmRemoveFromSheet = vm::confirmRemoveFromSheet,
+                    onDismissRemoveConfirm = vm::dismissRemoveConfirm,
+                    onDismissWatchlistSheet = vm::dismissWatchlistSheet,
                     onToggleNightMode = vm::toggleNightMode,
                     modifier = Modifier.statusBarsPadding()
                 )
@@ -170,6 +179,12 @@ fun CanonlyApp() {
                     onOpenAnimeDetail = { animeId ->
                         navController.navigate(CanonlyRoutes.animeDetail(animeId))
                     },
+                    onOpenWatchlistSheet = vm::openWatchlistSheet,
+                    onSaveWatchlistSheet = vm::saveWatchlistSheet,
+                    onRequestRemoveFromSheet = vm::requestRemoveFromSheet,
+                    onConfirmRemoveFromSheet = vm::confirmRemoveFromSheet,
+                    onDismissRemoveConfirm = vm::dismissRemoveConfirm,
+                    onDismissWatchlistSheet = vm::dismissWatchlistSheet,
                     onToggleNightMode = vm::toggleNightMode,
                     modifier = Modifier.statusBarsPadding()
                 )
@@ -201,7 +216,12 @@ fun CanonlyApp() {
                     onOpenAnimeDetail = { animeId ->
                         navController.navigate(CanonlyRoutes.animeDetail(animeId))
                     },
-                    onAddRecommendation = vm::addRecommendedAnime,
+                    onAddRecommendation = vm::openRecommendationSheet,
+                    onSaveWatchlistSheet = vm::saveWatchlistSheet,
+                    onRequestRemoveFromSheet = vm::requestRemoveFromSheet,
+                    onConfirmRemoveFromSheet = vm::confirmRemoveFromSheet,
+                    onDismissRemoveConfirm = vm::dismissRemoveConfirm,
+                    onDismissWatchlistSheet = vm::dismissWatchlistSheet,
                     onToggleNightMode = vm::toggleNightMode,
                     modifier = Modifier.statusBarsPadding()
                 )
@@ -216,6 +236,7 @@ fun CanonlyApp() {
                     onToggleNightMode = vm::toggleNightMode,
                     onToggleSkipFiller = vm::toggleSkipFiller,
                     onToggleHideTitles = vm::toggleHideEpisodeTitles,
+                    onOpenSearch = { navigateToTab(CanonlyRoutes.SEARCH) },
                     onOpenAnimeDetail = { animeId ->
                         navController.navigate(CanonlyRoutes.animeDetail(animeId))
                     },
@@ -235,6 +256,7 @@ fun CanonlyApp() {
                 val state by vm.uiState.collectAsStateWithLifecycle()
                 AnimeDetailScreen(
                     uiState = state,
+                    events = vm.events,
                     onBack = { navController.popBackStack() },
                     onRetry = vm::refreshDetail,
                     onOpenWatchOrder = { id ->
@@ -244,9 +266,23 @@ fun CanonlyApp() {
                         vm.askBotAboutAnime()
                         navigateToTab(CanonlyRoutes.ANIMEBOT)
                     },
-                    onToggleEpisodeWatched = vm::toggleEpisodeWatched,
+                    onEpisodeClick = vm::onEpisodeClicked,
+                    onConfirmMarkRange = vm::confirmMarkEpisodesRange,
+                    onDismissMarkRange = vm::dismissMarkEpisodesRange,
+                    onConfirmUnmarkFrom = vm::confirmUnmarkFromEpisode,
+                    onDismissUnmarkFrom = vm::dismissUnmarkFromEpisode,
+                    onMarkNextWatched = vm::markNextEpisodeWatched,
+                    onStepEpisode = vm::stepEpisode,
+                    onUndoProgress = vm::undoProgress,
+                    onConfirmMarkCompleted = vm::confirmMarkCompleted,
+                    onDismissMarkCompleted = vm::dismissMarkCompleted,
                     onToggleBlockExpanded = vm::toggleBlockExpanded,
-                    onCycleWatchStatus = vm::cycleWatchStatus,
+                    onOpenStatusSheet = vm::openStatusSheet,
+                    onSaveWatchlistSheet = vm::saveWatchlistSheet,
+                    onRequestRemoveFromSheet = vm::requestRemoveFromSheet,
+                    onConfirmRemoveFromSheet = vm::confirmRemoveFromSheet,
+                    onDismissRemoveConfirm = vm::dismissRemoveConfirm,
+                    onDismissStatusSheet = vm::dismissStatusSheet,
                     onShowFillerGuide = vm::showFillerGuideDialog,
                     onDismissFillerGuide = vm::dismissFillerGuideDialog,
                     onToggleNightMode = vm::toggleNightMode

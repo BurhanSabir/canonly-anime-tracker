@@ -144,7 +144,9 @@ class SampleAnimeRepository(
                     val nextStatus = when (anime.watchStatus) {
                         WatchStatus.WATCHING -> WatchStatus.PLAN_TO_WATCH
                         WatchStatus.PLAN_TO_WATCH -> WatchStatus.COMPLETED
-                        WatchStatus.COMPLETED -> WatchStatus.NONE
+                        WatchStatus.COMPLETED -> WatchStatus.ON_HOLD
+                        WatchStatus.ON_HOLD -> WatchStatus.DROPPED
+                        WatchStatus.DROPPED -> WatchStatus.NONE
                         WatchStatus.NONE -> WatchStatus.WATCHING
                     }
                     anime.copy(watchStatus = nextStatus)
@@ -442,7 +444,7 @@ class SampleAnimeRepository(
                     number = ep,
                     title = "Hunter Dispatch #$ep",
                     type = if (ep in hxhRecap) EpisodeType.RECAP else EpisodeType.CANON,
-                    isWatched = ep <= 75
+                    isWatched = false
                 )
             }
             val hxhOrder = listOf(
@@ -456,15 +458,6 @@ class SampleAnimeRepository(
             )
 
             // 2. Naruto (2002) — 220 eps: 129 Canon, 91 Filler/Recap -> 35 hrs saved
-            val narutoFillerRanges = listOf(
-                26..26, // Recap special
-                97..97,
-                101..106,
-                136..141,
-                143..219
-            )
-            // Note: 1 + 1 + 6 + 77 = 85; let's add 99..99 and 17..17? Let's make exact 91 skippable (129 canon + 91 filler/recap = 220)
-            // 136..141 = 6, 143..219 = 77 -> 83. Remaining 8 eps: 26 (recap), 97, 99, 101..105 (5) => 1+1+1+5 = 8! Total = 91!
             val narutoRecaps = setOf(26)
             val narutoFillers = setOf(97, 99, 101, 102, 103, 104, 105) + (136..141) + (143..219)
             val narutoEpisodes = (1..220).map { ep ->
@@ -477,7 +470,7 @@ class SampleAnimeRepository(
                     number = ep,
                     title = "Shinobi Scroll #$ep",
                     type = type,
-                    isWatched = ep <= 135 && type == EpisodeType.CANON
+                    isWatched = false
                 )
             }
             val narutoOrder = listOf(
@@ -495,7 +488,7 @@ class SampleAnimeRepository(
                     number = ep,
                     title = "Survey Corps Log #$ep",
                     type = type,
-                    isWatched = ep <= 37 && type == EpisodeType.CANON
+                    isWatched = false
                 )
             }
             val aotOrder = listOf(
@@ -539,7 +532,7 @@ class SampleAnimeRepository(
                 WatchOrderEntry("op_r1", 7, "Filler & Recap Arcs", "Skip 95+ non-canon episodes", WatchOrderKind.RECAP_SKIP)
             )
 
-            // 5. Fullmetal Alchemist: Brotherhood (2009) — Completed!
+            // 5. Fullmetal Alchemist: Brotherhood (2009) — 64 eps
             val fmabEpisodes = (1..64).map { ep ->
                 val type = when (ep) {
                     1 -> EpisodeType.FILLER
@@ -550,7 +543,7 @@ class SampleAnimeRepository(
                     number = ep,
                     title = "Alchemist Record #$ep",
                     type = type,
-                    isWatched = true
+                    isWatched = false
                 )
             }
             val fmabOrder = listOf(
@@ -593,7 +586,8 @@ class SampleAnimeRepository(
                 ),
                 watchStatus = WatchStatus.NONE,
                 isCoreCatalog = false,
-                synopsisNote = "Zero filler; pure 24-episode sci-fi thriller."
+                synopsisNote = "Zero filler; pure 24-episode sci-fi thriller.",
+                anilistId = 9253
             )
 
             val vinlandSaga = Anime(
@@ -612,7 +606,8 @@ class SampleAnimeRepository(
                 ),
                 watchStatus = WatchStatus.NONE,
                 isCoreCatalog = false,
-                synopsisNote = "Historical epic with zero filler across both seasons."
+                synopsisNote = "Historical epic with zero filler across both seasons.",
+                anilistId = 101348
             )
 
             val frieren = Anime(
@@ -629,9 +624,10 @@ class SampleAnimeRepository(
                     WatchOrderEntry("fri_1", 1, "Season 1", "TV · 28 episodes", WatchOrderKind.MAIN, isCurrent = true),
                     WatchOrderEntry("fri_2", 2, "Season 2", "TV · Continuing journey", WatchOrderKind.MAIN)
                 ),
-                watchStatus = WatchStatus.WATCHING,
+                watchStatus = WatchStatus.NONE,
                 isCoreCatalog = false,
-                synopsisNote = "Zero filler; faithful adaptation of the manga journey."
+                synopsisNote = "Zero filler; faithful adaptation of the manga journey.",
+                anilistId = 154587
             )
 
             val haikyuu = Anime(
@@ -649,9 +645,10 @@ class SampleAnimeRepository(
                     WatchOrderEntry("hai_2", 2, "To the Top (Season 4)", "TV · 25 episodes", WatchOrderKind.MAIN, isCurrent = true),
                     WatchOrderEntry("hai_3", 3, "The Dumpster Battle", "Canon sequel film", WatchOrderKind.MAIN)
                 ),
-                watchStatus = WatchStatus.WATCHING,
+                watchStatus = WatchStatus.NONE,
                 isCoreCatalog = false,
-                synopsisNote = "High-energy volleyball series with zero filler episodes."
+                synopsisNote = "High-energy volleyball series with zero filler episodes.",
+                anilistId = 20464
             )
 
             val dbsBeerus = Anime(
@@ -667,7 +664,7 @@ class SampleAnimeRepository(
                 watchOrder = listOf(
                     WatchOrderEntry("dbs_1", 1, "Dragon Ball Super: Beerus", "TV · Airing Sundays", WatchOrderKind.MAIN, isCurrent = true)
                 ),
-                watchStatus = WatchStatus.WATCHING,
+                watchStatus = WatchStatus.NONE,
                 isCoreCatalog = false,
                 synopsisNote = "Weekly Sunday martial arts saga."
             )
@@ -701,9 +698,10 @@ class SampleAnimeRepository(
                     totalEpisodes = 148,
                     episodes = hxhEpisodes,
                     watchOrder = hxhOrder,
-                    watchStatus = WatchStatus.WATCHING,
+                    watchStatus = WatchStatus.NONE,
                     isCoreCatalog = true,
-                    synopsisNote = "98% canon adaptation with only two early recap episodes."
+                    synopsisNote = "98% canon adaptation with only two early recap episodes.",
+                    anilistId = 11061
                 ),
                 Anime(
                     id = "naruto",
@@ -716,9 +714,10 @@ class SampleAnimeRepository(
                     totalEpisodes = 220,
                     episodes = narutoEpisodes,
                     watchOrder = narutoOrder,
-                    watchStatus = WatchStatus.WATCHING,
+                    watchStatus = WatchStatus.NONE,
                     isCoreCatalog = true,
-                    synopsisNote = "129 canon episodes and 91 skippable filler/recap episodes."
+                    synopsisNote = "129 canon episodes and 91 skippable filler/recap episodes.",
+                    anilistId = 20
                 ),
                 Anime(
                     id = "attack_on_titan",
@@ -731,9 +730,10 @@ class SampleAnimeRepository(
                     totalEpisodes = 94,
                     episodes = aotEpisodes,
                     watchOrder = aotOrder,
-                    watchStatus = WatchStatus.WATCHING,
+                    watchStatus = WatchStatus.NONE,
                     isCoreCatalog = true,
-                    synopsisNote = "Follow the 7 main installments and skip the 3 compilation movies."
+                    synopsisNote = "Follow the 7 main installments and skip the 3 compilation movies.",
+                    anilistId = 16498
                 ),
                 Anime(
                     id = "one_piece",
@@ -746,9 +746,10 @@ class SampleAnimeRepository(
                     totalEpisodes = 1122,
                     episodes = opEpisodes,
                     watchOrder = opOrder,
-                    watchStatus = WatchStatus.PLAN_TO_WATCH,
+                    watchStatus = WatchStatus.NONE,
                     isCoreCatalog = true,
-                    synopsisNote = "Long-running pirate epic; fold away 95+ filler/recap episodes."
+                    synopsisNote = "Long-running pirate epic; fold away 95+ filler/recap episodes.",
+                    anilistId = 21
                 ),
                 Anime(
                     id = "fma_brotherhood",
@@ -761,9 +762,10 @@ class SampleAnimeRepository(
                     totalEpisodes = 64,
                     episodes = fmabEpisodes,
                     watchOrder = fmabOrder,
-                    watchStatus = WatchStatus.COMPLETED,
+                    watchStatus = WatchStatus.NONE,
                     isCoreCatalog = true,
-                    synopsisNote = "Complete 64-episode adaptation with a single recap episode."
+                    synopsisNote = "Complete 64-episode adaptation with a single recap episode.",
+                    anilistId = 5114
                 ),
                 Anime(
                     id = "jujutsu_kaisen",
@@ -776,9 +778,10 @@ class SampleAnimeRepository(
                     totalEpisodes = 47,
                     episodes = jjkEpisodes,
                     watchOrder = jjkOrder,
-                    watchStatus = WatchStatus.PLAN_TO_WATCH,
+                    watchStatus = WatchStatus.NONE,
                     isCoreCatalog = true,
-                    synopsisNote = "100% canon episodes plus the canon JJK 0 prequel movie."
+                    synopsisNote = "100% canon episodes plus the canon JJK 0 prequel movie.",
+                    anilistId = 113415
                 ),
                 steinsGate,
                 vinlandSaga,

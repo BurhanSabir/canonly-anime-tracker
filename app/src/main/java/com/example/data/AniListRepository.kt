@@ -40,6 +40,28 @@ class AniListRepository(
     override val botQuestionsRemaining: StateFlow<Int> = sampleRepository.botQuestionsRemaining
     override val preferences: StateFlow<AppPreferences> = sampleRepository.preferences
 
+    override val cachedMaxAiredEpisodes: Flow<Map<Int, Int>> = combine(
+        summaryDtoCache,
+        detailDtoCache
+    ) { summaries, details ->
+        buildMap {
+            summaries.forEach { (id, dto) ->
+                if (dto.episodes == null) {
+                    dto.nextAiringEpisode?.episode?.let { nextEp ->
+                        put(id, (nextEp - 1).coerceAtLeast(0))
+                    }
+                }
+            }
+            details.forEach { (id, dto) ->
+                if (dto.episodes == null) {
+                    dto.nextAiringEpisode?.episode?.let { nextEp ->
+                        put(id, (nextEp - 1).coerceAtLeast(0))
+                    }
+                }
+            }
+        }
+    }
+
     override fun observeAnime(animeId: String): Flow<Anime?> {
         val canonicalSampleId = resolveSampleId(animeId)
         val anilistId = resolveAniListId(animeId)
@@ -184,6 +206,7 @@ class AniListRepository(
             isAdult = sample.isAdult || (dto.isAdult == true),
             accentColor = accent,
             totalEpisodes = dto.episodes ?: sample.totalEpisodes,
+            knownTotalEpisodes = dto.episodes ?: sample.knownTotalEpisodes,
             anilistId = dto.id,
             coverImageUrl = coverUrl ?: sample.coverImageUrl,
             averageScore = dto.averageScore ?: sample.averageScore,
@@ -245,7 +268,8 @@ class AniListRepository(
                     timeUntilAiringSeconds = it.timeUntilAiring
                 )
             },
-            hasSampleFillerGuide = false
+            hasSampleFillerGuide = false,
+            knownTotalEpisodes = dto.episodes
         )
     }
 
@@ -253,25 +277,13 @@ class AniListRepository(
     override fun toggleSkipFiller() = sampleRepository.toggleSkipFiller()
     override fun toggleHideEpisodeTitles() = sampleRepository.toggleHideEpisodeTitles()
 
-    override fun toggleEpisodeWatched(animeId: String, episodeNumber: Int) {
-        val sampleId = resolveSampleId(animeId) ?: return
-        sampleRepository.toggleEpisodeWatched(sampleId, episodeNumber)
-    }
+    override fun toggleEpisodeWatched(animeId: String, episodeNumber: Int) = Unit
 
-    override fun markNextEpisodeWatched(animeId: String) {
-        val sampleId = resolveSampleId(animeId) ?: return
-        sampleRepository.markNextEpisodeWatched(sampleId)
-    }
+    override fun markNextEpisodeWatched(animeId: String) = Unit
 
-    override fun cycleWatchStatus(animeId: String) {
-        val sampleId = resolveSampleId(animeId) ?: return
-        sampleRepository.cycleWatchStatus(sampleId)
-    }
+    override fun cycleWatchStatus(animeId: String) = Unit
 
-    override fun addToWatchList(animeId: String) {
-        val sampleId = resolveSampleId(animeId) ?: return
-        sampleRepository.addToWatchList(sampleId)
-    }
+    override fun addToWatchList(animeId: String) = Unit
 
     override fun toggleWatchOrderStep(animeId: String, stepId: String) {
         val sampleId = resolveSampleId(animeId) ?: return
@@ -295,10 +307,12 @@ class AniListRepository(
         }
         val parsedId = extractAniListId(animeId) ?: return null
         return aniListToCoreSampleId[parsedId]
+            ?: sampleRepository.animeCatalog.value.firstOrNull { it.anilistId == parsedId }?.id
     }
 
     private fun resolveAniListId(animeId: String): Int? {
         coreSampleToAniListId[animeId]?.let { return it }
+        sampleRepository.animeCatalog.value.firstOrNull { it.id == animeId }?.anilistId?.let { return it }
         return extractAniListId(animeId)
     }
 

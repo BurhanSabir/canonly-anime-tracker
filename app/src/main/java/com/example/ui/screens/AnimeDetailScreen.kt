@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.WifiOff
@@ -43,9 +44,11 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,35 +69,59 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.anilist.AniListTextUtils
+import com.example.data.watchlist.WatchlistUndoSnapshot
 import com.example.model.Anime
 import com.example.model.Episode
 import com.example.model.EpisodeType
 import com.example.model.WatchStatus
+import com.example.ui.components.ConfirmMarkCompletedDialog
+import com.example.ui.components.ConfirmMarkRangeDialog
+import com.example.ui.components.ConfirmRemoveFromListDialog
+import com.example.ui.components.ConfirmUnmarkFromDialog
 import com.example.ui.components.DayNightToggleButton
 import com.example.ui.components.EpisodeTypeBadgeIcon
 import com.example.ui.components.FillerMapBar
 import com.example.ui.components.MangaActionButton
 import com.example.ui.components.MangaCoverArtwork
 import com.example.ui.components.MangaPanelCard
+import com.example.ui.components.WatchlistStatusBottomSheet
 import com.example.ui.components.mangaDashedBorder
 import com.example.ui.components.mangaHardShadow
 import com.example.ui.theme.CanonlyTheme
 import com.example.ui.theme.SpaceGroteskFontFamily
 import com.example.ui.viewmodel.AnimeDetailUiState
 import com.example.ui.viewmodel.EpisodeDisplayRow
+import com.example.ui.viewmodel.ProgressSnackbarEvent
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AnimeDetailScreen(
     uiState: AnimeDetailUiState,
+    events: Flow<ProgressSnackbarEvent>,
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onOpenWatchOrder: (String) -> Unit,
     onAskBot: (String) -> Unit,
-    onToggleEpisodeWatched: (Int) -> Unit,
+    onEpisodeClick: (Int) -> Unit,
+    onConfirmMarkRange: () -> Unit,
+    onDismissMarkRange: () -> Unit,
+    onConfirmUnmarkFrom: () -> Unit,
+    onDismissUnmarkFrom: () -> Unit,
+    onMarkNextWatched: () -> Unit,
+    onStepEpisode: (Int) -> Unit,
+    onUndoProgress: (WatchlistUndoSnapshot) -> Unit,
+    onConfirmMarkCompleted: () -> Unit,
+    onDismissMarkCompleted: () -> Unit,
     onToggleBlockExpanded: (Int) -> Unit,
-    onCycleWatchStatus: () -> Unit,
+    onOpenStatusSheet: () -> Unit,
+    onSaveWatchlistSheet: (WatchStatus, Int?, Int) -> Unit,
+    onRequestRemoveFromSheet: () -> Unit,
+    onConfirmRemoveFromSheet: () -> Unit,
+    onDismissRemoveConfirm: () -> Unit,
+    onDismissStatusSheet: () -> Unit,
     onShowFillerGuide: () -> Unit,
     onDismissFillerGuide: () -> Unit,
     onToggleNightMode: () -> Unit,
@@ -106,15 +133,28 @@ fun AnimeDetailScreen(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    val comingSoonMessage = stringResource(R.string.my_list_coming_soon)
 
-    val showComingSoonSnackbar: () -> Unit = {
-        scope.launch {
+    LaunchedEffect(events) {
+        events.collectLatest { event ->
             snackbarHostState.currentSnackbarData?.dismiss()
-            snackbarHostState.showSnackbar(
-                message = comingSoonMessage,
-                duration = SnackbarDuration.Short
-            )
+            when (event) {
+                is ProgressSnackbarEvent.Undoable -> {
+                    val result = snackbarHostState.showSnackbar(
+                        message = event.message,
+                        actionLabel = "UNDO",
+                        duration = SnackbarDuration.Short
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        onUndoProgress(event.snapshot)
+                    }
+                }
+                is ProgressSnackbarEvent.Info -> {
+                    snackbarHostState.showSnackbar(
+                        message = event.message,
+                        duration = SnackbarDuration.Short
+                    )
+                }
+            }
         }
     }
 
@@ -288,16 +328,12 @@ fun AnimeDetailScreen(
                     anime = anime,
                     isNightMode = uiState.preferences.isNightMode,
                     onBack = onBack,
-                    onStatusAction = if (anime.hasSampleFillerGuide) {
-                        onCycleWatchStatus
-                    } else {
-                        showComingSoonSnackbar
-                    },
+                    onStatusAction = onOpenStatusSheet,
                     onToggleNightMode = onToggleNightMode
                 )
             }
 
-            // Body Section: Next Airing, Synopsis, Offline/Rate-limit Retry, & Filler Guide
+            // Body Section
             item {
                 Column(
                     modifier = Modifier
@@ -670,7 +706,13 @@ fun AnimeDetailScreen(
                             }
                         }
                     } else {
-                        // Non-core AniList anime: clean "Filler guide coming soon" manga card
+                        // Non-core AniList anime: Episode Progress Stepper Card + "Filler guide coming soon"
+                        EpisodeStepperCard(
+                            anime = anime,
+                            onStepEpisode = onStepEpisode,
+                            onMarkNextWatched = onMarkNextWatched
+                        )
+
                         MangaPanelCard(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -746,7 +788,10 @@ fun AnimeDetailScreen(
                                     isUpNext = row.isUpNext,
                                     hideTitles = uiState.preferences.hideEpisodeTitles,
                                     accentColor = anime.accentColor,
-                                    onToggleWatched = { onToggleEpisodeWatched(row.episode.number) }
+                                    onEpisodeClick = { onEpisodeClick(row.episode.number) },
+                                    onQuickMark = {
+                                        if (row.isUpNext) onMarkNextWatched() else onEpisodeClick(row.episode.number)
+                                    }
                                 )
                             }
                             is EpisodeDisplayRow.FoldedFillerBlock -> {
@@ -770,7 +815,29 @@ fun AnimeDetailScreen(
             Snackbar(
                 containerColor = colors.invertedSurface,
                 contentColor = colors.onInvertedSurface,
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(14.dp),
+                action = {
+                    snackbarData.visuals.actionLabel?.let { label ->
+                        Surface(
+                            onClick = { snackbarData.performAction() },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("detail_undo_button"),
+                            color = Color.Transparent
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.red
+                                )
+                            }
+                        }
+                    }
+                }
             ) {
                 Text(
                     text = snackbarData.visuals.message,
@@ -783,6 +850,177 @@ fun AnimeDetailScreen(
 
     if (uiState.showFillerGuideDialog) {
         WhatIsFillerDialog(onDismiss = onDismissFillerGuide)
+    }
+
+    uiState.sheetState?.let { sheet ->
+        WatchlistStatusBottomSheet(
+            target = sheet.target,
+            existingEntry = sheet.existingEntry,
+            onSave = onSaveWatchlistSheet,
+            onRequestRemove = onRequestRemoveFromSheet,
+            onDismiss = onDismissStatusSheet
+        )
+        if (sheet.showRemoveConfirm) {
+            ConfirmRemoveFromListDialog(
+                title = sheet.target.title,
+                onConfirm = onConfirmRemoveFromSheet,
+                onDismiss = onDismissRemoveConfirm
+            )
+        }
+    }
+
+    uiState.pendingMarkRangeEpisode?.let { epNum ->
+        ConfirmMarkRangeDialog(
+            episodeNumber = epNum,
+            skipFillerEnabled = uiState.preferences.skipFillerEnabled,
+            onConfirm = onConfirmMarkRange,
+            onDismiss = onDismissMarkRange
+        )
+    }
+
+    uiState.pendingUnmarkFromEpisode?.let { epNum ->
+        ConfirmUnmarkFromDialog(
+            episodeNumber = epNum,
+            onConfirm = onConfirmUnmarkFrom,
+            onDismiss = onDismissUnmarkFrom
+        )
+    }
+
+    uiState.pendingCompletion?.let { prompt ->
+        ConfirmMarkCompletedDialog(
+            title = prompt.title,
+            onConfirm = onConfirmMarkCompleted,
+            onDismiss = onDismissMarkCompleted
+        )
+    }
+}
+
+@Composable
+private fun EpisodeStepperCard(
+    anime: Anime,
+    onStepEpisode: (Int) -> Unit,
+    onMarkNextWatched: () -> Unit
+) {
+    val colors = CanonlyTheme.colors
+    val current = anime.currentEpisode
+    val cap = anime.maxAiredEpisode
+    val canDecrement = current > 0
+    val canIncrement = cap == null || current < cap
+    val nextEp = current + 1
+    val buttonFg = if (anime.accentColor.luminance() > 0.62f) Color(0xFF15120F) else Color.White
+
+    MangaPanelCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("detail_episode_stepper_card"),
+        hasShadow = true,
+        shadowOffset = 4.dp,
+        contentPadding = PaddingValues(16.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Episode progress",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.text
+                )
+                if (anime.knownTotalEpisodes == null && anime.maxAiredEpisode != null) {
+                    Text(
+                        text = "Aired up to Ep ${anime.maxAiredEpisode}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.red
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Surface(
+                    onClick = { if (canDecrement) onStepEpisode(-1) },
+                    enabled = canDecrement,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("detail_stepper_minus"),
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (canDecrement) colors.background else colors.surfaceMuted,
+                    border = BorderStroke(2.dp, colors.border)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Remove,
+                            contentDescription = "Decrease episode",
+                            tint = if (canDecrement) colors.text else colors.mutedText,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    val progressLabel = when {
+                        anime.knownTotalEpisodes != null -> "$current / ${anime.knownTotalEpisodes}"
+                        anime.maxAiredEpisode != null -> "$current / ${anime.maxAiredEpisode} aired"
+                        else -> "$current watched"
+                    }
+                    Text(
+                        text = progressLabel,
+                        fontFamily = SpaceGroteskFontFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 24.sp,
+                        color = colors.text
+                    )
+                    Text(
+                        text = "Episodes tracked",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.mutedText
+                    )
+                }
+
+                Surface(
+                    onClick = { if (canIncrement) onStepEpisode(1) },
+                    enabled = canIncrement,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("detail_stepper_plus"),
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (canIncrement) anime.accentColor else colors.surfaceMuted,
+                    border = BorderStroke(2.dp, colors.border)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "Increase episode",
+                            tint = if (canIncrement) buttonFg else colors.mutedText,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
+            val markButtonText = when {
+                canIncrement -> "Mark Ep $nextEp watched"
+                anime.knownTotalEpisodes == null && anime.maxAiredEpisode != null ->
+                    "Aired up to Ep ${anime.maxAiredEpisode}"
+                else -> "All episodes watched"
+            }
+
+            MangaActionButton(
+                text = markButtonText,
+                onClick = { if (canIncrement) onMarkNextWatched() },
+                containerColor = if (canIncrement) colors.invertedSurface else colors.surfaceMuted,
+                contentColor = if (canIncrement) colors.onInvertedSurface else colors.mutedText,
+                hasShadow = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("detail_mark_next_button")
+            )
+        }
     }
 }
 
@@ -821,13 +1059,13 @@ private fun DetailHatchedHeader(
     val colors = CanonlyTheme.colors
     val headerInk = if (anime.accentColor.luminance() > 0.62f) Color(0xFF15120F) else Color.White
     val hatchColor = headerInk.copy(alpha = 0.12f)
+    val inList = anime.watchStatus != WatchStatus.NONE
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .background(anime.accentColor)
     ) {
-        // Diagonal manga speed-line hatch
         Canvas(modifier = Modifier.matchParentSize()) {
             val step = 12.dp.toPx()
             clipRect {
@@ -851,7 +1089,6 @@ private fun DetailHatchedHeader(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Top Action Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -883,21 +1120,19 @@ private fun DetailHatchedHeader(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                imageVector = if (anime.watchStatus == WatchStatus.NONE || !anime.hasSampleFillerGuide) {
-                                    Icons.Rounded.Add
-                                } else {
-                                    Icons.Rounded.Check
-                                },
+                                imageVector = if (inList) Icons.Rounded.Check else Icons.Rounded.Add,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(16.dp)
                             )
+                            val pillLabel = if (inList) {
+                                val ratingSuffix = anime.userRating?.let { " · ★ $it" }.orEmpty()
+                                "${anime.watchStatus.label}$ratingSuffix"
+                            } else {
+                                "Add"
+                            }
                             Text(
-                                text = if (anime.watchStatus == WatchStatus.NONE || !anime.hasSampleFillerGuide) {
-                                    "Add"
-                                } else {
-                                    "In my list · ${anime.watchStatus.label}"
-                                },
+                                text = pillLabel,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = Color.White,
                                 maxLines = 1
@@ -907,7 +1142,6 @@ private fun DetailHatchedHeader(
                 }
             }
 
-            // Cover Artwork + Bold Title
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -964,7 +1198,6 @@ private fun DetailHatchedHeader(
                 }
             }
 
-            // Metadata Pill Tags
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -987,7 +1220,6 @@ private fun DetailHatchedHeader(
             }
         }
 
-        // Bottom crisp ink divider
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -1064,7 +1296,8 @@ private fun EpisodeRowItem(
     isUpNext: Boolean,
     hideTitles: Boolean,
     accentColor: Color,
-    onToggleWatched: () -> Unit
+    onEpisodeClick: () -> Unit,
+    onQuickMark: () -> Unit
 ) {
     val colors = CanonlyTheme.colors
     val typeName = when (episode.type) {
@@ -1084,7 +1317,7 @@ private fun EpisodeRowItem(
     }
 
     Surface(
-        onClick = onToggleWatched,
+        onClick = onEpisodeClick,
         modifier = Modifier
             .fillMaxWidth()
             .padding(end = 4.dp, bottom = 4.dp)
@@ -1135,7 +1368,7 @@ private fun EpisodeRowItem(
             if (isUpNext) {
                 MangaActionButton(
                     text = "Mark watched",
-                    onClick = onToggleWatched,
+                    onClick = onQuickMark,
                     containerColor = accentColor,
                     contentColor = Color.White,
                     borderColor = colors.border,
@@ -1144,7 +1377,7 @@ private fun EpisodeRowItem(
                 )
             } else {
                 Surface(
-                    onClick = onToggleWatched,
+                    onClick = onEpisodeClick,
                     modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                     color = Color.Transparent
                 ) {

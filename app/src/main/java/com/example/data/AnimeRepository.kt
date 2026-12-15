@@ -22,6 +22,9 @@ interface AnimeRepository {
     val botQuestionsRemaining: StateFlow<Int>
     val preferences: StateFlow<AppPreferences>
 
+    val cachedMaxAiredEpisodes: Flow<Map<Int, Int>>
+        get() = kotlinx.coroutines.flow.flowOf(emptyMap())
+
     fun observeAnime(animeId: String): Flow<Anime?>
 
     suspend fun searchAnime(
