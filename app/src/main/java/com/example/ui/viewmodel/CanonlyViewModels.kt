@@ -44,7 +44,7 @@ class HomeViewModel(
         repository.airingWeek,
         repository.preferences
     ) { rawCatalog, airingDays, prefs ->
-        val safeCatalog = contentFilter.filterAnimeList(rawCatalog, prefs.safeContentFilterEnabled)
+        val safeCatalog = contentFilter.filterAnimeList(rawCatalog)
         val allowedIds = safeCatalog.map { it.id }.toSet()
         val safeAiring = contentFilter.filterAiringSchedule(airingDays, allowedIds)
 
@@ -109,7 +109,7 @@ class SearchViewModel(
         queryFlow,
         chipFlow
     ) { rawCatalog, prefs, query, chip ->
-        val safeCatalog = contentFilter.filterAnimeList(rawCatalog, prefs.safeContentFilterEnabled)
+        val safeCatalog = contentFilter.filterAnimeList(rawCatalog)
         val filteredByChip = when (chip) {
             SearchFilterChip.ALL -> safeCatalog
             SearchFilterChip.CORE_SIX -> safeCatalog.filter { it.isCoreCatalog }
@@ -172,7 +172,7 @@ class CalendarViewModel(
         repository.preferences,
         selectedDayIdFlow
     ) { rawCatalog, days, prefs, selectedId ->
-        val safeCatalog = contentFilter.filterAnimeList(rawCatalog, prefs.safeContentFilterEnabled)
+        val safeCatalog = contentFilter.filterAnimeList(rawCatalog)
         val allowedIds = safeCatalog.map { it.id }.toSet()
         val safeDays = contentFilter.filterAiringSchedule(days, allowedIds)
         val currentDay = safeDays.firstOrNull { it.id == selectedId } ?: safeDays.lastOrNull()
@@ -271,8 +271,7 @@ data class ProfileUiState(
     val totalEpisodesWatched: Int = 0,
     val totalFillerSkipped: Int = 0,
     val totalHoursSaved: Int = 0,
-    val preferences: AppPreferences = AppPreferences(),
-    val blockedFilterTags: List<String> = emptyList()
+    val preferences: AppPreferences = AppPreferences()
 )
 
 class ProfileViewModel(
@@ -287,7 +286,7 @@ class ProfileViewModel(
         repository.preferences,
         tabFlow
     ) { rawCatalog, prefs, tab ->
-        val safeCatalog = contentFilter.filterAnimeList(rawCatalog, prefs.safeContentFilterEnabled)
+        val safeCatalog = contentFilter.filterAnimeList(rawCatalog)
         val tracked = safeCatalog.filter { it.watchStatus != WatchStatus.NONE }
         val filteredTab = when (tab) {
             ProfileListTab.ALL -> tracked
@@ -305,10 +304,7 @@ class ProfileViewModel(
             totalEpisodesWatched = watchedEps,
             totalFillerSkipped = skippable,
             totalHoursSaved = hoursSaved,
-            preferences = prefs,
-            blockedFilterTags = contentFilter.blockedGenreTags.map { tag ->
-                tag.replaceFirstChar { it.uppercase() }
-            }
+            preferences = prefs
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileUiState())
 

@@ -4,13 +4,12 @@ import com.example.model.AiringDay
 import com.example.model.Anime
 
 /**
- * Centralized safety filter applied to every anime list exposed by repositories.
- * Blocks adult/hentai content and the Ecchi genre across Home, Search, Calendar,
- * Recommendations, and Profile feeds.
+ * Centralized safety filter applied unconditionally to every anime list exposed by repositories.
+ * Always blocks adult/hentai content and the Ecchi genre across every screen.
  */
 class ContentFilter {
 
-    val blockedGenreTags: Set<String> = setOf(
+    private val blockedGenreTags: Set<String> = setOf(
         "ecchi",
         "hentai",
         "erotica",
@@ -18,19 +17,15 @@ class ContentFilter {
         "nsfw"
     )
 
-    fun isAllowed(anime: Anime, enabled: Boolean = true): Boolean {
-        if (!enabled) return true
+    fun isAllowed(anime: Anime): Boolean {
         if (anime.isAdult) return false
         return anime.genres.none { genre ->
             genre.trim().lowercase() in blockedGenreTags
         }
     }
 
-    fun filterAnimeList(
-        animeList: List<Anime>,
-        enabled: Boolean = true
-    ): List<Anime> {
-        return animeList.filter { isAllowed(it, enabled) }
+    fun filterAnimeList(animeList: List<Anime>): List<Anime> {
+        return animeList.filter { isAllowed(it) }
     }
 
     fun filterAiringSchedule(

@@ -176,28 +176,22 @@ fun ProfileScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .padding(horizontal = 14.dp, vertical = 14.dp)
+                                .testTag("content_filter_status"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Shield,
-                                contentDescription = "Content filter active",
+                                contentDescription = "Hentai & Ecchi blocked",
                                 tint = colors.red,
                                 modifier = Modifier.size(20.dp)
                             )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Safe ContentFilter active",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = colors.text
-                                )
-                                Text(
-                                    text = "Blocks ${uiState.blockedFilterTags.joinToString(", ")} across every list",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.mutedText
-                                )
-                            }
+                            Text(
+                                text = "Hentai & Ecchi blocked",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.text
+                            )
                         }
                     }
                 }

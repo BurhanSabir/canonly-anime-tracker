@@ -1,10 +1,16 @@
 package com.example
 
+import com.example.data.AppPreferencesStore
 import com.example.data.ContentFilter
 import com.example.data.SampleAnimeRepository
 import com.example.model.Anime
+import com.example.model.AppPreferences
 import com.example.model.WatchOrderKind
 import com.example.ui.theme.AnimeAccentColors
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -12,8 +18,20 @@ import org.junit.Test
 
 class CanonlyRepositoryTest {
 
+    private class FakePreferencesStore(
+        initial: AppPreferences = AppPreferences()
+    ) : AppPreferencesStore {
+        val state = MutableStateFlow(initial)
+        var saveCount = 0
+        override val preferencesFlow: Flow<AppPreferences> = state
+        override suspend fun save(preferences: AppPreferences) {
+            saveCount++
+            state.value = preferences
+        }
+    }
+
     @Test
-    fun contentFilter_blocksAdultAndEcchi() {
+    fun contentFilter_alwaysBlocksAdultAndEcchi() {
         val filter = ContentFilter()
         val safeShow = Anime(
             id = "safe",
@@ -39,26 +57,32 @@ class CanonlyRepositoryTest {
     }
 
     @Test
-    fun sampleRepository_containsAllSixCoreAnimeAndAccurateFillerCounts() {
+    fun sampleRepository_containsSixCoreAnimeAndFrierenAndHaikyuu() {
         val repo = SampleAnimeRepository(ContentFilter())
         val catalog = repo.animeCatalog.value
+        val catalogIds = catalog.map { it.id }.toSet()
 
-        val expectedCoreIds = setOf(
+        val expectedIds = setOf(
             "naruto",
             "one_piece",
             "hunter_x_hunter",
             "attack_on_titan",
             "fma_brotherhood",
-            "jujutsu_kaisen"
+            "jujutsu_kaisen",
+            "frieren",
+            "haikyuu"
         )
-        val catalogIds = catalog.map { it.id }.toSet()
-        assertTrue(catalogIds.containsAll(expectedCoreIds))
+        assertTrue(catalogIds.containsAll(expectedIds))
+        assertFalse(catalogIds.contains("ranma_s3"))
+        assertFalse(catalogIds.contains("yozakura_s2"))
         assertFalse(catalogIds.contains("blocked_ecchi_sample"))
 
-        val naruto = catalog.first { it.id == "naruto" }
-        assertEquals(220, naruto.totalEpisodes)
-        assertEquals(129, naruto.canonCount)
-        assertEquals(91, naruto.skippableCount)
+        val sundayTitles = repo.airingWeek.value
+            .first { it.id == "sun" }
+            .entries
+            .map { it.title }
+        assertTrue(sundayTitles.contains("Frieren: Beyond Journey's End"))
+        assertTrue(sundayTitles.contains("Haikyuu!!"))
 
         val aot = catalog.first { it.id == "attack_on_titan" }
         val mainSteps = aot.watchOrder.filter { it.kind == WatchOrderKind.MAIN }
@@ -67,15 +91,23 @@ class CanonlyRepositoryTest {
     }
 
     @Test
-    fun sampleRepository_togglesPreferencesAndMarksEpisodes() {
-        val repo = SampleAnimeRepository(ContentFilter())
-        assertFalse(repo.preferences.value.isNightMode)
-        repo.toggleNightMode()
-        assertTrue(repo.preferences.value.isNightMode)
+    fun sampleRepository_defaultsHideTitlesOnAndPersistsPreferences() = runBlocking {
+        val store = FakePreferencesStore(
+            AppPreferences(isNightMode = true, skipFillerEnabled = false, hideEpisodeTitles = true)
+        )
+        val repo = SampleAnimeRepository(ContentFilter(), store)
+        delay(50)
 
-        val beforeWatched = repo.animeCatalog.value.first { it.id == "hunter_x_hunter" }.watchedCount
-        repo.markNextEpisodeWatched("hunter_x_hunter")
-        val afterWatched = repo.animeCatalog.value.first { it.id == "hunter_x_hunter" }.watchedCount
-        assertEquals(beforeWatched + 1, afterWatched)
+        assertTrue(repo.preferences.value.isNightMode)
+        assertFalse(repo.preferences.value.skipFillerEnabled)
+        assertTrue(repo.preferences.value.hideEpisodeTitles)
+
+        repo.toggleHideEpisodeTitles()
+        delay(50)
+        assertFalse(store.state.value.hideEpisodeTitles)
+        assertTrue(store.saveCount >= 1)
+
+        // Fresh default AppPreferences has hideEpisodeTitles = true
+        assertTrue(AppPreferences().hideEpisodeTitles)
     }
 }

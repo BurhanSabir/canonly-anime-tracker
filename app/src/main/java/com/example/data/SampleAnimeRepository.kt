@@ -14,16 +14,28 @@ import com.example.model.WatchOrderEntry
 import com.example.model.WatchOrderKind
 import com.example.model.WatchStatus
 import com.example.ui.theme.AnimeAccentColors
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class SampleAnimeRepository(
-    private val contentFilter: ContentFilter = ContentFilter()
+    private val contentFilter: ContentFilter = ContentFilter(),
+    private val preferencesStore: AppPreferencesStore? = null
 ) : AnimeRepository {
+
+    private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val prefsMutex = Mutex()
+    private var hasLocalPrefMutation = false
 
     private val rawSeedCatalog: List<Anime> = buildSeedCatalog()
 
@@ -31,7 +43,7 @@ class SampleAnimeRepository(
     override val preferences: StateFlow<AppPreferences> = _preferences.asStateFlow()
 
     private val _animeCatalog = MutableStateFlow(
-        contentFilter.filterAnimeList(rawSeedCatalog, _preferences.value.safeContentFilterEnabled)
+        contentFilter.filterAnimeList(rawSeedCatalog)
     )
     override val animeCatalog: StateFlow<List<Anime>> = _animeCatalog.asStateFlow()
 
@@ -44,20 +56,49 @@ class SampleAnimeRepository(
     private val _botQuestionsRemaining = MutableStateFlow(3)
     override val botQuestionsRemaining: StateFlow<Int> = _botQuestionsRemaining.asStateFlow()
 
+    init {
+        if (preferencesStore != null) {
+            repoScope.launch {
+                val stored = preferencesStore.preferencesFlow.first()
+                prefsMutex.withLock {
+                    if (!hasLocalPrefMutation) {
+                        _preferences.value = stored
+                    }
+                }
+            }
+        }
+    }
+
     override fun observeAnime(animeId: String): Flow<Anime?> {
         return animeCatalog.map { list -> list.firstOrNull { it.id == animeId } }
     }
 
     override fun toggleNightMode() {
-        _preferences.update { it.copy(isNightMode = !it.isNightMode) }
+        updateAndPersistPreferences { it.copy(isNightMode = !it.isNightMode) }
     }
 
     override fun toggleSkipFiller() {
-        _preferences.update { it.copy(skipFillerEnabled = !it.skipFillerEnabled) }
+        updateAndPersistPreferences { it.copy(skipFillerEnabled = !it.skipFillerEnabled) }
     }
 
     override fun toggleHideEpisodeTitles() {
-        _preferences.update { it.copy(hideEpisodeTitles = !it.hideEpisodeTitles) }
+        updateAndPersistPreferences { it.copy(hideEpisodeTitles = !it.hideEpisodeTitles) }
+    }
+
+    private fun updateAndPersistPreferences(transform: (AppPreferences) -> AppPreferences) {
+        var latest = _preferences.value
+        _preferences.update { current ->
+            latest = transform(current)
+            latest
+        }
+        hasLocalPrefMutation = true
+        if (preferencesStore != null) {
+            repoScope.launch {
+                prefsMutex.withLock {
+                    preferencesStore.save(_preferences.value)
+                }
+            }
+        }
     }
 
     override fun toggleEpisodeWatched(animeId: String, episodeNumber: Int) {
@@ -190,10 +231,7 @@ class SampleAnimeRepository(
 
     private fun updateCatalog(transform: (List<Anime>) -> List<Anime>) {
         _animeCatalog.update { current ->
-            contentFilter.filterAnimeList(
-                transform(current),
-                _preferences.value.safeContentFilterEnabled
-            )
+            contentFilter.filterAnimeList(transform(current))
         }
     }
 
@@ -273,7 +311,7 @@ class SampleAnimeRepository(
             "next season" in q || "date" in q || "airing" in q -> BotMessage(
                 id = id,
                 sender = BotSender.BOT,
-                text = "This week's sample airing highlights: Jujutsu Kaisen airs Friday, One Piece airs Saturday, and Ranma 1/2 S3, Mission: Yozakura Family S2 Part 2, and Dragon Ball Super: Beerus air Sunday."
+                text = "This week's sample airing highlights: Jujutsu Kaisen airs Friday, One Piece airs Saturday, and Frieren: Beyond Journey's End, Haikyuu!!, and Dragon Ball Super: Beerus air Sunday."
             )
             else -> BotMessage(
                 id = id,
@@ -366,19 +404,19 @@ class SampleAnimeRepository(
             entries = listOf(
                 AiringEntry(
                     id = "air_sun_1",
-                    animeId = "ranma_s3",
-                    title = "Ranma ½ (2024) Season 3",
-                    monogram = "RANMA",
-                    accentColor = AnimeAccentColors.Ranma,
+                    animeId = "frieren",
+                    title = "Frieren: Beyond Journey's End",
+                    monogram = "FRIEREN",
+                    accentColor = AnimeAccentColors.Frieren,
                     episodeNote = "New episode · Sunday",
                     reminderEnabled = true
                 ),
                 AiringEntry(
                     id = "air_sun_2",
-                    animeId = "yozakura_s2",
-                    title = "Mission: Yozakura Family S2 Part 2",
-                    monogram = "YOZAKU",
-                    accentColor = AnimeAccentColors.YozakuraFamily,
+                    animeId = "haikyuu",
+                    title = "Haikyuu!!",
+                    monogram = "HAIKYU",
+                    accentColor = AnimeAccentColors.Haikyuu,
                     episodeNote = "New episode · Sunday",
                     reminderEnabled = true
                 ),
@@ -577,42 +615,43 @@ class SampleAnimeRepository(
                 synopsisNote = "Historical epic with zero filler across both seasons."
             )
 
-            val ranmaS3 = Anime(
-                id = "ranma_s3",
-                title = "Ranma ½ (2024) Season 3",
-                monogram = "RANMA",
-                year = 2026,
+            val frieren = Anime(
+                id = "frieren",
+                title = "Frieren: Beyond Journey's End",
+                monogram = "FRIEREN",
+                year = 2023,
                 format = "TV",
-                genres = listOf("Comedy", "Action"),
-                accentColor = AnimeAccentColors.Ranma,
-                totalEpisodes = 12,
-                episodes = (1..12).map { Episode(it, "Dojo Clash #$it", 23, EpisodeType.CANON) },
+                genres = listOf("Adventure", "Drama", "Fantasy"),
+                accentColor = AnimeAccentColors.Frieren,
+                totalEpisodes = 28,
+                episodes = (1..28).map { Episode(it, "Journey Entry #$it", 24, EpisodeType.CANON) },
                 watchOrder = listOf(
-                    WatchOrderEntry("ran_1", 1, "Season 1 & 2 (2024–2025)", "TV · 24 episodes", WatchOrderKind.MAIN, isCompleted = true),
-                    WatchOrderEntry("ran_2", 2, "Season 3", "TV · Airing Sundays", WatchOrderKind.MAIN, isCurrent = true)
+                    WatchOrderEntry("fri_1", 1, "Season 1", "TV · 28 episodes", WatchOrderKind.MAIN, isCurrent = true),
+                    WatchOrderEntry("fri_2", 2, "Season 2", "TV · Continuing journey", WatchOrderKind.MAIN)
                 ),
                 watchStatus = WatchStatus.WATCHING,
                 isCoreCatalog = false,
-                synopsisNote = "New episodes air Sundays; faithful manga adaptation."
+                synopsisNote = "Zero filler; faithful adaptation of the manga journey."
             )
 
-            val yozakuraS2 = Anime(
-                id = "yozakura_s2",
-                title = "Mission: Yozakura Family S2 Part 2",
-                monogram = "YOZAKU",
-                year = 2026,
+            val haikyuu = Anime(
+                id = "haikyuu",
+                title = "Haikyuu!!",
+                monogram = "HAIKYU",
+                year = 2014,
                 format = "TV",
-                genres = listOf("Action", "Comedy"),
-                accentColor = AnimeAccentColors.YozakuraFamily,
-                totalEpisodes = 12,
-                episodes = (1..12).map { Episode(it, "Spy Mission #$it", 23, EpisodeType.CANON) },
+                genres = listOf("Sports", "Drama"),
+                accentColor = AnimeAccentColors.Haikyuu,
+                totalEpisodes = 85,
+                episodes = (1..85).map { Episode(it, "Match Set #$it", 24, EpisodeType.CANON) },
                 watchOrder = listOf(
-                    WatchOrderEntry("yoz_1", 1, "Season 1 & S2 Part 1", "TV · 39 episodes", WatchOrderKind.MAIN, isCompleted = true),
-                    WatchOrderEntry("yoz_2", 2, "Season 2 Part 2", "TV · Airing Sundays", WatchOrderKind.MAIN, isCurrent = true)
+                    WatchOrderEntry("hai_1", 1, "Seasons 1–3", "TV · 60 episodes", WatchOrderKind.MAIN, isCompleted = true),
+                    WatchOrderEntry("hai_2", 2, "To the Top (Season 4)", "TV · 25 episodes", WatchOrderKind.MAIN, isCurrent = true),
+                    WatchOrderEntry("hai_3", 3, "The Dumpster Battle", "Canon sequel film", WatchOrderKind.MAIN)
                 ),
                 watchStatus = WatchStatus.WATCHING,
                 isCoreCatalog = false,
-                synopsisNote = "Weekly Sunday spy-family action."
+                synopsisNote = "High-energy volleyball series with zero filler episodes."
             )
 
             val dbsBeerus = Anime(
@@ -642,7 +681,7 @@ class SampleAnimeRepository(
                 format = "TV",
                 genres = listOf("Comedy", "Ecchi"),
                 isAdult = true,
-                accentColor = AnimeAccentColors.Ranma,
+                accentColor = AnimeAccentColors.Frieren,
                 totalEpisodes = 12,
                 episodes = emptyList(),
                 watchOrder = emptyList(),
@@ -743,8 +782,8 @@ class SampleAnimeRepository(
                 ),
                 steinsGate,
                 vinlandSaga,
-                ranmaS3,
-                yozakuraS2,
+                frieren,
+                haikyuu,
                 dbsBeerus,
                 blockedSample
             )

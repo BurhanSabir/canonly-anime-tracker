@@ -101,8 +101,8 @@ object AnimeAccentColors {
     val JujutsuKaisen = Color(0xFF4B3D8F)
     val SteinsGate = Color(0xFF6B4298)
     val VinlandSaga = Color(0xFF2F6B9E)
-    val Ranma = Color(0xFFE06D94)
-    val YozakuraFamily = Color(0xFF35459C)
+    val Frieren = Color(0xFF3E7B6E)
+    val Haikyuu = Color(0xFFD95326)
     val DragonBallSuper = Color(0xFFE3A81B)
 }
 

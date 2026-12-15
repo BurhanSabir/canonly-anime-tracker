@@ -1,5 +1,6 @@
 package com.example.data
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.example.ui.viewmodel.AnimeDetailViewModel
@@ -16,7 +17,26 @@ import com.example.ui.viewmodel.WatchOrderViewModel
  */
 object CanonlyContainer {
     val contentFilter: ContentFilter = ContentFilter()
-    val repository: AnimeRepository = SampleAnimeRepository(contentFilter)
+
+    @Volatile
+    private var _repository: AnimeRepository? = null
+
+    val repository: AnimeRepository
+        get() = _repository ?: SampleAnimeRepository(contentFilter).also { _repository = it }
+
+    fun init(context: Context) {
+        if (_repository == null) {
+            synchronized(this) {
+                if (_repository == null) {
+                    val store = DataStorePreferencesStore(context.applicationContext)
+                    _repository = SampleAnimeRepository(
+                        contentFilter = contentFilter,
+                        preferencesStore = store
+                    )
+                }
+            }
+        }
+    }
 
     fun viewModelFactory(animeId: String = ""): ViewModelProvider.Factory =
         object : ViewModelProvider.Factory {

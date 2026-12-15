@@ -13,6 +13,7 @@ import com.example.ui.theme.CanonlyTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CanonlyContainer.init(applicationContext)
         enableEdgeToEdge()
         setContent {
             val preferences by CanonlyContainer.repository.preferences.collectAsStateWithLifecycle()

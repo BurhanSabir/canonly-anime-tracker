@@ -143,6 +143,5 @@ data class BotMessage(
 data class AppPreferences(
     val isNightMode: Boolean = false,
     val skipFillerEnabled: Boolean = true,
-    val hideEpisodeTitles: Boolean = true,
-    val safeContentFilterEnabled: Boolean = true
+    val hideEpisodeTitles: Boolean = true
 )
