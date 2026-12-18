@@ -1,0 +1,38 @@
+{
+  "guides": [
+    {
+      "id": "jujutsu_kaisen",
+      "title": "Jujutsu Kaisen",
+      "release": [
+        {
+          "anilistId": 113415,
+          "group": "main"
+        },
+        {
+          "anilistId": 131573,
+          "group": "main",
+          "note": "Watch after Season 1 (release order) or after Season 2, episode 5"
+        },
+        {
+          "anilistId": 145064,
+          "group": "main"
+        }
+      ],
+      "story": [
+        {
+          "anilistId": 131573,
+          "group": "main",
+          "note": "Chronological prequel set 1 year before Season 1"
+        },
+        {
+          "anilistId": 113415,
+          "group": "main"
+        },
+        {
+          "anilistId": 145064,
+          "group": "main"
+        }
+      ]
+    }
+  ]
+}

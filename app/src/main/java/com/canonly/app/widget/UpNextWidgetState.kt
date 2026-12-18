@@ -1,0 +1,155 @@
+package com.canonly.app.widget
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import com.canonly.app.data.AniListRepository
+import com.canonly.app.data.anilist.AniListTextUtils
+import com.canonly.app.data.jikan.EpisodeGuideRepository
+import com.canonly.app.data.watchlist.AdvanceResult
+import com.canonly.app.data.watchlist.ListEntryEntity
+import com.canonly.app.data.watchlist.WatchedEpisodeEntity
+import com.canonly.app.data.watchlist.WatchlistDao
+import com.canonly.app.data.watchlist.WatchlistRepository
+import com.canonly.app.data.watchlist.WatchlistTarget
+import com.canonly.app.model.Episode
+import com.canonly.app.model.EpisodeType
+import com.canonly.app.model.WatchStatus
+
+data class WidgetWatchingItem(
+    val anilistId: Int,
+    val canonicalAnimeId: String,
+    val title: String,
+    val monogram: String,
+    val accentColorInt: Int,
+    val inkColorInt: Int,
+    val nextEpisodeNumber: Int?,
+    val episodeBadgeLabel: String
+)
+
+data class UpNextWidgetState(
+    val hero: WidgetWatchingItem? = null,
+    val nextTwo: List<WidgetWatchingItem> = emptyList()
+) {
+    val isEmpty: Boolean get() = hero == null
+}
+
+object UpNextWidgetStateBuilder {
+
+    suspend fun load(
+        dao: WatchlistDao,
+        skipFillerEnabled: Boolean,
+        guideProvider: suspend (Int) -> List<Episode>
+    ): UpNextWidgetState {
+        val watchingEntries = dao.getAllEntriesIncludingDeleted()
+            .filter { !it.isDeleted && it.watchStatus == WatchStatus.WATCHING }
+            .sortedByDescending { it.updatedAt }
+            .take(3)
+
+        if (watchingEntries.isEmpty()) {
+            return UpNextWidgetState()
+        }
+
+        val items = watchingEntries.map { entry ->
+            val watchedSet = dao.getWatchedEpisodes(entry.anilistId)
+                .mapTo(HashSet()) { it.episodeNumber }
+            val guide = guideProvider(entry.anilistId)
+            buildItem(
+                entry = entry,
+                watchedSet = watchedSet,
+                guide = guide,
+                skipFillerEnabled = skipFillerEnabled
+            )
+        }
+
+        return UpNextWidgetState(
+            hero = items.firstOrNull(),
+            nextTwo = items.drop(1).take(2)
+        )
+    }
+
+    fun buildItem(
+        entry: ListEntryEntity,
+        watchedSet: Set<Int>,
+        guide: List<Episode>,
+        skipFillerEnabled: Boolean
+    ): WidgetWatchingItem {
+        val accentColor = Color(entry.accentColor.toInt())
+        val inkColor = if (accentColor.luminance() > 0.62f) Color(0xFF15120F) else Color.White
+
+        val nextEp: Episode?
+        val nextNum: Int?
+        if (guide.isNotEmpty()) {
+            val chosen = if (skipFillerEnabled) {
+                guide.firstOrNull { ep -> ep.type == EpisodeType.CANON && ep.number !in watchedSet }
+                    ?: guide.firstOrNull { ep -> ep.number !in watchedSet }
+            } else {
+                guide.firstOrNull { ep -> ep.number !in watchedSet }
+            }
+            nextEp = chosen
+            nextNum = chosen?.number
+        } else {
+            nextEp = null
+            val candidate = entry.currentEpisode + 1
+            val cap = entry.totalEpisodes?.takeIf { it > 0 }
+            nextNum = if (cap != null && candidate > cap) null else candidate
+        }
+
+        val badgeLabel = when {
+            nextEp == null && nextNum == null -> "Up to date"
+            nextEp?.type == EpisodeType.FILLER -> "Filler"
+            nextEp?.type == EpisodeType.RECAP -> "Recap"
+            nextEp?.type == EpisodeType.CANON -> "Canon"
+            else -> "Canon"
+        }
+
+        return WidgetWatchingItem(
+            anilistId = entry.anilistId,
+            canonicalAnimeId = AniListRepository.canonicalIdForAniList(entry.anilistId),
+            title = entry.title,
+            monogram = AniListTextUtils.buildMonogram(entry.title),
+            accentColorInt = accentColor.toArgb(),
+            inkColorInt = inkColor.toArgb(),
+            nextEpisodeNumber = nextNum,
+            episodeBadgeLabel = badgeLabel
+        )
+    }
+}
+
+object WidgetMarkWatchedHandler {
+    suspend fun markNextWatched(
+        anilistId: Int,
+        skipFillerEnabled: Boolean,
+        dao: WatchlistDao,
+        watchlistRepository: WatchlistRepository,
+        episodeGuideRepository: EpisodeGuideRepository? = null,
+        coreGuideProvider: (Int) -> List<Episode> = { emptyList() }
+    ): AdvanceResult? {
+        val existing = dao.getEntry(anilistId)?.takeIf { !it.isDeleted } ?: return null
+        val guide = episodeGuideRepository?.getMergedGuideEpisodes(anilistId).orEmpty()
+            .ifEmpty { coreGuideProvider(anilistId) }
+
+        val target = WatchlistTarget(
+            anilistId = anilistId,
+            title = existing.title,
+            coverImageUrl = existing.coverImageUrl,
+            accentColor = existing.accentColor,
+            totalEpisodes = existing.totalEpisodes,
+            maxAiredEpisode = existing.totalEpisodes,
+            guideEpisodes = guide
+        )
+
+        val result = watchlistRepository.advanceOneEpisode(
+            target = target,
+            skipFillerEnabled = skipFillerEnabled
+        )
+
+        if (result is AdvanceResult.Success && result.isLastEpisode) {
+            watchlistRepository.markAsCompleted(anilistId)
+        } else if (result is AdvanceResult.ReachedCap && !result.isAiringCap && existing.watchStatus == WatchStatus.WATCHING) {
+            watchlistRepository.markAsCompleted(anilistId)
+        }
+
+        return result
+    }
+}

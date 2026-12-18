@@ -1,8 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/canonly_launcher_icon_1796825009379"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Hard manga offset ink shadow -->
+    <path
+        android:fillColor="#15120F"
+        android:pathData="M41,32 L73,32 Q82,32 82,41 L82,73 Q82,82 73,82 L41,82 Q32,82 32,73 L32,41 Q32,32 41,32 Z" />
+    <!-- Manga-stamp red block with crisp ink border -->
+    <path
+        android:fillColor="#D2231B"
+        android:strokeColor="#15120F"
+        android:strokeWidth="2.5"
+        android:pathData="M38,29 L70,29 Q79,29 79,38 L79,70 Q79,79 70,79 L38,79 Q29,79 29,70 L29,38 Q29,29 38,29 Z" />
+    <!-- Bold paper-cream C monogram -->
+    <path
+        android:fillColor="#F3EEE4"
+        android:pathData="M65.5,45.5 C63.0,42.0 58.8,40.0 54.0,40.0 C46.27,40.0 40.0,46.27 40.0,54.0 C40.0,61.73 46.27,68.0 54.0,68.0 C58.8,68.0 63.0,66.0 65.5,62.5 L60.2,58.2 C58.8,59.7 56.5,60.5 54.0,60.5 C50.41,60.5 47.5,57.59 47.5,54.0 C47.5,50.41 50.41,47.5 54.0,47.5 C56.5,47.5 58.8,48.3 60.2,49.8 Z" />
+</vector>

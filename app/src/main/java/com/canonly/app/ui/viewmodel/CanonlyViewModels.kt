@@ -1,0 +1,3022 @@
+package com.canonly.app.ui.viewmodel
+
+import android.content.Context
+import com.canonly.app.analytics.CanonlyAnalytics
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import com.canonly.app.data.importing.ListImportWorker
+import java.io.File
+import java.util.UUID
+import com.canonly.app.ai.AnimeBotGateway
+import com.canonly.app.ai.AnimeBotSessionStore
+import com.canonly.app.ai.BotRemoteConfig
+import com.canonly.app.ai.BotRemoteConfigProvider
+import com.canonly.app.ai.BotUsageRepository
+import com.canonly.app.ai.FirebaseAnimeBotGateway
+import com.canonly.app.ai.StaticBotRemoteConfigProvider
+import com.canonly.app.data.AnimeBlockedException
+import com.canonly.app.data.AnimeRepository
+import com.canonly.app.data.ContentFilter
+import com.canonly.app.data.anilist.AiringScheduleRepository
+import com.canonly.app.data.anilist.AiringScheduleState
+import com.canonly.app.data.anilist.AniListRateLimitException
+import com.canonly.app.data.anilist.AniListSearchFilter
+import com.canonly.app.data.anilist.BecauseFinishedState
+import com.canonly.app.data.anilist.DiscoveryState
+import com.canonly.app.data.anilist.ForYouFetchState
+import com.canonly.app.data.anilist.RecommendationEngine
+import com.canonly.app.data.anilist.RecommendationsRepository
+import com.canonly.app.data.jikan.EpisodeGuideRepository
+import com.canonly.app.data.jikan.EpisodeGuideSnapshot
+import com.canonly.app.data.sync.AccountSyncController
+import com.canonly.app.data.sync.AuthUser
+import com.canonly.app.data.sync.DeleteAccountResult
+import com.canonly.app.data.sync.GoogleAuthResult
+import com.canonly.app.data.sync.NoOpAccountSyncController
+import com.canonly.app.data.sync.SyncState
+import com.canonly.app.data.watchlist.AdvanceResult
+import com.canonly.app.data.watchlist.ListEntryEntity
+import com.canonly.app.data.watchlist.WatchlistRepository
+import com.canonly.app.data.watchlist.WatchlistTarget
+import com.canonly.app.data.watchlist.WatchlistUndoSnapshot
+import com.canonly.app.data.watchlist.resolveAniListIdOrNull
+import com.canonly.app.data.watchlist.toWatchlistAnime
+import com.canonly.app.data.watchlist.toWatchlistTarget
+import com.canonly.app.model.AiringDay
+import com.canonly.app.model.AiringEntry
+import com.canonly.app.model.Anime
+import com.canonly.app.model.AppPreferences
+import com.canonly.app.model.BotAnimeCard
+import com.canonly.app.model.BotMessage
+import com.canonly.app.model.BotSender
+import com.canonly.app.model.CalendarFilterMode
+import com.canonly.app.model.Episode
+import com.canonly.app.model.EpisodeType
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import com.canonly.app.data.anilist.WatchOrderRepository
+import com.canonly.app.model.FranchiseWatchOrder
+import com.canonly.app.model.RecommendedAnimeItem
+import com.canonly.app.model.WatchOrderAlternative
+import com.canonly.app.model.WatchOrderEntry
+import com.canonly.app.model.WatchOrderKind
+import com.canonly.app.model.WatchOrderMode
+import com.canonly.app.model.WatchOrderNodeItem
+import com.canonly.app.model.WatchStatus
+import com.canonly.app.notifications.CanonlyNotifier
+import com.canonly.app.notifications.NotificationPreferences
+import com.canonly.app.notifications.NotificationPreferencesStore
+import com.canonly.app.notifications.NotificationScheduler
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+// ============================================================================
+// SHARED WATCHLIST SHEET & SNACKBAR MODELS
+// ============================================================================
+
+data class WatchlistSheetState(
+    val target: WatchlistTarget,
+    val existingEntry: ListEntryEntity? = null,
+    val showRemoveConfirm: Boolean = false
+)
+
+data class PendingCompletionPrompt(
+    val anilistId: Int,
+    val title: String
+)
+
+data class PendingRatingPrompt(
+    val anilistId: Int,
+    val title: String,
+    val coverImageUrl: String?,
+    val accentColor: Long,
+    val initialRating: Int? = null
+)
+
+sealed interface ProgressSnackbarEvent {
+    data class Undoable(
+        val message: String,
+        val snapshot: WatchlistUndoSnapshot
+    ) : ProgressSnackbarEvent
+
+    data class Info(val message: String) : ProgressSnackbarEvent
+}
+
+// ============================================================================
+// HOME VIEWMODEL (Room-driven Up Next, Airing, Real Recommendations & For You)
+// ============================================================================
+
+data class HomeUiState(
+    val heroAnime: Anime? = null,
+    val secondaryWatching: List<Anime> = emptyList(),
+    val isListEmpty: Boolean = true,
+    val hasAnyWatchlistEntries: Boolean = false,
+    val showSyncBanner: Boolean = false,
+    val isAuthBusy: Boolean = false,
+    val recommendations: List<Anime> = emptyList(),
+    val positiveWatchlistCount: Int = 0,
+    val isNewUserForSuggestions: Boolean = true,
+    val forYouItems: List<RecommendedAnimeItem> = emptyList(),
+    val isForYouLoading: Boolean = false,
+    val forYouErrorMessage: String? = null,
+    val popularThisSeason: List<RecommendedAnimeItem> = emptyList(),
+    val allTimeFavourites: List<RecommendedAnimeItem> = emptyList(),
+    val isDiscoveryLoading: Boolean = false,
+    val discoveryErrorMessage: String? = null,
+    val becauseFinishedTitle: String? = null,
+    val becauseFinishedItems: List<RecommendedAnimeItem> = emptyList(),
+    val isBecauseFinishedLoading: Boolean = false,
+    val airingPreviewDays: List<AiringDay> = emptyList(),
+    val isAiringPreviewLoading: Boolean = false,
+    val narutoFillerCount: Int = 91,
+    val narutoHoursSaved: Int = 35,
+    val preferences: AppPreferences = AppPreferences(),
+    val sheetState: WatchlistSheetState? = null,
+    val pendingCompletion: PendingCompletionPrompt? = null,
+    val pendingRatingPrompt: PendingRatingPrompt? = null
+)
+
+class HomeViewModel(
+    private val repository: AnimeRepository,
+    private val watchlistRepository: WatchlistRepository,
+    private val contentFilter: ContentFilter,
+    private val accountSyncController: AccountSyncController = NoOpAccountSyncController,
+    private val episodeGuideRepository: EpisodeGuideRepository? = null,
+    private val airingScheduleRepository: AiringScheduleRepository? = null,
+    private val notificationPreferencesStore: NotificationPreferencesStore? = null,
+    private val recommendationsRepository: RecommendationsRepository? = null
+) : ViewModel() {
+
+    private val sheetTargetFlow = MutableStateFlow<WatchlistTarget?>(null)
+    private val showRemoveConfirmFlow = MutableStateFlow(false)
+    private val pendingCompletionFlow = MutableStateFlow<PendingCompletionPrompt?>(null)
+    private val pendingRatingPromptFlow = MutableStateFlow<PendingRatingPrompt?>(null)
+    private val bannerDismissedFlow = MutableStateFlow(false)
+
+    private val _events = MutableSharedFlow<ProgressSnackbarEvent>(extraBufferCapacity = 8)
+    val events: SharedFlow<ProgressSnackbarEvent> = _events.asSharedFlow()
+
+    init {
+        if (airingScheduleRepository != null) {
+            viewModelScope.launch {
+                airingScheduleRepository.refreshWeek()
+            }
+        }
+        if (recommendationsRepository != null) {
+            viewModelScope.launch {
+                watchlistRepository.entries.collect { entries ->
+                    val positiveCount = RecommendationEngine.countPositiveWatchlistEntries(entries)
+                    if (positiveCount >= RecommendationEngine.MIN_POSITIVE_ENTRIES_FOR_FOR_YOU) {
+                        recommendationsRepository.ensureForYouFresh(entries)
+                    } else {
+                        recommendationsRepository.ensureDiscoveryLoaded()
+                    }
+                    if (RecommendationEngine.mostRecentCompletedEntry(entries) != null) {
+                        recommendationsRepository.ensureRecentCompletedLoaded(entries)
+                    }
+                }
+            }
+        }
+    }
+
+    val uiState: StateFlow<HomeUiState> = combine(
+        combine(
+            watchlistRepository.entries,
+            watchlistRepository.allWatchedEpisodes,
+            repository.animeCatalog,
+            episodeGuideRepository?.watchlistGuidesByAnimeFlow ?: flowOf(emptyMap())
+        ) { entries, watched, catalog, guidesByAnime ->
+            HomeCatalogData(entries, watched, catalog, guidesByAnime)
+        },
+        combine(
+            repository.airingWeek,
+            repository.preferences,
+            repository.cachedMaxAiredEpisodes,
+            airingScheduleRepository?.state ?: flowOf<AiringScheduleState?>(null),
+            notificationPreferencesStore?.preferencesFlow ?: flowOf(NotificationPreferences())
+        ) { airingDays, prefs, maxAiredMap, liveAiringState, notifPrefs ->
+            HomeEnvData(airingDays, prefs, maxAiredMap, liveAiringState, notifPrefs)
+        },
+        combine(
+            recommendationsRepository?.observeForYouItems(watchlistRepository.entries) ?: flowOf(emptyList()),
+            recommendationsRepository?.forYouFetchState ?: flowOf(ForYouFetchState()),
+            recommendationsRepository?.observeDiscoveryState(watchlistRepository.entries) ?: flowOf(DiscoveryState()),
+            recommendationsRepository?.observeBecauseFinished(watchlistRepository.entries) ?: flowOf(BecauseFinishedState())
+        ) { forYou, forYouFetch, discovery, becauseFinished ->
+            HomeRecData(forYou, forYouFetch, discovery, becauseFinished)
+        },
+        combine(
+            sheetTargetFlow,
+            showRemoveConfirmFlow,
+            pendingCompletionFlow,
+            pendingRatingPromptFlow
+        ) { sheetTarget, showRemove, completion, ratingPrompt ->
+            HomeOverlayData(sheetTarget, showRemove, completion, ratingPrompt)
+        },
+        combine(
+            accountSyncController.authUser,
+            accountSyncController.isAuthBusy,
+            bannerDismissedFlow
+        ) { authUser, isAuthBusy, bannerDismissed ->
+            Triple(authUser, isAuthBusy, bannerDismissed)
+        }
+    ) { catalogData, envData, recData, overlays, (authUser, isAuthBusy, bannerDismissed) ->
+        val sheetTarget = overlays.sheetTarget
+        val showRemove = overlays.showRemove
+        val completion = overlays.completion
+        val ratingPrompt = overlays.ratingPrompt
+        val entries = catalogData.entries
+        val watchedEpisodes = catalogData.watched
+        val guidesByAnime = catalogData.guidesByAnime
+        val prefs = envData.prefs
+        val maxAiredMap = envData.maxAiredMap
+        val safeCatalog = contentFilter.filterAnimeList(catalogData.catalog)
+        val allowedIds = safeCatalog.map { it.id }.toSet()
+        val safeAiring = contentFilter.filterAiringSchedule(envData.airingDays, allowedIds)
+
+        val entriesByAniId = entries.associateBy { it.anilistId }
+        val watchedByAnime = watchedEpisodes.groupBy(
+            keySelector = { it.anilistId },
+            valueTransform = { it.episodeNumber }
+        ).mapValues { (_, eps) -> eps.toSet() }
+        val sampleByAniId = safeCatalog.mapNotNull { anime ->
+            anime.anilistId?.let { id -> id to anime }
+        }.toMap()
+
+        // Room entries are ordered by updatedAt DESC -> first Watching is the most recently updated
+        val watchingAnime = entries
+            .filter { it.watchStatus == WatchStatus.WATCHING }
+            .map { entry ->
+                val dynamicGuide = guidesByAnime[entry.anilistId].orEmpty()
+                entry.toWatchlistAnime(
+                    watchedEpisodeNumbers = watchedByAnime[entry.anilistId].orEmpty(),
+                    sampleBase = sampleByAniId[entry.anilistId],
+                    maxAiredEpisode = maxAiredMap[entry.anilistId],
+                    guideEpisodes = dynamicGuide,
+                    isMalGuideSource = dynamicGuide.isNotEmpty()
+                )
+            }
+
+        val hero = watchingAnime.firstOrNull()
+        val secondary = watchingAnime.drop(1)
+
+        val recs = safeCatalog
+            .filter { it.id in setOf("hunter_x_hunter", "steins_gate", "vinland_saga", "jujutsu_kaisen") }
+            .map { rec ->
+                val matchedEntry = rec.anilistId?.let { entriesByAniId[it] }
+                if (matchedEntry != null) {
+                    rec.copy(
+                        watchStatus = matchedEntry.watchStatus,
+                        currentEpisode = matchedEntry.currentEpisode,
+                        userRating = matchedEntry.rating
+                    )
+                } else {
+                    rec
+                }
+            }
+
+        val liveAiring = envData.liveAiringState
+        val previewDays = if (airingScheduleRepository != null && liveAiring != null) {
+            val mode = if (watchingAnime.isNotEmpty()) {
+                CalendarFilterMode.MY_SHOWS
+            } else {
+                CalendarFilterMode.ALL_AIRING
+            }
+            airingScheduleRepository.buildAiringDays(
+                items = liveAiring.items,
+                watchlistEntries = entries,
+                filterMode = mode,
+                mutedAnilistIds = envData.notifPrefs.mutedAnilistIds,
+                notificationsEnabled = envData.notifPrefs.notificationsEnabled
+            )
+        } else {
+            safeAiring
+        }
+        val naruto = safeCatalog.firstOrNull { it.id == "naruto" }
+
+        val activeSheet = sheetTarget?.let { target ->
+            WatchlistSheetState(
+                target = target,
+                existingEntry = entriesByAniId[target.anilistId],
+                showRemoveConfirm = showRemove
+            )
+        }
+
+        val showBanner = entries.size >= 3 && authUser == null && !bannerDismissed
+
+        val positiveCount = RecommendationEngine.countPositiveWatchlistEntries(entries)
+        val isNewUserForSuggestions = positiveCount < RecommendationEngine.MIN_POSITIVE_ENTRIES_FOR_FOR_YOU
+
+        HomeUiState(
+            heroAnime = hero,
+            secondaryWatching = secondary,
+            isListEmpty = entries.isEmpty(),
+            hasAnyWatchlistEntries = entries.isNotEmpty(),
+            showSyncBanner = showBanner,
+            isAuthBusy = isAuthBusy,
+            recommendations = recs,
+            positiveWatchlistCount = positiveCount,
+            isNewUserForSuggestions = isNewUserForSuggestions,
+            forYouItems = recData.forYou,
+            isForYouLoading = recData.forYouFetch.isLoading && recData.forYou.isEmpty(),
+            forYouErrorMessage = if (recData.forYou.isEmpty()) recData.forYouFetch.errorMessage else null,
+            popularThisSeason = recData.discovery.popularThisSeason,
+            allTimeFavourites = recData.discovery.allTimeFavourites,
+            isDiscoveryLoading = recData.discovery.isLoading &&
+                recData.discovery.popularThisSeason.isEmpty() &&
+                recData.discovery.allTimeFavourites.isEmpty(),
+            discoveryErrorMessage = if (
+                recData.discovery.popularThisSeason.isEmpty() &&
+                recData.discovery.allTimeFavourites.isEmpty()
+            ) {
+                recData.discovery.errorMessage
+            } else {
+                null
+            },
+            becauseFinishedTitle = recData.becauseFinished.seedTitle,
+            becauseFinishedItems = recData.becauseFinished.items,
+            isBecauseFinishedLoading = recData.becauseFinished.isLoading,
+            airingPreviewDays = previewDays,
+            isAiringPreviewLoading = liveAiring?.isLoading == true && previewDays.all { it.entries.isEmpty() },
+            narutoFillerCount = naruto?.skippableCount ?: 91,
+            narutoHoursSaved = naruto?.hoursSaved ?: 35,
+            preferences = prefs,
+            sheetState = activeSheet,
+            pendingCompletion = completion,
+            pendingRatingPrompt = ratingPrompt
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
+
+    fun markNextEpisodeWatched(anime: Anime) {
+        val target = anime.toWatchlistTarget() ?: return
+        val skipFiller = uiState.value.preferences.skipFillerEnabled
+        viewModelScope.launch {
+            when (val result = watchlistRepository.advanceOneEpisode(target, skipFiller)) {
+                is AdvanceResult.Success -> {
+                    val skippedNote = if (result.skippedCount > 0) {
+                        " · ${result.skippedCount} filler skipped"
+                    } else {
+                        ""
+                    }
+                    _events.tryEmit(
+                        ProgressSnackbarEvent.Undoable(
+                            message = "Marked Ep ${result.markedEpisode} watched$skippedNote",
+                            snapshot = result.undoSnapshot
+                        )
+                    )
+                    if (result.isLastEpisode) {
+                        pendingCompletionFlow.value = PendingCompletionPrompt(
+                            anilistId = target.anilistId,
+                            title = target.title
+                        )
+                    }
+                }
+                is AdvanceResult.ReachedCap -> {
+                    val msg = if (result.isAiringCap) {
+                        "Aired up to Ep ${result.capEpisode}"
+                    } else {
+                        "All ${result.capEpisode} episodes watched"
+                    }
+                    _events.tryEmit(ProgressSnackbarEvent.Info(msg))
+                }
+            }
+        }
+    }
+
+    fun undoProgress(snapshot: WatchlistUndoSnapshot) {
+        viewModelScope.launch {
+            watchlistRepository.undo(snapshot)
+        }
+    }
+
+    fun confirmMarkCompleted() {
+        val pending = pendingCompletionFlow.value ?: return
+        pendingCompletionFlow.value = null
+        val currentState = uiState.value
+        val heroMatch = currentState.heroAnime?.takeIf { it.resolveAniListIdOrNull() == pending.anilistId }
+            ?: currentState.secondaryWatching.firstOrNull { it.resolveAniListIdOrNull() == pending.anilistId }
+        viewModelScope.launch {
+            val existing = watchlistRepository.entries.first().firstOrNull { it.anilistId == pending.anilistId }
+            watchlistRepository.markAsCompleted(pending.anilistId)
+            pendingRatingPromptFlow.value = PendingRatingPrompt(
+                anilistId = pending.anilistId,
+                title = pending.title,
+                coverImageUrl = existing?.coverImageUrl ?: heroMatch?.coverImageUrl,
+                accentColor = existing?.accentColor
+                    ?: heroMatch?.accentColor?.let { it.toArgb().toLong() and 0xFFFFFFFFL }
+                    ?: 0xFFE63946L,
+                initialRating = existing?.rating
+            )
+        }
+    }
+
+    fun dismissMarkCompleted() {
+        pendingCompletionFlow.value = null
+    }
+
+    fun openWatchlistSheet(anime: Anime) {
+        val target = anime.toWatchlistTarget() ?: return
+        showRemoveConfirmFlow.value = false
+        sheetTargetFlow.value = target
+    }
+
+    fun saveWatchlistSheet(status: WatchStatus, rating: Int?, episodeProgress: Int) {
+        val sheet = uiState.value.sheetState ?: return
+        val target = sheet.target
+        val previousStatus = sheet.existingEntry?.watchStatus ?: WatchStatus.NONE
+        val skipFiller = uiState.value.preferences.skipFillerEnabled
+        sheetTargetFlow.value = null
+        showRemoveConfirmFlow.value = false
+        viewModelScope.launch {
+            watchlistRepository.saveWatchlistItem(
+                target = target,
+                status = status,
+                rating = rating,
+                episodeProgress = episodeProgress,
+                skipFillerEnabled = skipFiller
+            )
+            if (status == WatchStatus.COMPLETED && previousStatus != WatchStatus.COMPLETED && rating == null) {
+                pendingRatingPromptFlow.value = PendingRatingPrompt(
+                    anilistId = target.anilistId,
+                    title = target.title,
+                    coverImageUrl = target.coverImageUrl,
+                    accentColor = target.accentColor,
+                    initialRating = null
+                )
+            }
+        }
+    }
+
+    fun saveQuickRating(rating: Int) {
+        val prompt = pendingRatingPromptFlow.value ?: return
+        pendingRatingPromptFlow.value = null
+        viewModelScope.launch {
+            watchlistRepository.updateRating(prompt.anilistId, rating)
+            _events.tryEmit(ProgressSnackbarEvent.Info("Saved $rating/10 for ${prompt.title}"))
+        }
+    }
+
+    fun skipQuickRating() {
+        pendingRatingPromptFlow.value = null
+    }
+
+    fun dismissRecommendation(anilistId: Int) {
+        val repo = recommendationsRepository ?: return
+        viewModelScope.launch {
+            repo.markNotInterested(anilistId)
+            _events.tryEmit(ProgressSnackbarEvent.Info("Hidden from suggestions"))
+        }
+    }
+
+    fun retrySuggestions() {
+        val repo = recommendationsRepository ?: return
+        viewModelScope.launch {
+            val entries = watchlistRepository.entries.first()
+            val positiveCount = RecommendationEngine.countPositiveWatchlistEntries(entries)
+            if (positiveCount >= RecommendationEngine.MIN_POSITIVE_ENTRIES_FOR_FOR_YOU) {
+                repo.ensureForYouFresh(entries, force = true)
+            } else {
+                repo.ensureDiscoveryLoaded(force = true)
+            }
+            if (RecommendationEngine.mostRecentCompletedEntry(entries) != null) {
+                repo.ensureRecentCompletedLoaded(entries)
+            }
+        }
+    }
+
+    fun requestRemoveFromSheet() {
+        showRemoveConfirmFlow.value = true
+    }
+
+    fun confirmRemoveFromSheet() {
+        val target = sheetTargetFlow.value ?: return
+        showRemoveConfirmFlow.value = false
+        sheetTargetFlow.value = null
+        viewModelScope.launch {
+            watchlistRepository.removeWatchlistItem(target.anilistId)
+        }
+    }
+
+    fun dismissRemoveConfirm() {
+        showRemoveConfirmFlow.value = false
+    }
+
+    fun dismissWatchlistSheet() {
+        showRemoveConfirmFlow.value = false
+        sheetTargetFlow.value = null
+    }
+
+    fun dismissSyncBanner() {
+        bannerDismissedFlow.value = true
+    }
+
+    fun signInWithGoogle(activityContext: Context) {
+        viewModelScope.launch {
+            when (val result = accountSyncController.signInWithGoogle(activityContext)) {
+                is GoogleAuthResult.Error -> _events.tryEmit(ProgressSnackbarEvent.Info(result.message))
+                is GoogleAuthResult.Success, GoogleAuthResult.Cancelled -> Unit
+            }
+        }
+    }
+
+    fun toggleSkipFiller() = repository.toggleSkipFiller()
+    fun toggleNightMode() = repository.toggleNightMode()
+
+    private data class HomeCatalogData(
+        val entries: List<ListEntryEntity>,
+        val watched: List<com.canonly.app.data.watchlist.WatchedEpisodeEntity>,
+        val catalog: List<Anime>,
+        val guidesByAnime: Map<Int, List<Episode>>
+    )
+
+    private data class HomeEnvData(
+        val airingDays: List<AiringDay>,
+        val prefs: AppPreferences,
+        val maxAiredMap: Map<Int, Int>,
+        val liveAiringState: AiringScheduleState?,
+        val notifPrefs: NotificationPreferences
+    )
+
+    private data class HomeRecData(
+        val forYou: List<RecommendedAnimeItem>,
+        val forYouFetch: ForYouFetchState,
+        val discovery: DiscoveryState,
+        val becauseFinished: BecauseFinishedState
+    )
+
+    private data class HomeOverlayData(
+        val sheetTarget: WatchlistTarget?,
+        val showRemove: Boolean,
+        val completion: PendingCompletionPrompt?,
+        val ratingPrompt: PendingRatingPrompt?
+    )
+}
+
+// ============================================================================
+// SEARCH VIEWMODEL (AniList Trending & Debounced Search + Room Watchlist Sheet)
+// ============================================================================
+
+enum class SearchFilterChip(
+    val label: String,
+    val apiFilter: AniListSearchFilter
+) {
+    ALL("All", AniListSearchFilter.ALL),
+    TV("TV", AniListSearchFilter.TV),
+    MOVIE("Movie", AniListSearchFilter.MOVIE),
+    ACTION("Action", AniListSearchFilter.ACTION),
+    ADVENTURE("Adventure", AniListSearchFilter.ADVENTURE)
+}
+
+sealed interface SearchContentState {
+    data object Loading : SearchContentState
+    data class Success(
+        val results: List<Anime>,
+        val isTrending: Boolean
+    ) : SearchContentState
+    data object Empty : SearchContentState
+    data class Error(val message: String) : SearchContentState
+}
+
+data class SearchUiState(
+    val query: String = "",
+    val selectedChip: SearchFilterChip = SearchFilterChip.ALL,
+    val contentState: SearchContentState = SearchContentState.Loading,
+    val isNightMode: Boolean = false,
+    val sheetState: WatchlistSheetState? = null,
+    val pendingRatingPrompt: PendingRatingPrompt? = null
+) {
+    val isTrendingMode: Boolean
+        get() = query.trim().isEmpty()
+}
+
+class SearchViewModel(
+    private val repository: AnimeRepository,
+    private val watchlistRepository: WatchlistRepository,
+    private val contentFilter: ContentFilter,
+    private val debounceMillis: Long = 400L,
+    private val episodeGuideRepository: EpisodeGuideRepository? = null
+) : ViewModel() {
+
+    private val queryFlow = MutableStateFlow("")
+    private val chipFlow = MutableStateFlow(SearchFilterChip.ALL)
+    private val retryTrigger = MutableStateFlow(0)
+    private val sheetTargetFlow = MutableStateFlow<WatchlistTarget?>(null)
+    private val showRemoveConfirmFlow = MutableStateFlow(false)
+    private val pendingRatingPromptFlow = MutableStateFlow<PendingRatingPrompt?>(null)
+    private var lastCompletedQuery: String = ""
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val searchContentFlow: Flow<SearchContentState> =
+        combine(queryFlow, chipFlow, retryTrigger) { query, chip, retry ->
+            Triple(query, chip, retry)
+        }.flatMapLatest { (query, chip, _) ->
+            flow {
+                val trimmed = query.trim()
+                val shouldDebounce = trimmed.isNotEmpty() && trimmed != lastCompletedQuery
+                if (shouldDebounce && debounceMillis > 0L) {
+                    delay(debounceMillis)
+                }
+                emit(SearchContentState.Loading)
+                val result = repository.searchAnime(trimmed, chip.apiFilter)
+                lastCompletedQuery = trimmed
+                result.fold(
+                    onSuccess = { items ->
+                        val safeItems = contentFilter.filterAnimeList(items)
+                        if (safeItems.isEmpty()) {
+                            emit(SearchContentState.Empty)
+                        } else {
+                            emit(
+                                SearchContentState.Success(
+                                    results = safeItems,
+                                    isTrending = trimmed.isEmpty()
+                                )
+                            )
+                        }
+                    },
+                    onFailure = { error ->
+                        val message = when (error) {
+                            is AniListRateLimitException -> "Too many requests, try again in a moment"
+                            else -> "No internet. Tap to retry"
+                        }
+                        emit(SearchContentState.Error(message))
+                    }
+                )
+            }
+        }
+
+    val uiState: StateFlow<SearchUiState> = combine(
+        combine(
+            searchContentFlow,
+            watchlistRepository.entries,
+            episodeGuideRepository?.watchlistGuidesByAnimeFlow ?: flowOf(emptyMap())
+        ) { content, entries, guidesByAnime ->
+            Triple(content, entries, guidesByAnime)
+        },
+        combine(repository.preferences, queryFlow, chipFlow) { prefs, query, chip ->
+            Triple(prefs, query, chip)
+        },
+        combine(
+            sheetTargetFlow,
+            showRemoveConfirmFlow,
+            pendingRatingPromptFlow
+        ) { target, showRemove, ratingPrompt ->
+            Triple(target, showRemove, ratingPrompt)
+        }
+    ) { (content, entries, guidesByAnime), (prefs, query, chip), (sheetTarget, showRemove, ratingPrompt) ->
+        val entriesByAniId = entries.associateBy { it.anilistId }
+        val enrichedContent = when (content) {
+            is SearchContentState.Success -> {
+                val mergedResults = content.results.map { anime ->
+                    val aniId = anime.resolveAniListIdOrNull()
+                    val entry = aniId?.let { entriesByAniId[it] }
+                    val guide = aniId?.let { guidesByAnime[it] }.orEmpty()
+                    val resolvedEpisodes = if (guide.isNotEmpty()) guide else anime.episodes
+                    val isMalSource = guide.isNotEmpty() || anime.isMalGuideSource
+                    if (entry != null) {
+                        anime.copy(
+                            episodes = resolvedEpisodes,
+                            isMalGuideSource = isMalSource,
+                            watchStatus = entry.watchStatus,
+                            currentEpisode = entry.currentEpisode,
+                            userRating = entry.rating
+                        )
+                    } else {
+                        anime.copy(
+                            episodes = resolvedEpisodes,
+                            isMalGuideSource = isMalSource,
+                            watchStatus = WatchStatus.NONE,
+                            currentEpisode = 0,
+                            userRating = null
+                        )
+                    }
+                }
+                content.copy(results = mergedResults)
+            }
+            else -> content
+        }
+
+        val activeSheet = sheetTarget?.let { target ->
+            WatchlistSheetState(
+                target = target,
+                existingEntry = entriesByAniId[target.anilistId],
+                showRemoveConfirm = showRemove
+            )
+        }
+
+        SearchUiState(
+            query = query,
+            selectedChip = chip,
+            contentState = enrichedContent,
+            isNightMode = prefs.isNightMode,
+            sheetState = activeSheet,
+            pendingRatingPrompt = ratingPrompt
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())
+
+    private val currentPreferences: AppPreferences
+        get() = repository.preferences.value
+
+    fun onQueryChange(newQuery: String) {
+        queryFlow.value = newQuery
+    }
+
+    fun selectChip(chip: SearchFilterChip) {
+        chipFlow.value = chip
+    }
+
+    fun retry() {
+        retryTrigger.update { it + 1 }
+    }
+
+    fun openWatchlistSheet(anime: Anime) {
+        val target = anime.toWatchlistTarget() ?: return
+        showRemoveConfirmFlow.value = false
+        sheetTargetFlow.value = target
+    }
+
+    fun saveWatchlistSheet(status: WatchStatus, rating: Int?, episodeProgress: Int) {
+        val sheet = uiState.value.sheetState ?: return
+        val target = sheet.target
+        val previousStatus = sheet.existingEntry?.watchStatus ?: WatchStatus.NONE
+        sheetTargetFlow.value = null
+        showRemoveConfirmFlow.value = false
+        viewModelScope.launch {
+            watchlistRepository.saveWatchlistItem(
+                target = target,
+                status = status,
+                rating = rating,
+                episodeProgress = episodeProgress,
+                skipFillerEnabled = currentPreferences.skipFillerEnabled
+            )
+            if (status == WatchStatus.COMPLETED && previousStatus != WatchStatus.COMPLETED && rating == null) {
+                pendingRatingPromptFlow.value = PendingRatingPrompt(
+                    anilistId = target.anilistId,
+                    title = target.title,
+                    coverImageUrl = target.coverImageUrl,
+                    accentColor = target.accentColor,
+                    initialRating = null
+                )
+            }
+        }
+    }
+
+    fun saveQuickRating(rating: Int) {
+        val prompt = pendingRatingPromptFlow.value ?: return
+        pendingRatingPromptFlow.value = null
+        viewModelScope.launch {
+            watchlistRepository.updateRating(prompt.anilistId, rating)
+        }
+    }
+
+    fun skipQuickRating() {
+        pendingRatingPromptFlow.value = null
+    }
+
+    fun requestRemoveFromSheet() {
+        showRemoveConfirmFlow.value = true
+    }
+
+    fun confirmRemoveFromSheet() {
+        val target = sheetTargetFlow.value ?: return
+        showRemoveConfirmFlow.value = false
+        sheetTargetFlow.value = null
+        viewModelScope.launch {
+            watchlistRepository.removeWatchlistItem(target.anilistId)
+        }
+    }
+
+    fun dismissRemoveConfirm() {
+        showRemoveConfirmFlow.value = false
+    }
+
+    fun dismissWatchlistSheet() {
+        showRemoveConfirmFlow.value = false
+        sheetTargetFlow.value = null
+    }
+
+    fun toggleNightMode() = repository.toggleNightMode()
+}
+
+// ============================================================================
+// CALENDAR VIEWMODEL (Real 7-Day AniList Airing + Local Notifications)
+// ============================================================================
+
+data class CalendarUiState(
+    val days: List<AiringDay> = emptyList(),
+    val selectedDayId: String = "",
+    val selectedDay: AiringDay? = null,
+    val filterMode: CalendarFilterMode = CalendarFilterMode.ALL_AIRING,
+    val dateRangeLabel: String = "",
+    val totalEntriesInFilter: Int = 0,
+    val isLoading: Boolean = true,
+    val errorMessage: String? = null,
+    val notificationsEnabled: Boolean = true,
+    val isNightMode: Boolean = false
+)
+
+class CalendarViewModel(
+    private val repository: AnimeRepository,
+    private val watchlistRepository: WatchlistRepository,
+    private val airingScheduleRepository: AiringScheduleRepository,
+    private val notificationPreferencesStore: NotificationPreferencesStore,
+    private val appContext: Context? = null
+) : ViewModel() {
+
+    private val selectedDayIdFlow = MutableStateFlow("")
+    private val explicitFilterModeFlow = MutableStateFlow<CalendarFilterMode?>(null)
+
+    private val _events = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val events: SharedFlow<String> = _events.asSharedFlow()
+
+    init {
+        retry(force = false)
+    }
+
+    fun retry(force: Boolean = true) {
+        viewModelScope.launch {
+            airingScheduleRepository.refreshWeek(force = force)
+        }
+    }
+
+    val uiState: StateFlow<CalendarUiState> = combine(
+        combine(
+            airingScheduleRepository.state,
+            watchlistRepository.entries,
+            notificationPreferencesStore.preferencesFlow
+        ) { scheduleState, entries, notifPrefs ->
+            Triple(scheduleState, entries, notifPrefs)
+        },
+        combine(
+            repository.preferences,
+            selectedDayIdFlow,
+            explicitFilterModeFlow
+        ) { prefs, selectedDayId, explicitFilter ->
+            Triple(prefs, selectedDayId, explicitFilter)
+        }
+    ) { (scheduleState, entries, notifPrefs), (prefs, selectedId, explicitFilter) ->
+        val hasWatching = entries.any { !it.isDeleted && it.watchStatus == WatchStatus.WATCHING }
+        val activeFilter = explicitFilter ?: if (hasWatching) {
+            CalendarFilterMode.MY_SHOWS
+        } else {
+            CalendarFilterMode.ALL_AIRING
+        }
+
+        val days = airingScheduleRepository.buildAiringDays(
+            items = scheduleState.items,
+            watchlistEntries = entries,
+            filterMode = activeFilter,
+            mutedAnilistIds = notifPrefs.mutedAnilistIds,
+            notificationsEnabled = notifPrefs.notificationsEnabled
+        )
+        val currentDay = days.firstOrNull { it.id == selectedId } ?: days.firstOrNull()
+        val totalEntries = days.sumOf { it.entries.size }
+
+        CalendarUiState(
+            days = days,
+            selectedDayId = currentDay?.id ?: selectedId,
+            selectedDay = currentDay,
+            filterMode = activeFilter,
+            dateRangeLabel = airingScheduleRepository.formatDateRangeLabel(),
+            totalEntriesInFilter = totalEntries,
+            isLoading = scheduleState.isLoading && scheduleState.items.isEmpty(),
+            errorMessage = if (scheduleState.items.isEmpty()) scheduleState.errorMessage else null,
+            notificationsEnabled = notifPrefs.notificationsEnabled,
+            isNightMode = prefs.isNightMode
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CalendarUiState())
+
+    fun selectDay(dayId: String) {
+        selectedDayIdFlow.value = dayId
+    }
+
+    fun selectFilterMode(mode: CalendarFilterMode) {
+        explicitFilterModeFlow.value = mode
+    }
+
+    fun toggleBellForEntry(entry: AiringEntry) {
+        val aniId = entry.anilistId ?: return
+        viewModelScope.launch {
+            val prefs = notificationPreferencesStore.getSnapshot()
+            if (!prefs.notificationsEnabled) {
+                notificationPreferencesStore.setNotificationsEnabled(true)
+                notificationPreferencesStore.setMuted(aniId, false)
+                appContext?.let { NotificationScheduler.syncMasterSchedule(it, true) }
+                _events.tryEmit("Episode alerts enabled for ${entry.title}")
+            } else {
+                val isNowMuted = notificationPreferencesStore.toggleMuted(aniId)
+                if (isNowMuted) {
+                    appContext?.let { NotificationScheduler.cancelForAnime(it, aniId) }
+                    _events.tryEmit("Notifications muted for ${entry.title}")
+                } else {
+                    appContext?.let { NotificationScheduler.syncMasterSchedule(it, true) }
+                    _events.tryEmit("Episode alerts enabled for ${entry.title}")
+                }
+            }
+        }
+    }
+
+    fun onNotificationPermissionDenied() {
+        _events.tryEmit("Allow notifications in Settings to receive episode alerts")
+    }
+
+    fun toggleNightMode() = repository.toggleNightMode()
+}
+
+// ============================================================================
+// ANIMEBOT VIEWMODEL
+// ============================================================================
+
+data class BotUiState(
+    val messages: List<BotMessage> = emptyList(),
+    val questionsRemaining: Int = BotRemoteConfig.DEFAULT_BOT_DAILY_LIMIT,
+    val dailyLimit: Int = BotRemoteConfig.DEFAULT_BOT_DAILY_LIMIT,
+    val botEnabled: Boolean = true,
+    val isSignedIn: Boolean = false,
+    val isAuthBusy: Boolean = false,
+    val isSending: Boolean = false,
+    val draftInput: String = "",
+    val addedAnimeIds: Set<String> = emptySet(),
+    val isNightMode: Boolean = false,
+    val sheetState: WatchlistSheetState? = null,
+    val pendingRatingPrompt: PendingRatingPrompt? = null
+)
+
+class BotViewModel(
+    private val repository: AnimeRepository,
+    private val watchlistRepository: WatchlistRepository,
+    private val accountSyncController: AccountSyncController = NoOpAccountSyncController,
+    private val botUsageRepository: BotUsageRepository,
+    private val remoteConfigProvider: BotRemoteConfigProvider = StaticBotRemoteConfigProvider(),
+    private val botGateway: AnimeBotGateway,
+    private val sessionStore: AnimeBotSessionStore = AnimeBotSessionStore()
+) : ViewModel() {
+
+    private val draftFlow = MutableStateFlow("")
+    private val isSendingFlow = MutableStateFlow(false)
+    private val sheetTargetFlow = MutableStateFlow<WatchlistTarget?>(null)
+    private val showRemoveConfirmFlow = MutableStateFlow(false)
+    private val pendingRatingPromptFlow = MutableStateFlow<PendingRatingPrompt?>(null)
+    private var queuedPromptAfterSignIn: String? = null
+
+    private val _events = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val events: SharedFlow<String> = _events.asSharedFlow()
+
+    private val usedTodayFlow: Flow<Int> = botUsageRepository.observeUsedToday(
+        accountSyncController.authUser.map { it?.uid }
+    )
+
+    init {
+        viewModelScope.launch {
+            remoteConfigProvider.refresh()
+        }
+        viewModelScope.launch {
+            accountSyncController.authUser
+                .map { it?.uid }
+                .distinctUntilChanged()
+                .collect { uid ->
+                    if (!uid.isNullOrBlank()) {
+                        botUsageRepository.getUsedToday(uid)
+                        val queued = queuedPromptAfterSignIn
+                        if (!queued.isNullOrBlank()) {
+                            queuedPromptAfterSignIn = null
+                            sendQuestion(queued)
+                        }
+                    }
+                }
+        }
+        viewModelScope.launch {
+            sessionStore.pendingPrompt.collect { pending ->
+                if (pending != null) {
+                    val consumed = sessionStore.consumePendingPrompt() ?: return@collect
+                    val currentUser = accountSyncController.authUser.value
+                    if (currentUser != null) {
+                        sendQuestion(consumed.text)
+                    } else {
+                        queuedPromptAfterSignIn = consumed.text
+                    }
+                }
+            }
+        }
+    }
+
+    val uiState: StateFlow<BotUiState> = combine(
+        combine(
+            sessionStore.messages,
+            remoteConfigProvider.configFlow,
+            usedTodayFlow,
+            isSendingFlow
+        ) { msgs, remoteCfg, usedToday, isSending ->
+            BotCoreData(msgs, remoteCfg, usedToday, isSending)
+        },
+        combine(
+            accountSyncController.authUser,
+            accountSyncController.isAuthBusy,
+            repository.animeCatalog,
+            watchlistRepository.entries
+        ) { authUser, isAuthBusy, catalog, entries ->
+            BotAccountData(authUser, isAuthBusy, catalog, entries)
+        },
+        combine(repository.preferences, draftFlow) { prefs, draft ->
+            prefs to draft
+        },
+        combine(sheetTargetFlow, showRemoveConfirmFlow, pendingRatingPromptFlow) { target, showRemove, ratingPrompt ->
+            Triple(target, showRemove, ratingPrompt)
+        }
+    ) { core, account, (prefs, draft), (sheetTarget, showRemove, ratingPrompt) ->
+        val entriesByAniId = account.entries.associateBy { it.anilistId }
+        val inListIds = buildSet {
+            account.entries.forEach { entry ->
+                add("anilist_${entry.anilistId}")
+                account.catalog.firstOrNull { it.anilistId == entry.anilistId }?.let { add(it.id) }
+            }
+        }
+        val activeSheet = sheetTarget?.let { target ->
+            WatchlistSheetState(
+                target = target,
+                existingEntry = entriesByAniId[target.anilistId],
+                showRemoveConfirm = showRemove
+            )
+        }
+        val limit = core.remoteCfg.dailyLimit.coerceAtLeast(1)
+        val remaining = (limit - core.usedToday).coerceAtLeast(0)
+        BotUiState(
+            messages = core.messages,
+            questionsRemaining = remaining,
+            dailyLimit = limit,
+            botEnabled = core.remoteCfg.botEnabled,
+            isSignedIn = account.authUser != null,
+            isAuthBusy = account.isAuthBusy,
+            isSending = core.isSending,
+            draftInput = draft,
+            addedAnimeIds = inListIds,
+            isNightMode = prefs.isNightMode,
+            sheetState = activeSheet,
+            pendingRatingPrompt = ratingPrompt
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BotUiState())
+
+    fun onDraftChange(value: String) {
+        draftFlow.value = value
+    }
+
+    fun signInWithGoogle(activityContext: Context) {
+        viewModelScope.launch {
+            when (val result = accountSyncController.signInWithGoogle(activityContext)) {
+                is GoogleAuthResult.Error -> _events.tryEmit(result.message)
+                is GoogleAuthResult.Success, GoogleAuthResult.Cancelled -> Unit
+            }
+        }
+    }
+
+    fun sendCurrentDraft() {
+        val text = draftFlow.value.trim()
+        if (text.isNotEmpty()) {
+            draftFlow.value = ""
+            sendQuestion(text)
+        }
+    }
+
+    fun sendSuggestion(prompt: String) {
+        sendQuestion(prompt)
+    }
+
+    private fun sendQuestion(rawQuestion: String) {
+        val trimmed = rawQuestion.trim()
+        if (trimmed.isEmpty() || isSendingFlow.value) return
+
+        val currentUser = accountSyncController.authUser.value ?: return
+        botUsageRepository.refreshDayBoundary()
+
+        viewModelScope.launch {
+            if (isSendingFlow.value) return@launch
+            val remoteCfg = remoteConfigProvider.refresh()
+            if (!remoteCfg.botEnabled) {
+                return@launch
+            }
+            val usedToday = botUsageRepository.getUsedToday(currentUser.uid)
+            val remaining = (remoteCfg.dailyLimit - usedToday).coerceAtLeast(0)
+            if (remaining <= 0) {
+                _events.tryEmit("Daily limit reached — resets at midnight")
+                return@launch
+            }
+
+            val historyForModel = sessionStore.getHistoryForModel()
+            val userMsg = BotMessage(
+                id = "user_${System.nanoTime()}",
+                sender = BotSender.USER,
+                text = trimmed
+            )
+            sessionStore.appendMessage(userMsg)
+            CanonlyAnalytics.logBotMessage()
+            isSendingFlow.value = true
+
+            try {
+                val entries = watchlistRepository.entries.first()
+                val contextNote = buildUserContextNote(entries)
+                val hideTitles = repository.preferences.value.hideEpisodeTitles
+                val reply = botGateway.ask(
+                    userMessage = trimmed,
+                    recentHistory = historyForModel,
+                    hideEpisodeTitles = hideTitles,
+                    userContextNote = contextNote,
+                    remoteConfig = remoteCfg
+                )
+                sessionStore.appendMessage(
+                    BotMessage(
+                        id = "bot_${System.nanoTime()}",
+                        sender = BotSender.BOT,
+                        text = reply.text,
+                        animeCards = reply.animeCards
+                    )
+                )
+                botUsageRepository.recordSuccessfulReply(currentUser.uid)
+            } catch (e: TimeoutCancellationException) {
+                sessionStore.appendMessage(
+                    BotMessage(
+                        id = "bot_err_${System.nanoTime()}",
+                        sender = BotSender.BOT,
+                        text = FirebaseAnimeBotGateway.toFriendlyErrorMessage(e),
+                        isError = true
+                    )
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                sessionStore.appendMessage(
+                    BotMessage(
+                        id = "bot_err_${System.nanoTime()}",
+                        sender = BotSender.BOT,
+                        text = FirebaseAnimeBotGateway.toFriendlyErrorMessage(e),
+                        isError = true
+                    )
+                )
+            } finally {
+                isSendingFlow.value = false
+            }
+        }
+    }
+
+    private fun buildUserContextNote(entries: List<ListEntryEntity>): String? {
+        val active = entries.filter { !it.isDeleted }
+        if (active.isEmpty()) return null
+        val prioritized = (active.filter { it.watchStatus == WatchStatus.WATCHING } +
+            active.filter { it.watchStatus == WatchStatus.COMPLETED })
+            .distinctBy { it.anilistId }
+            .take(3)
+        if (prioritized.isEmpty()) return null
+        return prioritized.joinToString("; ") { entry ->
+            "${entry.title} (anilistId=${entry.anilistId}, status=${entry.watchStatus.name}, ep=${entry.currentEpisode})"
+        }
+    }
+
+    fun openAnimeCardSheet(card: BotAnimeCard) {
+        viewModelScope.launch {
+            val existingAnime = repository.observeAnime(card.animeId).first()
+            val target = existingAnime?.toWatchlistTarget() ?: WatchlistTarget(
+                anilistId = card.anilistId,
+                malId = card.malId,
+                title = card.title,
+                coverImageUrl = card.coverImageUrl,
+                accentColor = card.accentColor.toArgb().toLong() and 0xFFFFFFFFL,
+                totalEpisodes = card.knownTotalEpisodes,
+                format = card.format,
+                durationMinutes = card.episodeDurationMinutes ?: 23
+            )
+            showRemoveConfirmFlow.value = false
+            sheetTargetFlow.value = target
+        }
+    }
+
+    fun openRecommendationSheet(animeId: String) {
+        val sample = repository.animeCatalog.value.firstOrNull { it.id == animeId } ?: return
+        val target = sample.toWatchlistTarget() ?: return
+        showRemoveConfirmFlow.value = false
+        sheetTargetFlow.value = target
+    }
+
+    fun saveWatchlistSheet(status: WatchStatus, rating: Int?, episodeProgress: Int) {
+        val sheet = uiState.value.sheetState ?: return
+        val target = sheet.target
+        val previousStatus = sheet.existingEntry?.watchStatus ?: WatchStatus.NONE
+        sheetTargetFlow.value = null
+        showRemoveConfirmFlow.value = false
+        viewModelScope.launch {
+            watchlistRepository.saveWatchlistItem(
+                target = target,
+                status = status,
+                rating = rating,
+                episodeProgress = episodeProgress,
+                skipFillerEnabled = repository.preferences.value.skipFillerEnabled
+            )
+            if (status == WatchStatus.COMPLETED && previousStatus != WatchStatus.COMPLETED && rating == null) {
+                pendingRatingPromptFlow.value = PendingRatingPrompt(
+                    anilistId = target.anilistId,
+                    title = target.title,
+                    coverImageUrl = target.coverImageUrl,
+                    accentColor = target.accentColor,
+                    initialRating = null
+                )
+            }
+        }
+    }
+
+    fun saveQuickRating(rating: Int) {
+        val prompt = pendingRatingPromptFlow.value ?: return
+        pendingRatingPromptFlow.value = null
+        viewModelScope.launch {
+            watchlistRepository.updateRating(prompt.anilistId, rating)
+            _events.tryEmit("Saved $rating/10 for ${prompt.title}")
+        }
+    }
+
+    fun skipQuickRating() {
+        pendingRatingPromptFlow.value = null
+    }
+
+    fun requestRemoveFromSheet() {
+        showRemoveConfirmFlow.value = true
+    }
+
+    fun confirmRemoveFromSheet() {
+        val target = sheetTargetFlow.value ?: return
+        showRemoveConfirmFlow.value = false
+        sheetTargetFlow.value = null
+        viewModelScope.launch {
+            watchlistRepository.removeWatchlistItem(target.anilistId)
+        }
+    }
+
+    fun dismissRemoveConfirm() {
+        showRemoveConfirmFlow.value = false
+    }
+
+    fun dismissWatchlistSheet() {
+        showRemoveConfirmFlow.value = false
+        sheetTargetFlow.value = null
+    }
+
+    fun toggleNightMode() = repository.toggleNightMode()
+
+    private data class BotCoreData(
+        val messages: List<BotMessage>,
+        val remoteCfg: BotRemoteConfig,
+        val usedToday: Int,
+        val isSending: Boolean
+    )
+
+    private data class BotAccountData(
+        val authUser: AuthUser?,
+        val isAuthBusy: Boolean,
+        val catalog: List<Anime>,
+        val entries: List<ListEntryEntity>
+    )
+}
+
+// ============================================================================
+// PROFILE VIEWMODEL (5 Status Tabs & Stats Computed Strictly From Room)
+// ============================================================================
+
+enum class ProfileListTab(
+    val label: String,
+    val status: WatchStatus
+) {
+    WATCHING("Watching", WatchStatus.WATCHING),
+    COMPLETED("Completed", WatchStatus.COMPLETED),
+    PLAN_TO_WATCH("Plan to Watch", WatchStatus.PLAN_TO_WATCH),
+    ON_HOLD("On Hold", WatchStatus.ON_HOLD),
+    DROPPED("Dropped", WatchStatus.DROPPED)
+}
+
+enum class ImportSourceTab(val label: String) {
+    ANILIST("AniList"),
+    MYANIMELIST("MyAnimeList")
+}
+
+data class ListImportUiState(
+    val isSheetOpen: Boolean = false,
+    val selectedSource: ImportSourceTab = ImportSourceTab.ANILIST,
+    val anilistUsername: String = "",
+    val selectedMalFileName: String? = null,
+    val selectedMalUriString: String? = null,
+    val isRunning: Boolean = false,
+    val processedCount: Int = 0,
+    val totalCount: Int = 0,
+    val phaseText: String = "",
+    val summaryMessage: String? = null,
+    val errorMessage: String? = null
+) {
+    val showBanner: Boolean
+        get() = !isSheetOpen && (isRunning || summaryMessage != null || errorMessage != null)
+}
+
+data class ProfileUiState(
+    val selectedTab: ProfileListTab = ProfileListTab.WATCHING,
+    val watchlistAnime: List<Anime> = emptyList(),
+    val totalWatchlistCount: Int = 0,
+    val totalEpisodesWatched: Int = 0,
+    val totalFillerSkipped: Int = 0,
+    val totalHoursSaved: Int = 0,
+    val preferences: AppPreferences = AppPreferences(),
+    val notificationsEnabled: Boolean = true,
+    val authUser: AuthUser? = null,
+    val syncState: SyncState = SyncState.IDLE,
+    val isAuthBusy: Boolean = false,
+    val showSignOutUnsyncedDialog: Boolean = false,
+    val showDeleteAccountDialog: Boolean = false,
+    val importState: ListImportUiState = ListImportUiState()
+)
+
+class ProfileViewModel(
+    private val repository: AnimeRepository,
+    private val watchlistRepository: WatchlistRepository,
+    private val contentFilter: ContentFilter,
+    private val accountSyncController: AccountSyncController = NoOpAccountSyncController,
+    private val episodeGuideRepository: EpisodeGuideRepository? = null,
+    private val notificationPreferencesStore: NotificationPreferencesStore? = null,
+    private val appContext: Context? = null
+) : ViewModel() {
+
+    private val tabFlow = MutableStateFlow(ProfileListTab.WATCHING)
+    private val showSignOutUnsyncedFlow = MutableStateFlow(false)
+    private val showDeleteAccountFlow = MutableStateFlow(false)
+    private val importUiFlow = MutableStateFlow(ListImportUiState())
+    private var trackedImportWorkId: UUID? = null
+
+    private val _events = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val events: SharedFlow<String> = _events.asSharedFlow()
+
+    val uiState: StateFlow<ProfileUiState> = combine(
+        combine(
+            watchlistRepository.entries,
+            watchlistRepository.allWatchedEpisodes,
+            repository.animeCatalog,
+            episodeGuideRepository?.watchlistGuidesByAnimeFlow ?: flowOf(emptyMap())
+        ) { entries, watched, catalog, guidesByAnime ->
+            ProfileCatalogData(entries, watched, catalog, guidesByAnime)
+        },
+        combine(
+            repository.preferences,
+            tabFlow,
+            notificationPreferencesStore?.preferencesFlow ?: flowOf(NotificationPreferences())
+        ) { prefs, tab, notifPrefs ->
+            Triple(prefs, tab, notifPrefs)
+        },
+        combine(
+            accountSyncController.authUser,
+            accountSyncController.syncState,
+            accountSyncController.isAuthBusy
+        ) { authUser, syncState, isAuthBusy ->
+            Triple(authUser, syncState, isAuthBusy)
+        },
+        combine(
+            showSignOutUnsyncedFlow,
+            showDeleteAccountFlow,
+            importUiFlow
+        ) { showSignOut, showDelete, importState ->
+            Triple(showSignOut, showDelete, importState)
+        }
+    ) { catalogData, (prefs, tab, notifPrefs), (authUser, syncState, isAuthBusy), (showSignOut, showDelete, importState) ->
+        val entries = catalogData.entries
+        val watchedEpisodes = catalogData.watched
+        val guidesByAnime = catalogData.guidesByAnime
+        val safeCatalog = contentFilter.filterAnimeList(catalogData.catalog)
+        val sampleByAniId = safeCatalog.mapNotNull { anime ->
+            anime.anilistId?.let { id -> id to anime }
+        }.toMap()
+        val watchedByAnime = watchedEpisodes.groupBy(
+            keySelector = { it.anilistId },
+            valueTransform = { it.episodeNumber }
+        ).mapValues { (_, eps) -> eps.toSet() }
+
+        val stats = watchlistRepository.computeStats(entries, watchedEpisodes, guidesByAnime)
+
+        val tabAnime = entries
+            .filter { it.watchStatus == tab.status }
+            .map { entry ->
+                val dynamicGuide = guidesByAnime[entry.anilistId].orEmpty()
+                entry.toWatchlistAnime(
+                    watchedEpisodeNumbers = watchedByAnime[entry.anilistId].orEmpty(),
+                    sampleBase = sampleByAniId[entry.anilistId],
+                    guideEpisodes = dynamicGuide,
+                    isMalGuideSource = dynamicGuide.isNotEmpty()
+                )
+            }
+
+        ProfileUiState(
+            selectedTab = tab,
+            watchlistAnime = tabAnime,
+            totalWatchlistCount = entries.size,
+            totalEpisodesWatched = stats.totalEpisodesWatched,
+            totalFillerSkipped = stats.totalFillerSkipped,
+            totalHoursSaved = stats.totalHoursSaved,
+            preferences = prefs,
+            notificationsEnabled = notifPrefs.notificationsEnabled,
+            authUser = authUser,
+            syncState = syncState,
+            isAuthBusy = isAuthBusy,
+            showSignOutUnsyncedDialog = showSignOut,
+            showDeleteAccountDialog = showDelete,
+            importState = importState
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileUiState())
+
+    init {
+        observeListImportWork()
+    }
+
+    private fun observeListImportWork() {
+        val ctx = appContext ?: return
+        val wm = runCatching { WorkManager.getInstance(ctx.applicationContext) }.getOrNull() ?: return
+        viewModelScope.launch {
+            wm.getWorkInfosForUniqueWorkFlow(ListImportWorker.UNIQUE_WORK_NAME).collect { workInfos ->
+                val info = workInfos.firstOrNull() ?: return@collect
+                if (info.state == WorkInfo.State.ENQUEUED || info.state == WorkInfo.State.RUNNING) {
+                    trackedImportWorkId = info.id
+                }
+                if (trackedImportWorkId != info.id) return@collect
+
+                when (info.state) {
+                    WorkInfo.State.ENQUEUED,
+                    WorkInfo.State.BLOCKED -> {
+                        importUiFlow.update {
+                            it.copy(
+                                isRunning = true,
+                                phaseText = "Preparing import\u2026",
+                                summaryMessage = null,
+                                errorMessage = null
+                            )
+                        }
+                    }
+                    WorkInfo.State.RUNNING -> {
+                        val processed = info.progress.getInt(ListImportWorker.KEY_PROCESSED, 0)
+                        val total = info.progress.getInt(ListImportWorker.KEY_TOTAL, 0)
+                        val phase = info.progress.getString(ListImportWorker.KEY_PHASE).orEmpty()
+                        importUiFlow.update {
+                            it.copy(
+                                isRunning = true,
+                                processedCount = processed,
+                                totalCount = total,
+                                phaseText = phase.ifBlank {
+                                    if (total > 0) "Importing $processed of $total" else "Importing\u2026"
+                                },
+                                summaryMessage = null,
+                                errorMessage = null
+                            )
+                        }
+                    }
+                    WorkInfo.State.SUCCEEDED -> {
+                        val summary = info.outputData.getString(ListImportWorker.KEY_SUMMARY)
+                            ?: "Import complete"
+                        importUiFlow.update {
+                            it.copy(
+                                isRunning = false,
+                                processedCount = it.totalCount,
+                                summaryMessage = summary,
+                                errorMessage = null
+                            )
+                        }
+                    }
+                    WorkInfo.State.FAILED -> {
+                        val error = info.outputData.getString(ListImportWorker.KEY_ERROR_MESSAGE)
+                            ?: "Import failed. Try again."
+                        importUiFlow.update {
+                            it.copy(
+                                isRunning = false,
+                                errorMessage = error
+                            )
+                        }
+                    }
+                    WorkInfo.State.CANCELLED -> {
+                        importUiFlow.update {
+                            it.copy(
+                                isRunning = false
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun openImportSheet() {
+        importUiFlow.update { it.copy(isSheetOpen = true) }
+    }
+
+    fun dismissImportSheet() {
+        importUiFlow.update { it.copy(isSheetOpen = false) }
+    }
+
+    fun dismissImportBanner() {
+        importUiFlow.update {
+            it.copy(
+                summaryMessage = null,
+                errorMessage = null
+            )
+        }
+    }
+
+    fun selectImportSource(source: ImportSourceTab) {
+        importUiFlow.update {
+            it.copy(selectedSource = source, errorMessage = null)
+        }
+    }
+
+    fun onAniListUsernameChanged(username: String) {
+        importUiFlow.update {
+            it.copy(anilistUsername = username, errorMessage = null)
+        }
+    }
+
+    fun onMalFilePicked(uri: Uri?) {
+        val ctx = appContext ?: return
+        if (uri == null) return
+        val fileName = resolveDisplayName(ctx, uri)
+        val lowerName = fileName.orEmpty().lowercase()
+        val uriLower = uri.toString().lowercase()
+        val isXmlOrGzip = lowerName.endsWith(".xml") ||
+            lowerName.endsWith(".xml.gz") ||
+            lowerName.endsWith(".gz") ||
+            uriLower.endsWith(".xml") ||
+            uriLower.endsWith(".xml.gz") ||
+            (ctx.contentResolver.getType(uri)?.let { mime ->
+                mime.contains("xml", ignoreCase = true) || mime.contains("gzip", ignoreCase = true)
+            } == true)
+
+        if (!isXmlOrGzip) {
+            importUiFlow.update {
+                it.copy(
+                    errorMessage = "Choose a MyAnimeList .xml or .xml.gz export file",
+                    selectedMalFileName = fileName,
+                    selectedMalUriString = null
+                )
+            }
+            return
+        }
+
+        importUiFlow.update {
+            it.copy(
+                selectedMalFileName = fileName ?: "mal_export.xml",
+                selectedMalUriString = uri.toString(),
+                errorMessage = null,
+                summaryMessage = null
+            )
+        }
+    }
+
+    fun startAniListImport() {
+        val ctx = appContext ?: return
+        val username = importUiFlow.value.anilistUsername.trim()
+        if (username.isEmpty()) {
+            importUiFlow.update { it.copy(errorMessage = "Enter your AniList username") }
+            return
+        }
+        importUiFlow.update {
+            it.copy(
+                isRunning = true,
+                processedCount = 0,
+                totalCount = 0,
+                phaseText = "Fetching AniList list\u2026",
+                summaryMessage = null,
+                errorMessage = null
+            )
+        }
+        trackedImportWorkId = ListImportWorker.enqueueAniListImport(ctx, username)
+    }
+
+    fun startMalImport() {
+        val ctx = appContext ?: return
+        val state = importUiFlow.value
+        val uriStr = state.selectedMalUriString ?: run {
+            importUiFlow.update { it.copy(errorMessage = "Pick your MAL .xml or .xml.gz file first") }
+            return
+        }
+        val uri = Uri.parse(uriStr)
+        val fileName = state.selectedMalFileName
+
+        importUiFlow.update {
+            it.copy(
+                isRunning = true,
+                processedCount = 0,
+                totalCount = 0,
+                phaseText = "Preparing MyAnimeList file\u2026",
+                summaryMessage = null,
+                errorMessage = null
+            )
+        }
+
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val tempFile = copyUriToTempImportFile(ctx, uri, fileName)
+            if (tempFile == null) {
+                importUiFlow.update {
+                    it.copy(
+                        isRunning = false,
+                        errorMessage = "Could not open the selected file. Try picking it again."
+                    )
+                }
+                return@launch
+            }
+            trackedImportWorkId = ListImportWorker.enqueueMalImport(
+                context = ctx,
+                tempFilePath = tempFile.absolutePath,
+                fileUriString = uriStr,
+                fileNameHint = fileName
+            )
+        }
+    }
+
+    private fun copyUriToTempImportFile(context: Context, uri: Uri, fileName: String?): File? {
+        return runCatching {
+            val dir = File(context.cacheDir, "imports").apply { mkdirs() }
+            val ext = if (fileName?.endsWith(".gz", ignoreCase = true) == true) ".xml.gz" else ".xml"
+            val outFile = File(dir, "mal_import_${System.currentTimeMillis()}$ext")
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                outFile.outputStream().use { output ->
+                    input.copyTo(output)
+                }
+            } ?: return null
+            outFile
+        }.getOrNull()
+    }
+
+    private fun resolveDisplayName(context: Context, uri: Uri): String? {
+        return runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0) cursor.getString(idx) else null
+                    } else null
+                }
+        }.getOrNull() ?: uri.lastPathSegment
+    }
+
+    fun selectTab(tab: ProfileListTab) {
+        tabFlow.value = tab
+    }
+
+    fun signInWithGoogle(activityContext: Context) {
+        viewModelScope.launch {
+            when (val result = accountSyncController.signInWithGoogle(activityContext)) {
+                is GoogleAuthResult.Error -> _events.tryEmit(result.message)
+                is GoogleAuthResult.Success, GoogleAuthResult.Cancelled -> Unit
+            }
+        }
+    }
+
+    fun requestSignOut() {
+        viewModelScope.launch {
+            if (watchlistRepository.hasPendingSync()) {
+                showSignOutUnsyncedFlow.value = true
+            } else {
+                accountSyncController.signOut()
+            }
+        }
+    }
+
+    fun confirmSignOutAnyway() {
+        showSignOutUnsyncedFlow.value = false
+        viewModelScope.launch {
+            accountSyncController.signOut()
+        }
+    }
+
+    fun dismissSignOutDialog() {
+        showSignOutUnsyncedFlow.value = false
+    }
+
+    fun requestDeleteAccount() {
+        showDeleteAccountFlow.value = true
+    }
+
+    fun confirmDeleteAccount(activityContext: Context) {
+        showDeleteAccountFlow.value = false
+        viewModelScope.launch {
+            when (val result = accountSyncController.deleteAccount(activityContext)) {
+                DeleteAccountResult.Success -> _events.tryEmit("Account and local list deleted")
+                DeleteAccountResult.Cancelled -> _events.tryEmit("Account not deleted")
+                is DeleteAccountResult.Error -> _events.tryEmit(result.message)
+            }
+        }
+    }
+
+    fun dismissDeleteAccountDialog() {
+        showDeleteAccountFlow.value = false
+    }
+
+    fun retrySyncNow() {
+        accountSyncController.triggerManualSync()
+    }
+
+    fun toggleNightMode() = repository.toggleNightMode()
+    fun toggleSkipFiller() = repository.toggleSkipFiller()
+    fun toggleHideEpisodeTitles() = repository.toggleHideEpisodeTitles()
+
+    fun setEpisodeNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            notificationPreferencesStore?.setNotificationsEnabled(enabled)
+            appContext?.let { NotificationScheduler.syncMasterSchedule(it, enabled) }
+        }
+    }
+
+    fun onNotificationPermissionDenied() {
+        viewModelScope.launch {
+            notificationPreferencesStore?.setNotificationsEnabled(false)
+            appContext?.let { NotificationScheduler.cancelAllScheduledAlerts(it) }
+            _events.tryEmit("Allow notifications in Settings to receive episode alerts")
+        }
+    }
+
+    fun sendDebugTestNotification() {
+        val ctx = appContext ?: return
+        if (!CanonlyNotifier.hasNotificationPermission(ctx)) {
+            _events.tryEmit("Allow notifications in Settings to receive episode alerts")
+            return
+        }
+        viewModelScope.launch {
+            val entries = watchlistRepository.entries.first()
+            val targetEntry = entries.firstOrNull { !it.isDeleted && it.watchStatus == WatchStatus.WATCHING }
+                ?: entries.firstOrNull { !it.isDeleted }
+            val anilistId = targetEntry?.anilistId ?: 113415
+            val title = targetEntry?.title ?: "Jujutsu Kaisen"
+            val nextEp = (targetEntry?.currentEpisode ?: 4) + 1
+            val guide = episodeGuideRepository?.getMergedGuideEpisodes(anilistId).orEmpty()
+            val epType = guide.firstOrNull { it.number == nextEp }?.type ?: EpisodeType.CANON
+            val skipFiller = uiState.value.preferences.skipFillerEnabled
+            val posted = CanonlyNotifier.postEpisodeNotification(
+                context = ctx,
+                anilistId = anilistId,
+                title = title,
+                episodeNumber = nextEp,
+                isFillerOrRecap = epType != EpisodeType.CANON,
+                skipFillerEnabled = skipFiller
+            )
+            if (posted) {
+                _events.tryEmit("Test notification sent for $title · Ep $nextEp")
+            }
+        }
+    }
+
+    private data class ProfileCatalogData(
+        val entries: List<ListEntryEntity>,
+        val watched: List<com.canonly.app.data.watchlist.WatchedEpisodeEntity>,
+        val catalog: List<Anime>,
+        val guidesByAnime: Map<Int, List<Episode>>
+    )
+}
+
+// ============================================================================
+// ANIME DETAIL VIEWMODEL (AniList + Room Watchlist Sheet, Range/Unmark, Stepper)
+// ============================================================================
+
+sealed interface EpisodeDisplayRow {
+    data class SingleEpisode(
+        val episode: Episode,
+        val isUpNext: Boolean
+    ) : EpisodeDisplayRow
+
+    data class FoldedFillerBlock(
+        val startNumber: Int,
+        val endNumber: Int,
+        val episodes: List<Episode>
+    ) : EpisodeDisplayRow
+}
+
+data class AnimeDetailUiState(
+    val anime: Anime? = null,
+    val isLoading: Boolean = true,
+    val isBlocked: Boolean = false,
+    val errorMessage: String? = null,
+    val displayRows: List<EpisodeDisplayRow> = emptyList(),
+    val expandedBlockStarts: Set<Int> = emptySet(),
+    val showFillerGuideDialog: Boolean = false,
+    val showReportMistakeDialog: Boolean = false,
+    val preferences: AppPreferences = AppPreferences(),
+    val notificationsEnabled: Boolean = true,
+    val isNotificationMuted: Boolean = false,
+    val fansAlsoLiked: List<RecommendedAnimeItem> = emptyList(),
+    val isFansAlsoLikedLoading: Boolean = false,
+    val sheetState: WatchlistSheetState? = null,
+    val pendingMarkRangeEpisode: Int? = null,
+    val pendingUnmarkFromEpisode: Int? = null,
+    val pendingCompletion: PendingCompletionPrompt? = null,
+    val pendingRatingPrompt: PendingRatingPrompt? = null
+)
+
+class AnimeDetailViewModel(
+    private val animeId: String,
+    private val repository: AnimeRepository,
+    private val watchlistRepository: WatchlistRepository,
+    private val contentFilter: ContentFilter = ContentFilter(),
+    private val episodeGuideRepository: EpisodeGuideRepository? = null,
+    private val notificationPreferencesStore: NotificationPreferencesStore? = null,
+    private val recommendationsRepository: RecommendationsRepository? = null,
+    private val botSessionStore: AnimeBotSessionStore? = null,
+    private val appContext: Context? = null
+) : ViewModel() {
+
+    private val expandedBlocksFlow = MutableStateFlow<Set<Int>>(emptySet())
+    private val showGuideDialogFlow = MutableStateFlow(false)
+    private val showReportMistakeFlow = MutableStateFlow(false)
+    private val isLoadingFlow = MutableStateFlow(true)
+    private val isBlockedFlow = MutableStateFlow(false)
+    private val errorMessageFlow = MutableStateFlow<String?>(null)
+    private val fansAlsoLikedRawFlow = MutableStateFlow<List<RecommendedAnimeItem>>(emptyList())
+    private val isFansAlsoLikedLoadingFlow = MutableStateFlow(false)
+
+    private val sheetTargetFlow = MutableStateFlow<WatchlistTarget?>(null)
+    private val showRemoveConfirmFlow = MutableStateFlow(false)
+    private val pendingMarkRangeFlow = MutableStateFlow<Int?>(null)
+    private val pendingUnmarkFromFlow = MutableStateFlow<Int?>(null)
+    private val pendingCompletionFlow = MutableStateFlow<PendingCompletionPrompt?>(null)
+    private val pendingRatingPromptFlow = MutableStateFlow<PendingRatingPrompt?>(null)
+
+    private val _events = MutableSharedFlow<ProgressSnackbarEvent>(extraBufferCapacity = 8)
+    val events: SharedFlow<ProgressSnackbarEvent> = _events.asSharedFlow()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val guideSnapshotFlow: Flow<EpisodeGuideSnapshot> =
+        repository.observeAnime(animeId).flatMapLatest { observed ->
+            val resolvedId = observed?.resolveAniListIdOrNull()
+            if (resolvedId != null && episodeGuideRepository != null) {
+                episodeGuideRepository.observeGuideSnapshot(resolvedId)
+            } else {
+                flowOf(EpisodeGuideSnapshot())
+            }
+        }
+
+    init {
+        refreshDetail()
+        if (episodeGuideRepository != null) {
+            viewModelScope.launch {
+                repository.observeAnime(animeId)
+                    .map { observed ->
+                        if (observed != null && contentFilter.isAllowed(observed)) {
+                            observed.resolveAniListIdOrNull()?.let { aniId ->
+                                GuideLoadKey(
+                                    anilistId = aniId,
+                                    malId = observed.malId,
+                                    format = observed.format,
+                                    knownTotalEpisodes = observed.knownTotalEpisodes,
+                                    durationMinutes = observed.episodeDurationMinutes
+                                )
+                            }
+                        } else {
+                            null
+                        }
+                    }
+                    .distinctUntilChanged()
+                    .collect { key ->
+                        if (key != null) {
+                            episodeGuideRepository.requestGuideLoadAsync(
+                                anilistId = key.anilistId,
+                                malId = key.malId,
+                                format = key.format,
+                                knownTotalEpisodes = key.knownTotalEpisodes,
+                                durationMinutes = key.durationMinutes
+                            )
+                        }
+                    }
+            }
+        }
+    }
+
+    fun refreshDetail() {
+        viewModelScope.launch {
+            isLoadingFlow.value = true
+            isBlockedFlow.value = false
+            errorMessageFlow.value = null
+            val result = repository.fetchAnimeDetail(animeId)
+            isLoadingFlow.value = false
+            result.fold(
+                onSuccess = { fetched ->
+                    if (fetched != null && !contentFilter.isAllowed(fetched)) {
+                        isBlockedFlow.value = true
+                    } else {
+                        val aniId = fetched?.resolveAniListIdOrNull()
+                        if (aniId != null) {
+                            loadFansAlsoLiked(aniId)
+                        }
+                    }
+                },
+                onFailure = { error ->
+                    when (error) {
+                        is AnimeBlockedException -> isBlockedFlow.value = true
+                        is AniListRateLimitException ->
+                            errorMessageFlow.value = "Too many requests, try again in a moment"
+                        else ->
+                            errorMessageFlow.value = "No internet. Tap to retry"
+                    }
+                }
+            )
+        }
+    }
+
+    private fun loadFansAlsoLiked(anilistId: Int) {
+        val repo = recommendationsRepository ?: return
+        viewModelScope.launch {
+            isFansAlsoLikedLoadingFlow.value = true
+            try {
+                fansAlsoLikedRawFlow.value = repo.fetchFansAlsoLikedForDetail(
+                    anilistId = anilistId,
+                    watchlistIds = emptySet()
+                )
+            } finally {
+                isFansAlsoLikedLoadingFlow.value = false
+            }
+        }
+    }
+
+    val uiState: StateFlow<AnimeDetailUiState> = combine(
+        combine(
+            repository.observeAnime(animeId),
+            watchlistRepository.entries,
+            watchlistRepository.allWatchedEpisodes,
+            guideSnapshotFlow,
+            notificationPreferencesStore?.preferencesFlow ?: flowOf(NotificationPreferences())
+        ) { observedAnime, entries, watchedRows, guideSnapshot, notifPrefs ->
+            DetailSourceData(observedAnime, entries, watchedRows, guideSnapshot, notifPrefs)
+        },
+        combine(
+            repository.preferences,
+            expandedBlocksFlow,
+            showGuideDialogFlow,
+            showReportMistakeFlow
+        ) { prefs, expanded, showGuide, showReport ->
+            DetailUiPrefs(prefs, expanded, showGuide, showReport)
+        },
+        combine(
+            isLoadingFlow,
+            isBlockedFlow,
+            errorMessageFlow,
+            fansAlsoLikedRawFlow,
+            isFansAlsoLikedLoadingFlow
+        ) { loading, blocked, error, rawFans, fansLoading ->
+            DetailLoadAndRecs(loading, blocked, error, rawFans, fansLoading)
+        },
+        combine(
+            sheetTargetFlow,
+            showRemoveConfirmFlow,
+            pendingMarkRangeFlow,
+            pendingUnmarkFromFlow,
+            pendingCompletionFlow
+        ) { sheetTarget, showRemove, markRangeEp, unmarkFromEp, completion ->
+            DetailDialogHolders(sheetTarget, showRemove, markRangeEp, unmarkFromEp, completion)
+        },
+        pendingRatingPromptFlow
+    ) { sourceData, uiPrefs, loadRecs, dialogs, ratingPrompt ->
+        val loading = loadRecs.loading
+        val blocked = loadRecs.blocked
+        val error = loadRecs.error
+        val observedAnime = sourceData.observedAnime
+        val entries = sourceData.entries
+        val watchedRows = sourceData.watchedRows
+        val guideSnapshot = sourceData.guideSnapshot
+        val notifPrefs = sourceData.notifPrefs
+
+        val failsFilter = observedAnime != null && !contentFilter.isAllowed(observedAnime)
+        val effectiveBlocked = blocked || failsFilter
+        val baseAnime = if (effectiveBlocked) null else observedAnime
+
+        val resolvedAniId = baseAnime?.resolveAniListIdOrNull()
+        val matchedEntry = resolvedAniId?.let { id -> entries.firstOrNull { it.anilistId == id } }
+        val watchedSet = if (resolvedAniId != null) {
+            watchedRows.filter { it.anilistId == resolvedAniId }.mapTo(HashSet()) { it.episodeNumber }
+        } else {
+            emptySet()
+        }
+
+        val enrichedAnime = baseAnime?.let { anime ->
+            val rawGuide = if (guideSnapshot.episodes.isNotEmpty()) {
+                guideSnapshot.episodes
+            } else {
+                anime.episodes
+            }
+            val updatedEpisodes = rawGuide.map { ep ->
+                ep.copy(isWatched = ep.number in watchedSet)
+            }
+            val resolvedTotal = if (anime.totalEpisodes > 0) {
+                anime.totalEpisodes
+            } else {
+                updatedEpisodes.size
+            }
+            anime.copy(
+                totalEpisodes = resolvedTotal,
+                episodes = updatedEpisodes,
+                isMalGuideSource = guideSnapshot.isFromMal || anime.isMalGuideSource,
+                isGuideLoadingMore = guideSnapshot.isLoadingMore,
+                isInitialGuideLoading = guideSnapshot.isInitialLoading,
+                hasAttemptedGuideFetch = guideSnapshot.hasAttemptedFetch,
+                watchStatus = matchedEntry?.watchStatus ?: WatchStatus.NONE,
+                currentEpisode = matchedEntry?.currentEpisode ?: 0,
+                userRating = matchedEntry?.rating
+            )
+        }
+
+        val rows = if (enrichedAnime != null && enrichedAnime.hasFillerGuide) {
+            buildEpisodeRows(
+                anime = enrichedAnime,
+                skipFillerEnabled = uiPrefs.prefs.skipFillerEnabled,
+                expandedStarts = uiPrefs.expandedStarts
+            )
+        } else {
+            emptyList()
+        }
+
+        val activeSheet = dialogs.sheetTarget?.let { target ->
+            WatchlistSheetState(
+                target = target,
+                existingEntry = entries.firstOrNull { it.anilistId == target.anilistId },
+                showRemoveConfirm = dialogs.showRemove
+            )
+        }
+
+        val isMuted = resolvedAniId != null && resolvedAniId in notifPrefs.mutedAnilistIds
+        val watchlistIds = entries.filter { !it.isDeleted }.mapTo(HashSet()) { it.anilistId }
+        val filteredFansAlsoLiked = loadRecs.rawFans.filter { item ->
+            item.anilistId !in watchlistIds && contentFilter.isAllowed(item.anime)
+        }
+
+        AnimeDetailUiState(
+            anime = enrichedAnime,
+            isLoading = loading && !effectiveBlocked,
+            isBlocked = effectiveBlocked,
+            errorMessage = if (effectiveBlocked) null else error,
+            displayRows = rows,
+            expandedBlockStarts = uiPrefs.expandedStarts,
+            showFillerGuideDialog = uiPrefs.showGuideDialog,
+            showReportMistakeDialog = uiPrefs.showReportDialog,
+            preferences = uiPrefs.prefs,
+            notificationsEnabled = notifPrefs.notificationsEnabled,
+            isNotificationMuted = isMuted,
+            fansAlsoLiked = filteredFansAlsoLiked,
+            isFansAlsoLikedLoading = loadRecs.fansLoading && filteredFansAlsoLiked.isEmpty(),
+            sheetState = activeSheet,
+            pendingMarkRangeEpisode = dialogs.markRangeEp,
+            pendingUnmarkFromEpisode = dialogs.unmarkFromEp,
+            pendingCompletion = dialogs.completion,
+            pendingRatingPrompt = ratingPrompt
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AnimeDetailUiState())
+
+    private fun buildEpisodeRows(
+        anime: Anime,
+        skipFillerEnabled: Boolean,
+        expandedStarts: Set<Int>
+    ): List<EpisodeDisplayRow> {
+        val episodes = anime.episodes
+        if (episodes.isEmpty()) return emptyList()
+
+        val upNextNum = if (skipFillerEnabled) {
+            anime.nextCanonEpisode?.number ?: anime.nextAnyEpisode?.number
+        } else {
+            anime.nextAnyEpisode?.number
+        }
+
+        if (!skipFillerEnabled) {
+            return episodes.map { ep ->
+                EpisodeDisplayRow.SingleEpisode(ep, isUpNext = ep.number == upNextNum)
+            }
+        }
+
+        val rows = mutableListOf<EpisodeDisplayRow>()
+        var idx = 0
+        while (idx < episodes.size) {
+            val ep = episodes[idx]
+            if (ep.type == EpisodeType.CANON) {
+                rows.add(EpisodeDisplayRow.SingleEpisode(ep, isUpNext = ep.number == upNextNum))
+                idx++
+            } else {
+                var end = idx
+                while (end + 1 < episodes.size && episodes[end + 1].type != EpisodeType.CANON) {
+                    end++
+                }
+                val block = episodes.subList(idx, end + 1)
+                val startNum = block.first().number
+                if (startNum in expandedStarts) {
+                    block.forEach { fillerEp ->
+                        rows.add(EpisodeDisplayRow.SingleEpisode(fillerEp, isUpNext = false))
+                    }
+                } else {
+                    rows.add(
+                        EpisodeDisplayRow.FoldedFillerBlock(
+                            startNumber = startNum,
+                            endNumber = block.last().number,
+                            episodes = block
+                        )
+                    )
+                }
+                idx = end + 1
+            }
+        }
+        return rows
+    }
+
+    fun onEpisodeClicked(episodeNumber: Int) {
+        val anime = uiState.value.anime ?: return
+        val episode = anime.episodes.firstOrNull { it.number == episodeNumber }
+        if (episode?.isWatched == true) {
+            pendingUnmarkFromFlow.value = episodeNumber
+        } else {
+            pendingMarkRangeFlow.value = episodeNumber
+        }
+    }
+
+    fun confirmMarkEpisodesRange() {
+        val episodeNumber = pendingMarkRangeFlow.value ?: return
+        pendingMarkRangeFlow.value = null
+        val anime = uiState.value.anime ?: return
+        val target = anime.toWatchlistTarget() ?: return
+        val skipFiller = uiState.value.preferences.skipFillerEnabled
+
+        viewModelScope.launch {
+            val result = watchlistRepository.markEpisodesUpTo(
+                target = target,
+                targetEpisode = episodeNumber,
+                skipFillerEnabled = skipFiller
+            )
+            val skipNote = if (result.skippedCount > 0) {
+                " · ${result.skippedCount} filler skipped"
+            } else {
+                ""
+            }
+            _events.tryEmit(
+                ProgressSnackbarEvent.Undoable(
+                    message = "Marked 1-${result.markedUpTo} watched$skipNote",
+                    snapshot = result.undoSnapshot
+                )
+            )
+            if (result.isLastEpisode) {
+                pendingCompletionFlow.value = PendingCompletionPrompt(
+                    anilistId = target.anilistId,
+                    title = target.title
+                )
+            }
+        }
+    }
+
+    fun dismissMarkEpisodesRange() {
+        pendingMarkRangeFlow.value = null
+    }
+
+    fun confirmUnmarkFromEpisode() {
+        val fromEp = pendingUnmarkFromFlow.value ?: return
+        pendingUnmarkFromFlow.value = null
+        val anime = uiState.value.anime ?: return
+        val target = anime.toWatchlistTarget() ?: return
+
+        viewModelScope.launch {
+            val result = watchlistRepository.unmarkFromEpisode(target, fromEp)
+            _events.tryEmit(
+                ProgressSnackbarEvent.Undoable(
+                    message = "Unmarked from Ep ${result.unmarkedFromEpisode}",
+                    snapshot = result.undoSnapshot
+                )
+            )
+        }
+    }
+
+    fun dismissUnmarkFromEpisode() {
+        pendingUnmarkFromFlow.value = null
+    }
+
+    fun markNextEpisodeWatched() {
+        val anime = uiState.value.anime ?: return
+        val target = anime.toWatchlistTarget() ?: return
+        val skipFiller = uiState.value.preferences.skipFillerEnabled
+
+        viewModelScope.launch {
+            when (val result = watchlistRepository.advanceOneEpisode(target, skipFiller)) {
+                is AdvanceResult.Success -> {
+                    val skippedNote = if (result.skippedCount > 0) {
+                        " · ${result.skippedCount} filler skipped"
+                    } else {
+                        ""
+                    }
+                    _events.tryEmit(
+                        ProgressSnackbarEvent.Undoable(
+                            message = "Marked Ep ${result.markedEpisode} watched$skippedNote",
+                            snapshot = result.undoSnapshot
+                        )
+                    )
+                    if (result.isLastEpisode) {
+                        pendingCompletionFlow.value = PendingCompletionPrompt(
+                            anilistId = target.anilistId,
+                            title = target.title
+                        )
+                    }
+                }
+                is AdvanceResult.ReachedCap -> {
+                    val msg = if (result.isAiringCap) {
+                        "Aired up to Ep ${result.capEpisode}"
+                    } else {
+                        "All ${result.capEpisode} episodes watched"
+                    }
+                    _events.tryEmit(ProgressSnackbarEvent.Info(msg))
+                }
+            }
+        }
+    }
+
+    fun stepEpisode(delta: Int) {
+        val anime = uiState.value.anime ?: return
+        val target = anime.toWatchlistTarget() ?: return
+        val skipFiller = uiState.value.preferences.skipFillerEnabled
+        val current = anime.currentEpisode
+        val desired = (current + delta).coerceAtLeast(0)
+        val cap = target.effectiveMaxEpisode
+        if (cap != null && desired > cap && delta > 0) {
+            val msg = if (target.totalEpisodes == null) {
+                "Aired up to Ep $cap"
+            } else {
+                "All $cap episodes watched"
+            }
+            _events.tryEmit(ProgressSnackbarEvent.Info(msg))
+            return
+        }
+
+        viewModelScope.launch {
+            val result = watchlistRepository.setEpisodeStep(
+                target = target,
+                newEpisode = desired,
+                skipFillerEnabled = skipFiller
+            )
+            if (result.isLastEpisode) {
+                pendingCompletionFlow.value = PendingCompletionPrompt(
+                    anilistId = target.anilistId,
+                    title = target.title
+                )
+            }
+        }
+    }
+
+    fun undoProgress(snapshot: WatchlistUndoSnapshot) {
+        viewModelScope.launch {
+            watchlistRepository.undo(snapshot)
+        }
+    }
+
+    fun confirmMarkCompleted() {
+        val pending = pendingCompletionFlow.value ?: return
+        pendingCompletionFlow.value = null
+        val currentAnime = uiState.value.anime
+        viewModelScope.launch {
+            val existing = watchlistRepository.entries.first().firstOrNull { it.anilistId == pending.anilistId }
+            watchlistRepository.markAsCompleted(pending.anilistId)
+            pendingRatingPromptFlow.value = PendingRatingPrompt(
+                anilistId = pending.anilistId,
+                title = pending.title,
+                coverImageUrl = existing?.coverImageUrl ?: currentAnime?.coverImageUrl,
+                accentColor = existing?.accentColor
+                    ?: currentAnime?.accentColor?.let { it.toArgb().toLong() and 0xFFFFFFFFL }
+                    ?: 0xFFE63946L,
+                initialRating = existing?.rating
+            )
+        }
+    }
+
+    fun dismissMarkCompleted() {
+        pendingCompletionFlow.value = null
+    }
+
+    fun openStatusSheet() {
+        val anime = uiState.value.anime ?: return
+        val target = anime.toWatchlistTarget() ?: return
+        showRemoveConfirmFlow.value = false
+        sheetTargetFlow.value = target
+    }
+
+    fun saveWatchlistSheet(status: WatchStatus, rating: Int?, episodeProgress: Int) {
+        val sheet = uiState.value.sheetState ?: return
+        val target = sheet.target
+        val previousStatus = sheet.existingEntry?.watchStatus ?: WatchStatus.NONE
+        sheetTargetFlow.value = null
+        showRemoveConfirmFlow.value = false
+        viewModelScope.launch {
+            watchlistRepository.saveWatchlistItem(
+                target = target,
+                status = status,
+                rating = rating,
+                episodeProgress = episodeProgress,
+                skipFillerEnabled = uiState.value.preferences.skipFillerEnabled
+            )
+            if (status == WatchStatus.COMPLETED && previousStatus != WatchStatus.COMPLETED && rating == null) {
+                pendingRatingPromptFlow.value = PendingRatingPrompt(
+                    anilistId = target.anilistId,
+                    title = target.title,
+                    coverImageUrl = target.coverImageUrl,
+                    accentColor = target.accentColor,
+                    initialRating = null
+                )
+            }
+        }
+    }
+
+    fun saveQuickRating(rating: Int) {
+        val prompt = pendingRatingPromptFlow.value ?: return
+        pendingRatingPromptFlow.value = null
+        viewModelScope.launch {
+            watchlistRepository.updateRating(prompt.anilistId, rating)
+            _events.tryEmit(ProgressSnackbarEvent.Info("Saved $rating/10 for ${prompt.title}"))
+        }
+    }
+
+    fun skipQuickRating() {
+        pendingRatingPromptFlow.value = null
+    }
+
+    fun requestRemoveFromSheet() {
+        showRemoveConfirmFlow.value = true
+    }
+
+    fun confirmRemoveFromSheet() {
+        val target = sheetTargetFlow.value ?: return
+        showRemoveConfirmFlow.value = false
+        sheetTargetFlow.value = null
+        viewModelScope.launch {
+            watchlistRepository.removeWatchlistItem(target.anilistId)
+        }
+    }
+
+    fun dismissRemoveConfirm() {
+        showRemoveConfirmFlow.value = false
+    }
+
+    fun dismissStatusSheet() {
+        showRemoveConfirmFlow.value = false
+        sheetTargetFlow.value = null
+    }
+
+    fun toggleBlockExpanded(startNumber: Int) {
+        expandedBlocksFlow.update { current ->
+            if (startNumber in current) current - startNumber else current + startNumber
+        }
+    }
+
+    fun showFillerGuideDialog() {
+        showGuideDialogFlow.value = true
+    }
+
+    fun dismissFillerGuideDialog() {
+        showGuideDialogFlow.value = false
+    }
+
+    fun openReportMistakeDialog() {
+        showReportMistakeFlow.value = true
+    }
+
+    fun dismissReportMistakeDialog() {
+        showReportMistakeFlow.value = false
+    }
+
+    fun notifyMessage(message: String) {
+        _events.tryEmit(ProgressSnackbarEvent.Info(message))
+    }
+
+    fun askBotAboutAnime() {
+        val anime = uiState.value.anime ?: return
+        botSessionStore?.queuePromptFromDetail(
+            text = "Tell me the filler guide and watch order for ${anime.title}",
+            anilistId = anime.resolveAniListIdOrNull()
+        )
+    }
+
+    fun toggleNotificationBell() {
+        val anime = uiState.value.anime ?: return
+        val aniId = anime.resolveAniListIdOrNull() ?: return
+        if (anime.watchStatus != WatchStatus.WATCHING) {
+            _events.tryEmit(ProgressSnackbarEvent.Info("Set status to Watching to receive episode alerts"))
+            return
+        }
+        viewModelScope.launch {
+            val prefs = notificationPreferencesStore?.getSnapshot() ?: NotificationPreferences()
+            if (!prefs.notificationsEnabled) {
+                notificationPreferencesStore?.setNotificationsEnabled(true)
+                notificationPreferencesStore?.setMuted(aniId, false)
+                appContext?.let { NotificationScheduler.syncMasterSchedule(it, true) }
+                _events.tryEmit(ProgressSnackbarEvent.Info("Episode alerts enabled for ${anime.title}"))
+            } else {
+                val isNowMuted = notificationPreferencesStore?.toggleMuted(aniId) ?: false
+                if (isNowMuted) {
+                    appContext?.let { NotificationScheduler.cancelForAnime(it, aniId) }
+                    _events.tryEmit(ProgressSnackbarEvent.Info("Notifications muted for ${anime.title}"))
+                } else {
+                    appContext?.let { NotificationScheduler.syncMasterSchedule(it, true) }
+                    _events.tryEmit(ProgressSnackbarEvent.Info("Episode alerts enabled for ${anime.title}"))
+                }
+            }
+        }
+    }
+
+    fun onNotificationPermissionDenied() {
+        _events.tryEmit(ProgressSnackbarEvent.Info("Allow notifications in Settings to receive episode alerts"))
+    }
+
+    fun toggleNightMode() = repository.toggleNightMode()
+
+    private data class GuideLoadKey(
+        val anilistId: Int,
+        val malId: Int?,
+        val format: String,
+        val knownTotalEpisodes: Int?,
+        val durationMinutes: Int?
+    )
+
+    private data class DetailSourceData(
+        val observedAnime: Anime?,
+        val entries: List<ListEntryEntity>,
+        val watchedRows: List<com.canonly.app.data.watchlist.WatchedEpisodeEntity>,
+        val guideSnapshot: EpisodeGuideSnapshot,
+        val notifPrefs: NotificationPreferences
+    )
+
+    private data class DetailUiPrefs(
+        val prefs: AppPreferences,
+        val expandedStarts: Set<Int>,
+        val showGuideDialog: Boolean,
+        val showReportDialog: Boolean
+    )
+
+    private data class DetailDialogHolders(
+        val sheetTarget: WatchlistTarget?,
+        val showRemove: Boolean,
+        val markRangeEp: Int?,
+        val unmarkFromEp: Int?,
+        val completion: PendingCompletionPrompt?
+    )
+
+    private data class DetailLoadAndRecs(
+        val loading: Boolean,
+        val blocked: Boolean,
+        val error: String?,
+        val rawFans: List<RecommendedAnimeItem>,
+        val fansLoading: Boolean
+    )
+}
+
+// ============================================================================
+// FOR YOU VIEWMODEL ("See all" Personal Picks + Discovery Fallback)
+// ============================================================================
+
+data class ForYouUiState(
+    val positiveWatchlistCount: Int = 0,
+    val isNewUser: Boolean = true,
+    val forYouItems: List<RecommendedAnimeItem> = emptyList(),
+    val isForYouLoading: Boolean = false,
+    val forYouErrorMessage: String? = null,
+    val popularThisSeason: List<RecommendedAnimeItem> = emptyList(),
+    val allTimeFavourites: List<RecommendedAnimeItem> = emptyList(),
+    val isDiscoveryLoading: Boolean = false,
+    val discoveryErrorMessage: String? = null,
+    val isNightMode: Boolean = false,
+    val sheetState: WatchlistSheetState? = null,
+    val pendingRatingPrompt: PendingRatingPrompt? = null
+)
+
+class ForYouViewModel(
+    private val repository: AnimeRepository,
+    private val watchlistRepository: WatchlistRepository,
+    private val recommendationsRepository: RecommendationsRepository
+) : ViewModel() {
+
+    private val sheetTargetFlow = MutableStateFlow<WatchlistTarget?>(null)
+    private val showRemoveConfirmFlow = MutableStateFlow(false)
+    private val pendingRatingPromptFlow = MutableStateFlow<PendingRatingPrompt?>(null)
+
+    private val _events = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val events: SharedFlow<String> = _events.asSharedFlow()
+
+    init {
+        viewModelScope.launch {
+            watchlistRepository.entries.collect { entries ->
+                val positiveCount = RecommendationEngine.countPositiveWatchlistEntries(entries)
+                if (positiveCount >= RecommendationEngine.MIN_POSITIVE_ENTRIES_FOR_FOR_YOU) {
+                    recommendationsRepository.ensureForYouFresh(entries)
+                } else {
+                    recommendationsRepository.ensureDiscoveryLoaded()
+                }
+            }
+        }
+    }
+
+    val uiState: StateFlow<ForYouUiState> = combine(
+        combine(
+            watchlistRepository.entries,
+            recommendationsRepository.observeForYouItems(watchlistRepository.entries),
+            recommendationsRepository.forYouFetchState,
+            recommendationsRepository.observeDiscoveryState(watchlistRepository.entries)
+        ) { entries, forYouItems, fetchState, discovery ->
+            ForYouSourceData(entries, forYouItems, fetchState, discovery)
+        },
+        combine(
+            repository.preferences,
+            sheetTargetFlow,
+            showRemoveConfirmFlow,
+            pendingRatingPromptFlow
+        ) { prefs, sheetTarget, showRemove, ratingPrompt ->
+            ForYouOverlayData(prefs, sheetTarget, showRemove, ratingPrompt)
+        }
+    ) { source, overlay ->
+        val entriesByAniId = source.entries.associateBy { it.anilistId }
+        val positiveCount = RecommendationEngine.countPositiveWatchlistEntries(source.entries)
+        val isNewUser = positiveCount < RecommendationEngine.MIN_POSITIVE_ENTRIES_FOR_FOR_YOU
+        val activeSheet = overlay.sheetTarget?.let { target ->
+            WatchlistSheetState(
+                target = target,
+                existingEntry = entriesByAniId[target.anilistId],
+                showRemoveConfirm = overlay.showRemove
+            )
+        }
+
+        ForYouUiState(
+            positiveWatchlistCount = positiveCount,
+            isNewUser = isNewUser,
+            forYouItems = source.forYouItems,
+            isForYouLoading = source.fetchState.isLoading && source.forYouItems.isEmpty(),
+            forYouErrorMessage = if (source.forYouItems.isEmpty()) source.fetchState.errorMessage else null,
+            popularThisSeason = source.discovery.popularThisSeason,
+            allTimeFavourites = source.discovery.allTimeFavourites,
+            isDiscoveryLoading = source.discovery.isLoading &&
+                source.discovery.popularThisSeason.isEmpty() &&
+                source.discovery.allTimeFavourites.isEmpty(),
+            discoveryErrorMessage = if (
+                source.discovery.popularThisSeason.isEmpty() &&
+                source.discovery.allTimeFavourites.isEmpty()
+            ) {
+                source.discovery.errorMessage
+            } else {
+                null
+            },
+            isNightMode = overlay.prefs.isNightMode,
+            sheetState = activeSheet,
+            pendingRatingPrompt = overlay.ratingPrompt
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ForYouUiState())
+
+    fun refresh() {
+        viewModelScope.launch {
+            val entries = watchlistRepository.entries.first()
+            val positiveCount = RecommendationEngine.countPositiveWatchlistEntries(entries)
+            if (positiveCount >= RecommendationEngine.MIN_POSITIVE_ENTRIES_FOR_FOR_YOU) {
+                recommendationsRepository.ensureForYouFresh(entries, force = true)
+            } else {
+                recommendationsRepository.ensureDiscoveryLoaded(force = true)
+            }
+        }
+    }
+
+    fun dismissNotInterested(anilistId: Int) {
+        viewModelScope.launch {
+            recommendationsRepository.markNotInterested(anilistId)
+            _events.tryEmit("Hidden from For You")
+        }
+    }
+
+    fun openWatchlistSheet(anime: Anime) {
+        val target = anime.toWatchlistTarget() ?: return
+        showRemoveConfirmFlow.value = false
+        sheetTargetFlow.value = target
+    }
+
+    fun saveWatchlistSheet(status: WatchStatus, rating: Int?, episodeProgress: Int) {
+        val sheet = uiState.value.sheetState ?: return
+        val target = sheet.target
+        val previousStatus = sheet.existingEntry?.watchStatus ?: WatchStatus.NONE
+        sheetTargetFlow.value = null
+        showRemoveConfirmFlow.value = false
+        viewModelScope.launch {
+            watchlistRepository.saveWatchlistItem(
+                target = target,
+                status = status,
+                rating = rating,
+                episodeProgress = episodeProgress,
+                skipFillerEnabled = repository.preferences.value.skipFillerEnabled
+            )
+            _events.tryEmit("Added ${target.title} to ${status.label}")
+            if (status == WatchStatus.COMPLETED && previousStatus != WatchStatus.COMPLETED && rating == null) {
+                pendingRatingPromptFlow.value = PendingRatingPrompt(
+                    anilistId = target.anilistId,
+                    title = target.title,
+                    coverImageUrl = target.coverImageUrl,
+                    accentColor = target.accentColor,
+                    initialRating = null
+                )
+            }
+        }
+    }
+
+    fun saveQuickRating(rating: Int) {
+        val prompt = pendingRatingPromptFlow.value ?: return
+        pendingRatingPromptFlow.value = null
+        viewModelScope.launch {
+            watchlistRepository.updateRating(prompt.anilistId, rating)
+            _events.tryEmit("Saved $rating/10 for ${prompt.title}")
+        }
+    }
+
+    fun skipQuickRating() {
+        pendingRatingPromptFlow.value = null
+    }
+
+    fun requestRemoveFromSheet() {
+        showRemoveConfirmFlow.value = true
+    }
+
+    fun confirmRemoveFromSheet() {
+        val target = sheetTargetFlow.value ?: return
+        showRemoveConfirmFlow.value = false
+        sheetTargetFlow.value = null
+        viewModelScope.launch {
+            watchlistRepository.removeWatchlistItem(target.anilistId)
+        }
+    }
+
+    fun dismissRemoveConfirm() {
+        showRemoveConfirmFlow.value = false
+    }
+
+    fun dismissWatchlistSheet() {
+        showRemoveConfirmFlow.value = false
+        sheetTargetFlow.value = null
+    }
+
+    fun toggleNightMode() = repository.toggleNightMode()
+
+    private data class ForYouSourceData(
+        val entries: List<ListEntryEntity>,
+        val forYouItems: List<RecommendedAnimeItem>,
+        val fetchState: ForYouFetchState,
+        val discovery: DiscoveryState
+    )
+
+    private data class ForYouOverlayData(
+        val prefs: AppPreferences,
+        val sheetTarget: WatchlistTarget?,
+        val showRemove: Boolean,
+        val ratingPrompt: PendingRatingPrompt?
+    )
+}
+
+// ============================================================================
+// WATCH ORDER VIEWMODEL (Real AniList Relations + Guides + Live Room Status)
+// ============================================================================
+
+data class WatchOrderUiState(
+    val anime: Anime? = null,
+    val title: String = "",
+    val accentColor: Color? = null,
+    val isLoading: Boolean = true,
+    val isBlocked: Boolean = false,
+    val errorMessage: String? = null,
+    val isStandalone: Boolean = false,
+    val isFromGuide: Boolean = false,
+    val hasDualOrder: Boolean = false,
+    val selectedOrderMode: WatchOrderMode = WatchOrderMode.RELEASE,
+    val includeSideStories: Boolean = false,
+    val visibleSteps: List<WatchOrderEntry> = emptyList(),
+    val alternatives: List<WatchOrderAlternative> = emptyList(),
+    val completedMainCount: Int = 0,
+    val totalMainCount: Int = 0,
+    val missingMainCount: Int = 0,
+    val showAddAllConfirmDialog: Boolean = false,
+    val isAddingAll: Boolean = false,
+    val continueTargetAnimeId: String? = null,
+    val nextContinueLabel: String = "Continue",
+    val isNightMode: Boolean = false
+)
+
+class WatchOrderViewModel(
+    private val animeId: String,
+    private val repository: AnimeRepository,
+    private val watchlistRepository: WatchlistRepository,
+    private val watchOrderRepository: WatchOrderRepository,
+    private val contentFilter: ContentFilter = ContentFilter()
+) : ViewModel() {
+
+    private val includeSideFlow = MutableStateFlow(false)
+    private val orderModeFlow = MutableStateFlow(WatchOrderMode.RELEASE)
+    private val franchiseFlow = MutableStateFlow<FranchiseWatchOrder?>(null)
+    private val isLoadingFlow = MutableStateFlow(true)
+    private val isBlockedFlow = MutableStateFlow(false)
+    private val errorMessageFlow = MutableStateFlow<String?>(null)
+    private val showAddAllConfirmFlow = MutableStateFlow(false)
+    private val isAddingAllFlow = MutableStateFlow(false)
+
+    private val _events = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val events: SharedFlow<String> = _events.asSharedFlow()
+
+    init {
+        loadFranchise(forceRefresh = false)
+    }
+
+    fun retry() {
+        loadFranchise(forceRefresh = true)
+    }
+
+    private fun loadFranchise(forceRefresh: Boolean) {
+        viewModelScope.launch {
+            isLoadingFlow.value = true
+            isBlockedFlow.value = false
+            errorMessageFlow.value = null
+
+            val result = watchOrderRepository.loadFranchiseWatchOrder(
+                animeId = animeId,
+                forceRefresh = forceRefresh
+            )
+            isLoadingFlow.value = false
+            result.fold(
+                onSuccess = { loaded ->
+                    franchiseFlow.value = loaded
+                    if (loaded.releaseTimeline.isEmpty() && loaded.storyTimeline.isNotEmpty()) {
+                        orderModeFlow.value = WatchOrderMode.STORY
+                    }
+                },
+                onFailure = { error ->
+                    when (error) {
+                        is AnimeBlockedException -> isBlockedFlow.value = true
+                        is AniListRateLimitException ->
+                            errorMessageFlow.value = "Too many requests, try again in a moment"
+                        else ->
+                            errorMessageFlow.value = "No internet. Tap to retry"
+                    }
+                }
+            )
+        }
+    }
+
+    val uiState: StateFlow<WatchOrderUiState> = combine(
+        combine(
+            repository.observeAnime(animeId),
+            watchlistRepository.entries,
+            franchiseFlow
+        ) { anime, entries, franchise ->
+            Triple(anime, entries, franchise)
+        },
+        combine(
+            repository.preferences,
+            includeSideFlow,
+            orderModeFlow
+        ) { prefs, includeSide, orderMode ->
+            Triple(prefs, includeSide, orderMode)
+        },
+        combine(
+            isLoadingFlow,
+            isBlockedFlow,
+            errorMessageFlow
+        ) { loading, blocked, error ->
+            Triple(loading, blocked, error)
+        },
+        combine(
+            showAddAllConfirmFlow,
+            isAddingAllFlow
+        ) { showDialog, addingAll ->
+            showDialog to addingAll
+        }
+    ) { (observedAnime, entries, franchise), (prefs, includeSide, selectedMode), (loading, blocked, error), (showAddDialog, isAddingAll) ->
+        val safeAnime = observedAnime?.takeIf { contentFilter.isAllowed(it) }
+        val effectiveBlocked = blocked || (observedAnime != null && !contentFilter.isAllowed(observedAnime))
+
+        val entriesByAniId = entries.associateBy { it.anilistId }
+
+        val effectiveMode = when {
+            franchise == null -> selectedMode
+            franchise.hasDualOrder -> selectedMode
+            franchise.releaseTimeline.isNotEmpty() -> WatchOrderMode.RELEASE
+            franchise.storyTimeline.isNotEmpty() -> WatchOrderMode.STORY
+            else -> selectedMode
+        }
+
+        val activeTimeline: List<WatchOrderNodeItem> = when {
+            franchise == null -> emptyList()
+            effectiveMode == WatchOrderMode.STORY && franchise.storyTimeline.isNotEmpty() -> franchise.storyTimeline
+            franchise.releaseTimeline.isNotEmpty() -> franchise.releaseTimeline
+            else -> franchise.storyTimeline
+        }
+
+        val mainNodes = activeTimeline.filter { it.kind == WatchOrderKind.MAIN }
+        val completedMain = mainNodes.count { node ->
+            entriesByAniId[node.anilistId]?.watchStatus == WatchStatus.COMPLETED
+        }
+        val missingMainCount = mainNodes.count { node ->
+            entriesByAniId[node.anilistId] == null
+        }
+
+        val firstIncompleteMain = mainNodes.firstOrNull { node ->
+            entriesByAniId[node.anilistId]?.watchStatus != WatchStatus.COMPLETED
+        }
+        val continueNode = firstIncompleteMain ?: activeTimeline.firstOrNull { node ->
+            node.kind != WatchOrderKind.RECAP_SKIP &&
+                entriesByAniId[node.anilistId]?.watchStatus != WatchStatus.COMPLETED
+        }
+
+        val visibleNodes = if (includeSide) {
+            activeTimeline
+        } else {
+            mainNodes
+        }
+
+        var stepCounter = 0
+        val mappedSteps = visibleNodes.map { node ->
+            val entry = entriesByAniId[node.anilistId]
+            val status = entry?.watchStatus ?: WatchStatus.NONE
+            val isCompleted = status == WatchStatus.COMPLETED
+            val isCurrent = node.kind == WatchOrderKind.MAIN &&
+                firstIncompleteMain?.anilistId == node.anilistId
+            val number = if (node.kind != WatchOrderKind.RECAP_SKIP) {
+                ++stepCounter
+            } else {
+                0
+            }
+
+            WatchOrderEntry(
+                id = node.canonicalAnimeId,
+                stepNumber = number,
+                title = node.title,
+                subtitle = formatStepSubtitle(node, status, entry?.currentEpisode ?: 0),
+                kind = node.kind,
+                isCompleted = isCompleted,
+                isCurrent = isCurrent,
+                anilistId = node.anilistId,
+                malId = node.malId,
+                canonicalAnimeId = node.canonicalAnimeId,
+                format = node.format,
+                episodesCount = node.episodesCount,
+                coverImageUrl = node.coverImageUrl,
+                accentColor = node.accentColor,
+                note = node.note,
+                watchStatus = status,
+                currentEpisode = entry?.currentEpisode ?: 0
+            )
+        }
+
+        val mappedAlternatives = franchise?.alternatives.orEmpty().map { alt ->
+            val entry = entriesByAniId[alt.anilistId]
+            val status = entry?.watchStatus ?: WatchStatus.NONE
+            WatchOrderAlternative(
+                anilistId = alt.anilistId,
+                canonicalAnimeId = alt.canonicalAnimeId,
+                title = alt.title,
+                subtitle = formatStepSubtitle(alt, status, entry?.currentEpisode ?: 0),
+                format = alt.format,
+                episodesCount = alt.episodesCount,
+                coverImageUrl = alt.coverImageUrl,
+                accentColor = alt.accentColor,
+                watchStatus = status,
+                currentEpisode = entry?.currentEpisode ?: 0
+            )
+        }
+
+        val continueText = when {
+            continueNode != null -> "Continue: ${continueNode.title}"
+            mainNodes.isNotEmpty() -> "All main parts completed!"
+            else -> "Continue"
+        }
+
+        val resolvedTitle = franchise?.rootTitle?.takeIf { it.isNotBlank() }
+            ?: safeAnime?.title
+            ?: ""
+        val resolvedAccent = franchise?.rootAccentColor ?: safeAnime?.accentColor
+
+        WatchOrderUiState(
+            anime = safeAnime,
+            title = resolvedTitle,
+            accentColor = resolvedAccent,
+            isLoading = loading && franchise == null && !effectiveBlocked,
+            isBlocked = effectiveBlocked,
+            errorMessage = if (effectiveBlocked) null else error,
+            isStandalone = !loading && !effectiveBlocked && error == null && franchise?.hasNoSequelsOrPrequels == true,
+            isFromGuide = franchise?.isFromGuide == true,
+            hasDualOrder = franchise?.hasDualOrder == true,
+            selectedOrderMode = effectiveMode,
+            includeSideStories = includeSide,
+            visibleSteps = mappedSteps,
+            alternatives = mappedAlternatives,
+            completedMainCount = completedMain,
+            totalMainCount = mainNodes.size,
+            missingMainCount = missingMainCount,
+            showAddAllConfirmDialog = showAddDialog && missingMainCount > 0,
+            isAddingAll = isAddingAll,
+            continueTargetAnimeId = continueNode?.canonicalAnimeId,
+            nextContinueLabel = continueText,
+            isNightMode = prefs.isNightMode
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WatchOrderUiState())
+
+    fun setIncludeSideStories(include: Boolean) {
+        includeSideFlow.value = include
+    }
+
+    fun setOrderMode(mode: WatchOrderMode) {
+        orderModeFlow.value = mode
+    }
+
+    fun requestAddAllMainToPlanToWatch() {
+        if (uiState.value.missingMainCount > 0) {
+            showAddAllConfirmFlow.value = true
+        }
+    }
+
+    fun dismissAddAllConfirm() {
+        showAddAllConfirmFlow.value = false
+    }
+
+    fun confirmAddAllMainToPlanToWatch() {
+        showAddAllConfirmFlow.value = false
+        val franchise = franchiseFlow.value ?: return
+        val selectedMode = uiState.value.selectedOrderMode
+        val activeTimeline = if (selectedMode == WatchOrderMode.STORY && franchise.storyTimeline.isNotEmpty()) {
+            franchise.storyTimeline
+        } else if (franchise.releaseTimeline.isNotEmpty()) {
+            franchise.releaseTimeline
+        } else {
+            franchise.storyTimeline
+        }
+        val mainNodes = activeTimeline.filter { it.kind == WatchOrderKind.MAIN }
+
+        viewModelScope.launch {
+            isAddingAllFlow.value = true
+            try {
+                val existingIds = watchlistRepository.entries.first().mapTo(HashSet()) { it.anilistId }
+                val toAdd = mainNodes.filter { it.anilistId !in existingIds }
+                val skipFiller = repository.preferences.value.skipFillerEnabled
+                toAdd.forEach { node ->
+                    watchlistRepository.saveWatchlistItem(
+                        target = WatchlistTarget(
+                            anilistId = node.anilistId,
+                            title = node.title,
+                            coverImageUrl = node.coverImageUrl,
+                            accentColor = (node.accentColor.toArgb().toLong() and 0xFFFFFFFFL),
+                            totalEpisodes = node.episodesCount,
+                            malId = node.malId,
+                            format = node.format
+                        ),
+                        status = WatchStatus.PLAN_TO_WATCH,
+                        rating = null,
+                        episodeProgress = 0,
+                        skipFillerEnabled = skipFiller
+                    )
+                }
+                if (toAdd.isNotEmpty()) {
+                    val noun = if (toAdd.size == 1) "anime" else "anime"
+                    _events.tryEmit("Added ${toAdd.size} $noun to Plan to Watch")
+                }
+            } finally {
+                isAddingAllFlow.value = false
+            }
+        }
+    }
+
+    fun toggleNightMode() = repository.toggleNightMode()
+
+    private fun formatStepSubtitle(
+        node: WatchOrderNodeItem,
+        status: WatchStatus,
+        currentEpisode: Int
+    ): String {
+        val metaParts = buildList {
+            if (node.kind == WatchOrderKind.RECAP_SKIP) {
+                add("Recap, safe to skip")
+            }
+            add(node.format)
+            node.episodesCount?.let { count ->
+                add(if (count == 1) "1 ep" else "$count eps")
+            }
+            node.year?.let { add(it.toString()) }
+        }
+        val statusLabel = when (status) {
+            WatchStatus.COMPLETED -> "Completed"
+            WatchStatus.WATCHING -> {
+                val totalSuffix = node.episodesCount?.let { "/$it" } ?: ""
+                "Watching · Ep $currentEpisode$totalSuffix"
+            }
+            WatchStatus.PLAN_TO_WATCH -> "Plan to Watch"
+            WatchStatus.ON_HOLD -> "On Hold · Ep $currentEpisode"
+            WatchStatus.DROPPED -> "Dropped · Ep $currentEpisode"
+            WatchStatus.NONE -> "Not in your list"
+        }
+        return (metaParts + statusLabel).joinToString(" · ")
+    }
+}
+

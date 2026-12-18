@@ -1,0 +1,110 @@
+{
+  "entities": {
+    "WatchlistEntry": {
+      "title": "WatchlistEntry",
+      "description": "A user's personal anime watchlist entry and watched episode numbers.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Anime display title."
+        },
+        "coverImageUrl": {
+          "type": "string",
+          "description": "Optional AniList cover artwork URL."
+        },
+        "accentColor": {
+          "type": "integer",
+          "description": "ARGB accent color integer for fallback manga cover artwork."
+        },
+        "totalEpisodes": {
+          "type": "integer",
+          "description": "Known total episodes, or omitted when airing/unknown."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["WATCHING", "COMPLETED", "PLAN_TO_WATCH", "ON_HOLD", "DROPPED"],
+          "description": "User watch status."
+        },
+        "currentEpisode": {
+          "type": "integer",
+          "description": "Highest tracked episode number."
+        },
+        "rating": {
+          "type": "integer",
+          "description": "Optional 1 to 10 user rating."
+        },
+        "startedAt": {
+          "type": "integer",
+          "description": "Optional UTC epoch milliseconds when tracking started."
+        },
+        "completedAt": {
+          "type": "integer",
+          "description": "Optional UTC epoch milliseconds when completed."
+        },
+        "updatedAt": {
+          "type": "integer",
+          "description": "UTC epoch milliseconds of the latest mutation for newest-wins conflict resolution."
+        },
+        "serverUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp populated by FieldValue.serverTimestamp() for incremental sync cursoring."
+        },
+        "isDeleted": {
+          "type": "boolean",
+          "description": "Tombstone flag set to true when the user removes the entry."
+        },
+        "watchedEpisodes": {
+          "type": "array",
+          "description": "Sorted list of watched integer episode numbers."
+        }
+      },
+      "required": [
+        "title",
+        "accentColor",
+        "status",
+        "currentEpisode",
+        "updatedAt",
+        "serverUpdatedAt",
+        "isDeleted",
+        "watchedEpisodes"
+      ]
+    },
+    "BotUsage": {
+      "title": "BotUsage",
+      "description": "Per-user daily AnimeBot message usage counter reset at local midnight.",
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "Local calendar date in YYYY-MM-DD format."
+        },
+        "count": {
+          "type": "integer",
+          "description": "Number of successful AnimeBot messages sent on that date."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp populated by FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["date", "count", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/list/{anilistId}": {
+      "schema": {
+        "$ref": "#/entities/WatchlistEntry"
+      },
+      "description": "Per-user anime watchlist entries synced offline-first with Room."
+    },
+    "/users/{userId}/meta/botUsage": {
+      "schema": {
+        "$ref": "#/entities/BotUsage"
+      },
+      "description": "Per-user daily AnimeBot usage count."
+    }
+  }
+}

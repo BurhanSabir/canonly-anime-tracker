@@ -1,0 +1,171 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidAnimeId(anilistId) {
+      return anilistId is string &&
+             anilistId.size() >= 1 &&
+             anilistId.size() <= 20 &&
+             anilistId.matches('^[0-9]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidWatchStatus(status) {
+      return status in ['WATCHING', 'COMPLETED', 'PLAN_TO_WATCH', 'ON_HOLD', 'DROPPED'];
+    }
+
+    function isValidWatchlistEntry(data) {
+      return data.title is string &&
+             data.title.size() >= 1 &&
+             data.title.size() <= 300 &&
+             data.accentColor is int &&
+             isValidWatchStatus(data.status) &&
+             data.currentEpisode is int &&
+             data.currentEpisode >= 0 &&
+             data.currentEpisode <= 10000 &&
+             data.updatedAt is int &&
+             data.updatedAt >= 0 &&
+             data.serverUpdatedAt is timestamp &&
+             data.serverUpdatedAt == request.time &&
+             data.isDeleted is bool &&
+             data.watchedEpisodes is list &&
+             data.watchedEpisodes.size() <= 5000 &&
+             (data.watchedEpisodes.size() == 0 || data.watchedEpisodes[0] is int) &&
+             (!('coverImageUrl' in data) || data.coverImageUrl == null || (data.coverImageUrl is string && data.coverImageUrl.size() <= 1000)) &&
+             (!('totalEpisodes' in data) || data.totalEpisodes == null || (data.totalEpisodes is int && data.totalEpisodes >= 0 && data.totalEpisodes <= 10000)) &&
+             (!('rating' in data) || data.rating == null || (data.rating is int && data.rating >= 1 && data.rating <= 10)) &&
+             (!('startedAt' in data) || data.startedAt == null || (data.startedAt is int && data.startedAt >= 0)) &&
+             (!('completedAt' in data) || data.completedAt == null || (data.completedAt is int && data.completedAt >= 0));
+    }
+
+    match /users/{userId}/list/{anilistId} {
+      allow get: if isOwner(userId) && isValidAnimeId(anilistId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidAnimeId(anilistId) &&
+                       incoming().keys().hasAll([
+                         'title',
+                         'accentColor',
+                         'status',
+                         'currentEpisode',
+                         'updatedAt',
+                         'serverUpdatedAt',
+                         'isDeleted',
+                         'watchedEpisodes'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'title',
+                         'coverImageUrl',
+                         'accentColor',
+                         'totalEpisodes',
+                         'status',
+                         'currentEpisode',
+                         'rating',
+                         'startedAt',
+                         'completedAt',
+                         'updatedAt',
+                         'serverUpdatedAt',
+                         'isDeleted',
+                         'watchedEpisodes'
+                       ]) &&
+                       isValidWatchlistEntry(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidAnimeId(anilistId) &&
+                       isValidWatchlistEntry(incoming()) &&
+                       incoming().keys().hasAll([
+                         'title',
+                         'accentColor',
+                         'status',
+                         'currentEpisode',
+                         'updatedAt',
+                         'serverUpdatedAt',
+                         'isDeleted',
+                         'watchedEpisodes'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'title',
+                         'coverImageUrl',
+                         'accentColor',
+                         'totalEpisodes',
+                         'status',
+                         'currentEpisode',
+                         'rating',
+                         'startedAt',
+                         'completedAt',
+                         'updatedAt',
+                         'serverUpdatedAt',
+                         'isDeleted',
+                         'watchedEpisodes'
+                       ]) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title',
+                         'coverImageUrl',
+                         'accentColor',
+                         'totalEpisodes',
+                         'status',
+                         'currentEpisode',
+                         'rating',
+                         'startedAt',
+                         'completedAt',
+                         'updatedAt',
+                         'serverUpdatedAt',
+                         'isDeleted',
+                         'watchedEpisodes'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidAnimeId(anilistId);
+    }
+
+    function isValidBotUsage(data) {
+      return data.date is string &&
+             data.date.size() == 10 &&
+             data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+             data.count is int &&
+             data.count >= 0 &&
+             data.count <= 1000 &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/meta/{docId} {
+      allow get: if isOwner(userId) && docId == 'botUsage';
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       docId == 'botUsage' &&
+                       incoming().keys().hasAll(['date', 'count', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['date', 'count', 'updatedAt']) &&
+                       isValidBotUsage(incoming());
+
+      allow update: if isOwner(userId) &&
+                       docId == 'botUsage' &&
+                       isValidBotUsage(incoming()) &&
+                       incoming().keys().hasAll(['date', 'count', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['date', 'count', 'updatedAt']) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['date', 'count', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && docId == 'botUsage';
+    }
+  }
+}
