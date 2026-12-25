@@ -58,7 +58,18 @@ automatic one, so it must list every season and movie.
 
 ## Build and test
 
-Three things are not in the repo, so a fresh clone needs them first:
+The owner works without a laptop, so builds run on GitHub Actions
+(`.github/workflows/android.yml`). Every push builds the debug APK and runs the unit tests.
+Push a branch, check the run with `gh run list` and `gh run view --log-failed`, and merge
+only when it passes. The APK is the `canonly-debug-apk` artifact of the run.
+
+Repository secrets used by the build:
+- `GOOGLE_SERVICES_JSON`: full text of the Firebase `google-services.json`. Without it a
+  placeholder is used: the app compiles, but login, sync and AnimeBot do not work.
+- `DEBUG_KEYSTORE_BASE64`: base64 of a fixed debug keystore. Without it each build has a new
+  signature, so updates need an uninstall and Google sign-in fails.
+
+Local builds only: three things are not in the repo, so a fresh clone needs them first:
 
 1. `app/google-services.json`, from Firebase Console > Project settings > Your apps.
    Without it, `R.string.default_web_client_id` is missing and the code does not compile.
