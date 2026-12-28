@@ -68,6 +68,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
 import java.io.File
 
 /**
@@ -145,6 +146,7 @@ class ScreenGalleryTest {
             repeat(6) { // Give the covers time to load and fade in
                 compose.waitForIdle()
                 Thread.sleep(60)
+                ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(100))
                 compose.mainClock.advanceTimeBy(200)
             }
             compose.waitForIdle()

@@ -118,7 +118,9 @@ fun SearchScreen(
     }
 
     // The text box keeps its own text, so fast typing never loses a letter
-    var input by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(uiState.query)) }
+    var input by rememberSaveable(stateSaver = TextFieldValue.Saver) { 
+        mutableStateOf(TextFieldValue(uiState.query, TextRange(uiState.query.length)))
+    }
     val changeInput: (TextFieldValue) -> Unit = { value ->
         val isNewText = value.text != input.text
         input = value

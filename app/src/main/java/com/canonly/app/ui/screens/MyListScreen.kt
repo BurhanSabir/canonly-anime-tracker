@@ -156,7 +156,7 @@ fun MyListScreen(
                     }
                     else -> {
                         item(key = "sort") {
-                            MyListSortRow(count = uiState.shows.size, sort = uiState.sort, onSelectSort = onSelectSort)
+                            MyListSortRow(tab = uiState.selectedTab, sort = uiState.sort, onSelectSort = onSelectSort)
                         }
                         items(uiState.shows, key = { it.anilistId ?: it.id }) { anime ->
                             MyListShowCard(
@@ -283,7 +283,7 @@ private fun MyListTabs(uiState: MyListUiState, onSelectTab: (MyListTab) -> Unit)
 }
 
 @Composable
-private fun MyListSortRow(count: Int, sort: MyListSort, onSelectSort: (MyListSort) -> Unit) {
+private fun MyListSortRow(tab: MyListTab, sort: MyListSort, onSelectSort: (MyListSort) -> Unit) {
     val colors = CanonlyTheme.colors
     var isMenuOpen by remember { mutableStateOf(false) }
     Row(
@@ -292,9 +292,10 @@ private fun MyListSortRow(count: Int, sort: MyListSort, onSelectSort: (MyListSor
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
-            text = if (count == 1) "1 show" else "$count shows",
+            text = if (tab == MyListTab.WATCHING) "Tap the tick after each episode" else "",
             style = MaterialTheme.typography.bodyMedium,
-            color = colors.mutedText
+            color = colors.mutedText,
+            modifier = Modifier.weight(1f)
         )
         Box {
             Surface(

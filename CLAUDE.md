@@ -27,10 +27,20 @@ suggestions, and AnimeBot (Gemini chat).
 "Printed manga page" look: paper background, black ink, thick borders with a hard shadow,
 one red accent, plus one accent colour per anime. Mockups: `public/assets/aistudio/`.
 
+- Two fonts: `DisplayFontFamily` (heavy poster letters) only for screen titles, big numbers and
+  monograms; `TextFontFamily` for everything else. Each weight is a real font file. Never map one
+  file to many weights: bold text then stops being bold.
+- The hard shadow is only for the one most important thing on a screen (hero card, main button,
+  current step). Other cards use `cardBorder`; long lists use thin `lines` borders.
+- Text on an anime's accent colour uses `accent.readableInk()`, never plain white.
+- Long anime titles use `posterTitleSize()`, so no word is cut.
+- Look at both themes after a UI change: every branch push draws all main screens and saves the
+  pictures on the `ui-screens` branch, in a folder named after the branch.
 - Use the tokens in `ui/theme/CanonlyTheme.kt` and the parts in
   `ui/components/MangaComponents.kt`. Do not hard-code new colours or fonts.
 - Support day and night themes. Touch targets are at least 48dp.
-- Detail and Watch Order are normal screens, so the back button goes back one step.
+- Tabs: Home, My list, Calendar, AnimeBot, Profile. Search, Detail and Watch Order are normal
+  screens, so the back button goes back one step.
 
 ## Code map (`app/src/main/java/com/canonly/app/`)
 
@@ -48,13 +58,17 @@ one red accent, plus one accent colour per anime. Mockups: `public/assets/aistud
   Remote Config. No Gemini API key belongs in the app.
 - `notifications/`: WorkManager jobs. Do not add exact-alarm permissions.
 - `widget/`: Glance "Up Next" home screen widget.
-- `ui/viewmodel/CanonlyViewModels.kt`: all ViewModels in one file (about 3,000 lines).
+- `ui/viewmodel/CanonlyViewModels.kt`: most ViewModels in one file (about 3,000 lines).
+  `MyListViewModel.kt` is separate; put new ones in their own file too.
+- Episode limits: for an airing show use `Anime.nextEpisodeNumber()` and `maxAiredEpisode`. The
+  length of a filler guide is not the number of episodes.
 - `data/SampleAnimeRepository.kt`: left from step 1, but `AniListRepository` still uses it.
   Do not delete it without checking its uses.
 
 Hand-made data is in `app/src/main/assets/`: `filler_overrides.json` and
 `watch_order_guides.json`, both keyed by AniList ID. A hand-made watch order REPLACES the
-automatic one, so it must list every season and movie.
+automatic one, so it must list every season and movie. Sequels that start after the whole guide are added by
+the app.
 
 ## Build and test
 

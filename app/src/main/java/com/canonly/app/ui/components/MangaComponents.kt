@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -94,7 +95,8 @@ fun Modifier.mangaDashedBorder(
     color: Color,
     strokeWidth: Dp = 1.5.dp,
     cornerRadius: Dp = 16.dp
-): Modifier = drawBehind {
+): Modifier = drawWithContent {
+    drawContent() // First, or the card's own background would hide the dashes
     val strokePx = strokeWidth.toPx()
     val radiusPx = cornerRadius.toPx()
     drawRoundRect(

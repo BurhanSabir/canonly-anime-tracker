@@ -78,7 +78,6 @@ import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.MangaPanelCard
 import com.canonly.app.ui.components.QuickRatingBottomSheet
 import com.canonly.app.ui.components.WatchlistStatusBottomSheet
-import com.canonly.app.ui.components.mangaHardShadow
 import com.canonly.app.ui.theme.CanonlyTheme
 import com.canonly.app.ui.theme.readableInk
 import com.canonly.app.ui.viewmodel.BotUiState
@@ -873,13 +872,6 @@ private fun BotToolAnimeCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(end = 3.dp, bottom = 3.dp)
-            .mangaHardShadow(
-                shadowColor = colors.shadow,
-                cornerRadius = 14.dp,
-                offsetX = 3.dp,
-                offsetY = 3.dp
-            )
             .testTag("bot_tool_card_${card.anilistId}"),
         shape = RoundedCornerShape(14.dp),
         color = colors.background,
