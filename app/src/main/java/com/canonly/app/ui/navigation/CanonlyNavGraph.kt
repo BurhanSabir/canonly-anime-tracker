@@ -265,6 +265,7 @@ fun CanonlyApp(
                     onSelectDay = vm::selectDay,
                     onSelectFilterMode = vm::selectFilterMode,
                     onToggleBell = vm::toggleBellForEntry,
+                    onEnableBell = vm::enableBellForEntry,
                     onPermissionDenied = vm::onNotificationPermissionDenied,
                     onRetry = { vm.retry(force = true) },
                     onOpenAnimeDetail = { animeId ->
@@ -409,6 +410,7 @@ fun CanonlyApp(
                     onDismissReportMistake = vm::dismissReportMistakeDialog,
                     onNotifyMessage = vm::notifyMessage,
                     onToggleNotificationBell = vm::toggleNotificationBell,
+                    onEnableNotificationBell = vm::enableNotificationBell,
                     onNotificationPermissionDenied = vm::onNotificationPermissionDenied,
                     onToggleNightMode = vm::toggleNightMode
                 )

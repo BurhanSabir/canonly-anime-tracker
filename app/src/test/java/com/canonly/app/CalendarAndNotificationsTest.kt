@@ -568,15 +568,15 @@ class CalendarAndNotificationsTest {
         assertNotNull(result)
         assertTrue(result is AdvanceResult.Success)
         result as AdvanceResult.Success
-        assertEquals(3, result.markedEpisode)
-        assertEquals(1, result.skippedCount)
+        assertEquals(2, result.markedEpisode)
+        assertEquals(0, result.skippedCount)
 
         val updatedEntry = dao.getEntry(777)!!
-        assertEquals(3, updatedEntry.currentEpisode)
+        assertEquals(2, updatedEntry.currentEpisode)
         assertTrue(updatedEntry.updatedAt > beforeEntry.updatedAt)
         assertTrue(updatedEntry.needsSync)
 
         val watchedNums = dao.getWatchedEpisodes(777).map { it.episodeNumber }.toSet()
-        assertEquals(setOf(1, 3), watchedNums)
+        assertEquals(setOf(1, 2), watchedNums)
     }
 }

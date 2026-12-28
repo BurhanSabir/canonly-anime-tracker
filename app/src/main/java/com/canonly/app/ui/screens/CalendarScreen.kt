@@ -79,6 +79,7 @@ fun CalendarScreen(
     onSelectDay: (String) -> Unit,
     onSelectFilterMode: (CalendarFilterMode) -> Unit,
     onToggleBell: (AiringEntry) -> Unit,
+    onEnableBell: (AiringEntry) -> Unit = onToggleBell,
     onPermissionDenied: () -> Unit,
     onRetry: () -> Unit,
     onOpenAnimeDetail: (String) -> Unit,
@@ -98,7 +99,7 @@ fun CalendarScreen(
         pendingBellEntry = null
         if (granted) {
             if (pending != null) {
-                onToggleBell(pending)
+                onEnableBell(pending)
             }
         } else {
             onPermissionDenied()

@@ -149,6 +149,7 @@ fun AnimeDetailScreen(
     onDismissReportMistake: () -> Unit = {},
     onNotifyMessage: (String) -> Unit = {},
     onToggleNotificationBell: () -> Unit = {},
+    onEnableNotificationBell: () -> Unit = {},
     onNotificationPermissionDenied: () -> Unit = {},
     onToggleNightMode: () -> Unit,
     modifier: Modifier = Modifier
@@ -165,7 +166,7 @@ fun AnimeDetailScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            onToggleNotificationBell()
+            onEnableNotificationBell()
         } else {
             onNotificationPermissionDenied()
         }

@@ -989,6 +989,17 @@ class CalendarViewModel(
         explicitFilterModeFlow.value = mode
     }
 
+    /** The user tapped a bell and then allowed notifications: alerts must end up on. */
+    fun enableBellForEntry(entry: AiringEntry) {
+        val aniId = entry.anilistId ?: return
+        viewModelScope.launch {
+            notificationPreferencesStore.setNotificationsEnabled(true)
+            notificationPreferencesStore.setMuted(aniId, false)
+            appContext?.let { NotificationScheduler.syncMasterSchedule(it, true) }
+            _events.tryEmit("Episode alerts enabled for ${entry.title}")
+        }
+    }
+
     fun toggleBellForEntry(entry: AiringEntry) {
         val aniId = entry.anilistId ?: return
         viewModelScope.launch {
@@ -2483,6 +2494,23 @@ class AnimeDetailViewModel(
             text = question,
             anilistId = anime.resolveAniListIdOrNull()
         )
+    }
+
+    /** The user tapped the bell and then allowed notifications: alerts must end up on. */
+    fun enableNotificationBell() {
+        val anime = uiState.value.anime ?: return
+        val aniId = anime.resolveAniListIdOrNull() ?: return
+        viewModelScope.launch {
+            notificationPreferencesStore?.setNotificationsEnabled(true)
+            notificationPreferencesStore?.setMuted(aniId, false)
+            appContext?.let { NotificationScheduler.syncMasterSchedule(it, true) }
+            val message = if (anime.watchStatus == WatchStatus.WATCHING) {
+                "Episode alerts enabled for ${anime.title}"
+            } else {
+                "Set status to Watching to receive episode alerts"
+            }
+            _events.tryEmit(ProgressSnackbarEvent.Info(message))
+        }
     }
 
     fun toggleNotificationBell() {
