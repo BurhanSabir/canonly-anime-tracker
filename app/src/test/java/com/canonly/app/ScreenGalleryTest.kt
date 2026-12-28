@@ -6,11 +6,14 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.isRoot
 import androidx.test.core.app.ApplicationProvider
 import coil.Coil
 import coil.ImageLoader
@@ -32,9 +35,13 @@ import com.canonly.app.model.RecommendedAnimeItem
 import com.canonly.app.model.WatchOrderEntry
 import com.canonly.app.model.WatchOrderKind
 import com.canonly.app.model.WatchStatus
+import com.canonly.app.data.watchlist.WatchlistTarget
+import com.canonly.app.ui.components.WatchlistStatusBottomSheet
+import com.canonly.app.ui.screens.AboutScreen
 import com.canonly.app.ui.screens.AnimeBotScreen
 import com.canonly.app.ui.screens.AnimeDetailScreen
 import com.canonly.app.ui.screens.CalendarScreen
+import com.canonly.app.ui.screens.ForYouScreen
 import com.canonly.app.ui.screens.HomeScreen
 import com.canonly.app.ui.screens.MyListScreen
 import com.canonly.app.ui.screens.ProfileScreen
@@ -45,6 +52,7 @@ import com.canonly.app.ui.viewmodel.AnimeDetailUiState
 import com.canonly.app.ui.viewmodel.BotUiState
 import com.canonly.app.ui.viewmodel.CalendarUiState
 import com.canonly.app.ui.viewmodel.EpisodeDisplayRow
+import com.canonly.app.ui.viewmodel.ForYouUiState
 import com.canonly.app.ui.viewmodel.HomeUiState
 import com.canonly.app.ui.viewmodel.MyListTab
 import com.canonly.app.ui.viewmodel.MyListUiState
@@ -124,9 +132,14 @@ class ScreenGalleryTest {
         return bitmap
     }
 
-    private fun shoot(name: String, content: @Composable (night: Boolean) -> Unit) {
+    private fun shoot(name: String, fontScale: Float = 1f, content: @Composable (night: Boolean) -> Unit) {
         val night = androidx.compose.runtime.mutableStateOf(false)
-        compose.setContent { CanonlyTheme(isNightMode = night.value) { content(night.value) } }
+        compose.setContent {
+            val density = Density(LocalDensity.current.density, fontScale)
+            CompositionLocalProvider(LocalDensity provides density) {
+                CanonlyTheme(isNightMode = night.value) { content(night.value) }
+            }
+        }
         listOf(false, true).forEach { isNight ->
             night.value = isNight
             repeat(6) { // Give the covers time to load and fade in
@@ -135,7 +148,7 @@ class ScreenGalleryTest {
                 compose.mainClock.advanceTimeBy(200)
             }
             compose.waitForIdle()
-            val view = (compose.onRoot().fetchSemanticsNode().root as ViewRootForTest).view
+            val view = (compose.onAllNodes(isRoot()).fetchSemanticsNodes().last().root as ViewRootForTest).view
             val image = compose.runOnIdle {
                 Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
             }
@@ -176,7 +189,13 @@ class ScreenGalleryTest {
     }
 
     @Test
-    fun home() = shoot("1_home") { night ->
+    fun home() = shoot("1_home") { night -> Home(night) }
+
+    @Test
+    fun homeWithLargeText() = shoot("13_home_large_text", fontScale = 1.3f) { night -> Home(night) }
+
+    @Composable
+    private fun Home(night: Boolean) {
         HomeScreen(
             uiState = HomeUiState(
                 heroAnime = watched("hunter_x_hunter", 75),
@@ -320,6 +339,41 @@ class ScreenGalleryTest {
             events = emptyFlow(), onSelectTab = {}, onSelectSort = {}, onOpenSearch = {}, onOpenProfile = {},
             onOpenAnimeDetail = {}, onMarkNextWatched = {}, onUndoProgress = {}, onConfirmMarkCompleted = {},
             onDismissMarkCompleted = {}, onSaveQuickRating = {}, onSkipQuickRating = {}
+        )
+    }
+
+    @Test
+    fun forYou() = shoot("11_for_you") { _ ->
+        ForYouScreen(
+            uiState = ForYouUiState(
+                positiveWatchlistCount = 5, isNewUser = false,
+                forYouItems = listOf(
+                    rec("fma_brotherhood", "Because you liked Naruto"),
+                    rec("steins_gate", "Because you liked Attack on Titan"),
+                    rec("vinland_saga", "Because you liked Attack on Titan"),
+                    rec("frieren", "Because you liked Hunter x Hunter")
+                )
+            ),
+            events = emptyFlow(), onBack = {}, onRefresh = {}, onOpenSearch = {}, onOpenAnimeDetail = {},
+            onOpenWatchlistSheet = {}, onDismissNotInterested = {}, onSaveWatchlistSheet = { _, _, _ -> },
+            onRequestRemoveFromSheet = {}, onConfirmRemoveFromSheet = {}, onDismissRemoveConfirm = {},
+            onDismissWatchlistSheet = {}, onSaveQuickRating = {}, onSkipQuickRating = {}
+        )
+    }
+
+    @Test
+    fun about() = shoot("12_about") { _ -> AboutScreen(onBack = {}, onOpenLicenses = {}) }
+
+    @Test
+    fun detailWithLargeText() = shoot("14_detail_large_text", fontScale = 1.3f) { night ->
+        Detail(watched("frieren", 5), night)
+    }
+
+    @Test
+    fun statusSheet() = shoot("15_status_sheet") { _ ->
+        WatchlistStatusBottomSheet(
+            target = WatchlistTarget(20, "Naruto", "https://example.com/n.png", 0xFFF47A20L, totalEpisodes = 220),
+            existingEntry = null, onSave = { _, _, _ -> }, onRequestRemove = {}, onDismiss = {}
         )
     }
 
