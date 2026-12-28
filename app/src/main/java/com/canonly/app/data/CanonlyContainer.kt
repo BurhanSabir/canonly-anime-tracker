@@ -182,6 +182,9 @@ object CanonlyContainer {
     val preferencesStore: AppPreferencesStore?
         get() = _preferencesStore
 
+    val arePreferencesLoaded: Boolean
+        get() = _sampleRepository?.arePreferencesLoaded != false
+
     val aniListDataSource: AniListDataSource
         get() = getOrCreateAniListRemoteDataSource()
 

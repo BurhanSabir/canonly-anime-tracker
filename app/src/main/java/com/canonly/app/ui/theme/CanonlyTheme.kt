@@ -1,6 +1,8 @@
 package com.canonly.app.ui.theme
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -11,7 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -23,7 +25,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
 import com.canonly.app.R
 
 // ============================================================================
@@ -286,14 +287,12 @@ fun CanonlyTheme(
 
     val view = LocalView.current
     if (!view.isInEditMode) {
-        SideEffect {
-            val window = (view.context as? Activity)?.window
-            if (window != null) {
-                WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !isNightMode
-                WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !isNightMode
-                @Suppress("DEPRECATION")
-                window.statusBarColor = Color.Transparent.toArgb()
-            }
+        // Follow the app's own theme, not the phone's, or the system bars get a grey tint.
+        DisposableEffect(isNightMode) {
+            val clear = Color.Transparent.toArgb()
+            val style = if (isNightMode) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
+            (view.context as? ComponentActivity)?.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            onDispose { }
         }
     }
 

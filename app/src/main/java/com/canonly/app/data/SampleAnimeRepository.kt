@@ -40,6 +40,11 @@ class SampleAnimeRepository(
     private val prefsMutex = Mutex()
     private var hasLocalPrefMutation = false
 
+    /** False only for the short time at startup before saved settings, such as the theme, are read. */
+    @Volatile
+    var arePreferencesLoaded: Boolean = preferencesStore == null
+        private set
+
     private val rawSeedCatalog: List<Anime> = buildSeedCatalog(fillerOverridesStore)
 
     private val _preferences = MutableStateFlow(AppPreferences())
@@ -62,11 +67,15 @@ class SampleAnimeRepository(
     init {
         if (preferencesStore != null) {
             repoScope.launch {
-                val stored = preferencesStore.preferencesFlow.first()
-                prefsMutex.withLock {
-                    if (!hasLocalPrefMutation) {
-                        _preferences.value = stored
+                try {
+                    val stored = preferencesStore.preferencesFlow.first()
+                    prefsMutex.withLock {
+                        if (!hasLocalPrefMutation) {
+                            _preferences.value = stored
+                        }
                     }
+                } finally {
+                    arePreferencesLoaded = true
                 }
             }
         }

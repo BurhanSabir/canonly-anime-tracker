@@ -1,14 +1,18 @@
 package com.canonly.app.data
 
 import android.content.Context
+import android.content.res.Configuration
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.canonly.app.model.AppPreferences
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
 interface AppPreferencesStore {
     val preferencesFlow: Flow<AppPreferences>
@@ -30,13 +34,23 @@ class DataStorePreferencesStore(
     }
 
     override val preferencesFlow: Flow<AppPreferences> =
-        context.canonlyPreferencesDataStore.data.map { prefs ->
+        context.canonlyPreferencesDataStore.data
+            .catch { error ->
+                // A damaged settings file must not stop the app from opening.
+                if (error is IOException) emit(emptyPreferences()) else throw error
+            }
+            .map { prefs ->
             AppPreferences(
-                isNightMode = prefs[Keys.IS_NIGHT_MODE] ?: false,
+                // Until the user picks a theme, follow the phone.
+                isNightMode = prefs[Keys.IS_NIGHT_MODE] ?: isPhoneInNightMode(),
                 skipFillerEnabled = prefs[Keys.SKIP_FILLER_ENABLED] ?: true,
                 hideEpisodeTitles = prefs[Keys.HIDE_EPISODE_TITLES] ?: true
             )
         }
+
+    private fun isPhoneInNightMode(): Boolean =
+        context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+            Configuration.UI_MODE_NIGHT_YES
 
     override suspend fun save(preferences: AppPreferences) {
         context.canonlyPreferencesDataStore.edit { prefs ->
