@@ -52,6 +52,13 @@ android {
       // AI Studio.
       signingConfig = signingConfigs.getByName("release")
     }
+    // Same optimised code as the Play Store build, signed with the test key.
+    // Use it to judge speed: debug builds of Compose apps are always slower.
+    create("fast") {
+      initWith(getByName("release"))
+      matchingFallbacks += "release"
+      signingConfig = signingConfigs.getByName("debugConfig")
+    }
     debug {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.

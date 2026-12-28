@@ -565,7 +565,8 @@ object CanonlyContainer {
                             episodeGuideRepository = episodeGuideRepository,
                             airingScheduleRepository = airingScheduleRepository,
                             notificationPreferencesStore = notificationPreferencesStore,
-                            recommendationsRepository = recommendationsRepository
+                            recommendationsRepository = recommendationsRepository,
+                            computeContext = Dispatchers.Default
                         ) as T
                     modelClass.isAssignableFrom(ForYouViewModel::class.java) ->
                         ForYouViewModel(
@@ -578,7 +579,8 @@ object CanonlyContainer {
                             repository = repository,
                             watchlistRepository = watchlistRepository,
                             contentFilter = contentFilter,
-                            episodeGuideRepository = episodeGuideRepository
+                            episodeGuideRepository = episodeGuideRepository,
+                            computeContext = Dispatchers.Default
                         ) as T
                     modelClass.isAssignableFrom(CalendarViewModel::class.java) ->
                         CalendarViewModel(
@@ -606,7 +608,8 @@ object CanonlyContainer {
                             accountSyncController = accountSyncController,
                             episodeGuideRepository = episodeGuideRepository,
                             notificationPreferencesStore = notificationPreferencesStore,
-                            appContext = _appContext
+                            appContext = _appContext,
+                            computeContext = Dispatchers.Default
                         ) as T
                     modelClass.isAssignableFrom(AnimeDetailViewModel::class.java) ->
                         AnimeDetailViewModel(
@@ -618,7 +621,8 @@ object CanonlyContainer {
                             notificationPreferencesStore = notificationPreferencesStore,
                             recommendationsRepository = recommendationsRepository,
                             botSessionStore = animeBotSessionStore,
-                            appContext = _appContext
+                            appContext = _appContext,
+                            computeContext = Dispatchers.Default
                         ) as T
                     modelClass.isAssignableFrom(WatchOrderViewModel::class.java) ->
                         WatchOrderViewModel(

@@ -88,10 +88,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 // ============================================================================
 // SHARED WATCHLIST SHEET & SNACKBAR MODELS
@@ -187,7 +190,9 @@ class HomeViewModel(
     private val episodeGuideRepository: EpisodeGuideRepository? = null,
     private val airingScheduleRepository: AiringScheduleRepository? = null,
     private val notificationPreferencesStore: NotificationPreferencesStore? = null,
-    private val recommendationsRepository: RecommendationsRepository? = null
+    private val recommendationsRepository: RecommendationsRepository? = null,
+    // The app passes a background dispatcher so list building never blocks scrolling.
+    private val computeContext: CoroutineContext = EmptyCoroutineContext
 ) : ViewModel() {
 
     private val sheetTargetFlow = MutableStateFlow<WatchlistTarget?>(null)
@@ -383,7 +388,8 @@ class HomeViewModel(
             pendingCompletion = completion,
             pendingRatingPrompt = ratingPrompt
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
+    }.flowOn(computeContext)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     fun markNextEpisodeWatched(anime: Anime) {
         val target = anime.toWatchlistTarget() ?: return
@@ -632,7 +638,9 @@ class SearchViewModel(
     private val watchlistRepository: WatchlistRepository,
     private val contentFilter: ContentFilter,
     private val debounceMillis: Long = 400L,
-    private val episodeGuideRepository: EpisodeGuideRepository? = null
+    private val episodeGuideRepository: EpisodeGuideRepository? = null,
+    // The app passes a background dispatcher so list building never blocks scrolling.
+    private val computeContext: CoroutineContext = EmptyCoroutineContext
 ) : ViewModel() {
 
     private val queryFlow = MutableStateFlow("")
@@ -749,7 +757,8 @@ class SearchViewModel(
             sheetState = activeSheet,
             pendingRatingPrompt = ratingPrompt
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())
+    }.flowOn(computeContext)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())
 
     private val currentPreferences: AppPreferences
         get() = repository.preferences.value
@@ -1371,7 +1380,9 @@ class ProfileViewModel(
     private val accountSyncController: AccountSyncController = NoOpAccountSyncController,
     private val episodeGuideRepository: EpisodeGuideRepository? = null,
     private val notificationPreferencesStore: NotificationPreferencesStore? = null,
-    private val appContext: Context? = null
+    private val appContext: Context? = null,
+    // The app passes a background dispatcher so list building never blocks scrolling.
+    private val computeContext: CoroutineContext = EmptyCoroutineContext
 ) : ViewModel() {
 
     private val tabFlow = MutableStateFlow(ProfileListTab.WATCHING)
@@ -1456,7 +1467,8 @@ class ProfileViewModel(
             showDeleteAccountDialog = showDelete,
             importState = importState
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileUiState())
+    }.flowOn(computeContext)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileUiState())
 
     init {
         observeListImportWork()
@@ -1849,7 +1861,9 @@ class AnimeDetailViewModel(
     private val notificationPreferencesStore: NotificationPreferencesStore? = null,
     private val recommendationsRepository: RecommendationsRepository? = null,
     private val botSessionStore: AnimeBotSessionStore? = null,
-    private val appContext: Context? = null
+    private val appContext: Context? = null,
+    // The app passes a background dispatcher so list building never blocks scrolling.
+    private val computeContext: CoroutineContext = EmptyCoroutineContext
 ) : ViewModel() {
 
     private val expandedBlocksFlow = MutableStateFlow<Set<Int>>(emptySet())
@@ -2094,7 +2108,8 @@ class AnimeDetailViewModel(
             pendingCompletion = dialogs.completion,
             pendingRatingPrompt = ratingPrompt
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AnimeDetailUiState())
+    }.flowOn(computeContext)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AnimeDetailUiState())
 
     private fun buildEpisodeRows(
         anime: Anime,
