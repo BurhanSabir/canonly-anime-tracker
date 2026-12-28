@@ -60,10 +60,19 @@ jobs:
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
+      - name: Build fast APK
+        run: ./gradlew :app:assembleFast --stacktrace
+
       - uses: actions/upload-artifact@v4
         with:
           name: canonly-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: canonly-fast-apk
+          path: app/build/outputs/apk/fast/*.apk
           retention-days: 14
 
       - name: Unit tests

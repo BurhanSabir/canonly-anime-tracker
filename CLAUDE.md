@@ -61,7 +61,8 @@ automatic one, so it must list every season and movie.
 The owner works without a laptop, so builds run on GitHub Actions
 (`.github/workflows/android.yml`). Every push builds the debug APK and runs the unit tests.
 Push a branch, check the run with `gh run list` and `gh run view --log-failed`, and merge
-only when it passes. The APK is the `canonly-debug-apk` artifact of the run.
+only when it passes. Each run has two APKs: `canonly-debug-apk`, and `canonly-fast-apk`, which
+is optimised like the Play Store build. Use the fast one to judge speed and scrolling.
 
 Repository secrets used by the build:
 - `GOOGLE_SERVICES_JSON`: full text of the Firebase `google-services.json`. Without it a
