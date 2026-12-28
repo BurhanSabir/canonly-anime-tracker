@@ -425,6 +425,10 @@ fun CanonlyApp(
                     onOpenAnimeDetail = { targetAnimeId ->
                         navController.navigate(CanonlyRoutes.animeDetail(targetAnimeId))
                     },
+                    onAskBot = {
+                        vm.askBotAboutWatchOrder()
+                        navigateToTab(CanonlyRoutes.ANIMEBOT)
+                    },
                     onRequestAddAllPlanToWatch = vm::requestAddAllMainToPlanToWatch,
                     onConfirmAddAllPlanToWatch = vm::confirmAddAllMainToPlanToWatch,
                     onDismissAddAllPlanToWatch = vm::dismissAddAllConfirm,

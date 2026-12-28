@@ -4,7 +4,10 @@
     <string name="search_empty_title">No anime found</string>
     <string name="network_error_retry">No internet. Tap to retry</string>
     <string name="rate_limit_error_retry">Too many requests, try again in a moment</string>
-    <string name="filler_guide_coming_soon">Filler guide coming soon</string>
+    <string name="filler_guide_coming_soon">No filler guide yet</string>
+    <string name="filler_guide_missing_body">We don\u2019t have an episode list for this anime yet. You can ask AnimeBot about it.</string>
+    <string name="ask_animebot">Ask AnimeBot</string>
+    <string name="synopsis_missing">No description is available for this anime yet.</string>
     <string name="title_unavailable_in_canonly">This title isn\u2019t available in Canonly</string>
     <string name="your_list_is_empty">Your list is empty</string>
     <string name="find_an_anime">Find an anime</string>
@@ -17,9 +20,9 @@
     <string name="sign_out_unsynced_warning">Some changes haven\u2019t backed up yet. Sign out anyway?</string>
     <string name="delete_account">Delete account</string>
     <string name="delete_account_confirm_message">This deletes your cloud backup, removes your Firebase account, and clears the watchlist on this phone.</string>
-    <string name="filler_data_source_mal">Filler data: MyAnimeList</string>
+    <string name="filler_data_note">Spotted a wrong episode?</string>
     <string name="loading_episodes">Loading episodes\u2026</string>
-    <string name="no_filler_marked_mal">No filler marked on MyAnimeList yet</string>
+    <string name="no_filler_marked_mal">No filler marked yet</string>
     <string name="report_mistake">Report a mistake</string>
     <string name="report_mistake_email">support@canonly.app</string>
     <string name="watch_order_title">Watch order</string>
@@ -76,7 +79,7 @@
     <string name="bot_chip_watch_next">What should I watch next?</string>
     <string name="content_warnings_prefix">Content warnings:</string>
     <string name="import_my_list_title">Import my list</string>
-    <string name="import_my_list_subtitle">Bring your AniList or MyAnimeList history to this phone</string>
+    <string name="import_my_list_subtitle">Bring your list from another app to this phone</string>
     <string name="import_anilist_private_error">Make your AniList list public, then try again</string>
     <string name="widget_up_next_description">Your up next episode and quick Mark watched button</string>
     <string name="widget_empty_add_anime">Add an anime in Canonly</string>

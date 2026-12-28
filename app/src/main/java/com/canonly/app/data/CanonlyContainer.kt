@@ -625,7 +625,8 @@ object CanonlyContainer {
                             animeId = animeId,
                             repository = repository,
                             watchlistRepository = watchlistRepository,
-                            watchOrderRepository = watchOrderRepository
+                            watchOrderRepository = watchOrderRepository,
+                            botSessionStore = animeBotSessionStore
                         ) as T
                     else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
                 }

@@ -2412,8 +2412,13 @@ class AnimeDetailViewModel(
 
     fun askBotAboutAnime() {
         val anime = uiState.value.anime ?: return
+        val question = if (anime.hasFillerGuide) {
+            "Tell me the filler guide and watch order for ${anime.title}"
+        } else {
+            "Should I watch anything before ${anime.title}, and what is similar to it?"
+        }
         botSessionStore?.queuePromptFromDetail(
-            text = "Tell me the filler guide and watch order for ${anime.title}",
+            text = question,
             anilistId = anime.resolveAniListIdOrNull()
         )
     }
@@ -2727,7 +2732,8 @@ class WatchOrderViewModel(
     private val repository: AnimeRepository,
     private val watchlistRepository: WatchlistRepository,
     private val watchOrderRepository: WatchOrderRepository,
-    private val contentFilter: ContentFilter = ContentFilter()
+    private val contentFilter: ContentFilter = ContentFilter(),
+    private val botSessionStore: AnimeBotSessionStore? = null
 ) : ViewModel() {
 
     private val includeSideFlow = MutableStateFlow(false)
@@ -2744,6 +2750,13 @@ class WatchOrderViewModel(
 
     init {
         loadFranchise(forceRefresh = false)
+    }
+
+    fun askBotAboutWatchOrder() {
+        val title = uiState.value.title.takeIf { it.isNotBlank() } ?: return
+        botSessionStore?.queuePromptFromDetail(
+            text = "Should I watch anything before or after $title?"
+        )
     }
 
     fun retry() {

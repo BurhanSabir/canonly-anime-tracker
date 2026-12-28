@@ -89,6 +89,7 @@ fun WatchOrderScreen(
     onSetIncludeSideStories: (Boolean) -> Unit,
     onSetOrderMode: (WatchOrderMode) -> Unit = {},
     onOpenAnimeDetail: (String) -> Unit = {},
+    onAskBot: () -> Unit = {},
     onRequestAddAllPlanToWatch: () -> Unit = {},
     onConfirmAddAllPlanToWatch: () -> Unit = {},
     onDismissAddAllPlanToWatch: () -> Unit = {},
@@ -298,10 +299,16 @@ fun WatchOrderScreen(
                                     textAlign = TextAlign.Center
                                 )
                                 Text(
-                                    text = "Watch the episodes right on its detail page.",
+                                    text = "You can watch it on its own. Not sure? Ask AnimeBot.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = colors.mutedText,
                                     textAlign = TextAlign.Center
+                                )
+                                MangaActionButton(
+                                    text = stringResource(R.string.ask_animebot),
+                                    onClick = onAskBot,
+                                    hasShadow = false,
+                                    modifier = Modifier.testTag("watch_order_ask_bot_button")
                                 )
                             }
                         }

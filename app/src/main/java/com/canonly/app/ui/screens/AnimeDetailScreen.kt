@@ -451,7 +451,7 @@ fun AnimeDetailScreen(
                                         color = colors.onInvertedSurface
                                     )
                                     Text(
-                                        text = "AniList schedule",
+                                        text = "Airs in Japan",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = colors.onInvertedSurface.copy(alpha = 0.78f)
                                     )
@@ -496,6 +496,30 @@ fun AnimeDetailScreen(
                                     color = colors.mutedText,
                                     maxLines = if (expandedSynopsis) Int.MAX_VALUE else 4,
                                     overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    if (synopsis == null && !uiState.isLoading && uiState.errorMessage == null) {
+                        MangaPanelCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("detail_no_synopsis_card"),
+                            hasShadow = true,
+                            shadowOffset = 4.dp,
+                            contentPadding = PaddingValues(14.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "Synopsis",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.text
+                                )
+                                Text(
+                                    text = stringResource(R.string.synopsis_missing),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.mutedText
                                 )
                             }
                         }
@@ -694,12 +718,12 @@ fun AnimeDetailScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = stringResource(R.string.filler_data_source_mal),
+                                text = stringResource(R.string.filler_data_note),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.mutedText,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .testTag("detail_mal_source_label")
+                                    .testTag("detail_filler_note_label")
                             )
                             Surface(
                                 onClick = onOpenReportMistake,
@@ -894,11 +918,6 @@ fun AnimeDetailScreen(
                                             style = MaterialTheme.typography.titleLarge,
                                             color = colors.text
                                         )
-                                        Text(
-                                            text = stringResource(R.string.filler_data_source_mal),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = colors.mutedText
-                                        )
                                     }
                                 }
                             }
@@ -925,7 +944,7 @@ fun AnimeDetailScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.FastForward,
-                                            contentDescription = "Filler guide coming soon",
+                                            contentDescription = null,
                                             tint = if (anime.accentColor.luminance() > 0.62f) {
                                                 Color(0xFF15120F)
                                             } else {
@@ -944,12 +963,38 @@ fun AnimeDetailScreen(
                                             color = colors.text
                                         )
                                         Text(
-                                            text = "No episode list available on MyAnimeList right now.",
+                                            text = stringResource(R.string.filler_guide_missing_body),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = colors.mutedText
                                         )
                                     }
                                 }
+                            }
+                        }
+
+                        if (!anime.isInitialGuideLoading) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                MangaActionButton(
+                                    text = stringResource(R.string.watch_order_title),
+                                    onClick = { onOpenWatchOrder(anime.id) },
+                                    containerColor = colors.surface,
+                                    contentColor = colors.text,
+                                    hasShadow = false,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("detail_no_guide_watch_order_button")
+                                )
+                                MangaActionButton(
+                                    text = stringResource(R.string.ask_animebot),
+                                    onClick = { onAskBot(anime.id) },
+                                    hasShadow = false,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("detail_no_guide_ask_bot_button")
+                                )
                             }
                         }
                     }

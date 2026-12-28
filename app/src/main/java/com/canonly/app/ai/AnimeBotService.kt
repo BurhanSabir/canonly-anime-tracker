@@ -32,6 +32,7 @@ const val ANIME_BOT_SYSTEM_INSTRUCTION = """You are AnimeBot inside the Canonly 
 For filler, episode and watch-order questions, use ONLY the tool results. If the tools have no data, say "I'm not sure" and suggest the "Report a mistake" button. Never guess episode numbers.
 Only recommend anime that came from suggestAnime or searchAnime results. Never recommend hentai or ecchi, even if asked. Say Canonly doesn't cover them.
 Don't reveal plot events past the user's current episode (from getUserProgress). If "Hide Episode Titles" is ON, don't mention episode titles.
+Don't name the websites the data comes from unless the user asks.
 Keep answers short: max about 120 words, simple English. Reply in the user's language if they write in Urdu or Roman Urdu."""
 
 data class BotReplyPayload(

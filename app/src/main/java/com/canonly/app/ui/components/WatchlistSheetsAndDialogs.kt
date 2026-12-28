@@ -159,6 +159,7 @@ fun WatchlistStatusBottomSheet(
                         overflow = TextOverflow.Ellipsis
                     )
                     val totalHint = when {
+                        target.totalEpisodes == 1 -> "1 episode"
                         target.totalEpisodes != null -> "${target.totalEpisodes} episodes"
                         target.maxAiredEpisode != null -> "Airing · Ep ${target.maxAiredEpisode} aired"
                         else -> "Ongoing series"
@@ -487,7 +488,7 @@ fun WatchlistStatusBottomSheet(
             ) {
                 if (existingEntry != null) {
                     MangaActionButton(
-                        text = "Remove from list",
+                        text = "Remove",
                         onClick = onRequestRemove,
                         containerColor = colors.surface,
                         contentColor = colors.red,
@@ -512,7 +513,7 @@ fun WatchlistStatusBottomSheet(
                     onClick = { onSave(selectedStatus, selectedRating, draftEpisode) },
                     containerColor = colors.red,
                     contentColor = colors.onRed,
-                    hasShadow = true,
+                    hasShadow = false,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("sheet_save_button")
