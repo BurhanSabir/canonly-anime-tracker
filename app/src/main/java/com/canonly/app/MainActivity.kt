@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canonly.app.ai.configureAppCheck
 import com.canonly.app.data.CanonlyContainer
 import com.canonly.app.notifications.CanonlyNotifier
+import com.canonly.app.ui.components.CanonlyImageLoader
 import com.canonly.app.ui.navigation.CanonlyApp
 import com.canonly.app.ui.theme.CanonlyTheme
 
@@ -23,6 +24,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         configureAppCheck(this, intent)
         CanonlyContainer.init(applicationContext)
+        CanonlyImageLoader.install(applicationContext)
         extractNotificationTarget(intent)
         enableEdgeToEdge()
         setContent {

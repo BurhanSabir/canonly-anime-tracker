@@ -71,7 +71,6 @@ import com.canonly.app.ui.components.CanonlyLogoBadge
 import com.canonly.app.ui.components.ConfirmMarkCompletedDialog
 import com.canonly.app.ui.components.ConfirmRemoveFromListDialog
 import com.canonly.app.ui.components.DayNightToggleButton
-import com.canonly.app.ui.components.HatchedCoverBlock
 import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.MangaPanelCard
@@ -929,10 +928,12 @@ private fun HeroUpNextCard(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                HatchedCoverBlock(
+                MangaCoverArtwork(
+                    coverImageUrl = anime.coverImageUrl,
                     monogram = anime.monogram,
-                    accentColor = anime.accentColor.copy(alpha = 0.85f),
-                    showHalftoneDots = true,
+                    accentColor = anime.accentColor,
+                    contentDescription = "${anime.title} cover",
+                    displayWidth = 92.dp,
                     monogramSize = 24.sp,
                     borderColor = Color.White.copy(alpha = 0.45f),
                     modifier = Modifier.size(width = 92.dp, height = 122.dp)
@@ -1076,9 +1077,11 @@ private fun SecondaryWatchingCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            HatchedCoverBlock(
+            MangaCoverArtwork(
+                coverImageUrl = anime.coverImageUrl,
                 monogram = anime.monogram,
                 accentColor = anime.accentColor,
+                contentDescription = "${anime.title} cover",
                 monogramSize = 11.sp,
                 modifier = Modifier.size(width = 44.dp, height = 56.dp)
             )
@@ -1246,6 +1249,7 @@ private fun RecommendedCoverTile(
                 monogram = anime.monogram,
                 accentColor = anime.accentColor,
                 contentDescription = "${anime.title} cover",
+                displayWidth = 146.dp,
                 monogramSize = 18.sp,
                 cornerRadius = 14.dp,
                 borderWidth = 2.dp,

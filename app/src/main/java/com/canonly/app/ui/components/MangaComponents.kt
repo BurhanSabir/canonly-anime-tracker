@@ -30,6 +30,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +47,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -292,9 +297,25 @@ fun HatchedCoverBlock(
     }
 }
 
+// AniList stores each cover in several sizes. "/cover/medium/" is about 230px wide.
+private const val MEDIUM_COVER_WIDTH_PX = 300f
+
 /**
- * Printed-manga framed anime cover using Coil when an AniList cover URL is available,
- * with HatchedCoverBlock underneath as an immediate loading/offline placeholder.
+ * Picks the smaller AniList cover file when it is sharp enough for the space on screen,
+ * so lists load quickly on slow connections.
+ */
+internal fun coverUrlForWidth(coverImageUrl: String?, widthPx: Float): String? {
+    val url = coverImageUrl?.takeIf { it.isNotBlank() } ?: return null
+    return if (widthPx <= MEDIUM_COVER_WIDTH_PX) {
+        url.replace("/cover/large/", "/cover/medium/")
+    } else {
+        url
+    }
+}
+
+/**
+ * Printed-manga framed anime cover using Coil when an AniList cover URL is available.
+ * HatchedCoverBlock is shown only until the image is ready, or when there is no image.
  */
 @Composable
 fun MangaCoverArtwork(
@@ -306,31 +327,42 @@ fun MangaCoverArtwork(
     cornerRadius: Dp = 12.dp,
     borderColor: Color = CanonlyTheme.colors.border,
     borderWidth: Dp = 2.dp,
-    monogramSize: TextUnit = 14.sp
+    monogramSize: TextUnit = 14.sp,
+    displayWidth: Dp = 64.dp
 ) {
     val shape = RoundedCornerShape(cornerRadius)
+    val context = LocalContext.current
+    val widthPx = with(LocalDensity.current) { displayWidth.toPx() }
+    val imageUrl = remember(coverImageUrl, widthPx) { coverUrlForWidth(coverImageUrl, widthPx) }
+    var isImageReady by remember(imageUrl) { mutableStateOf(false) }
     Box(
         modifier = modifier
             .clip(shape)
             .background(accentColor)
     ) {
-        HatchedCoverBlock(
-            monogram = monogram,
-            accentColor = accentColor,
-            cornerRadius = cornerRadius,
-            monogramSize = monogramSize,
-            borderColor = Color.Transparent,
-            borderWidth = 0.dp,
-            modifier = Modifier.fillMaxSize()
-        )
-        if (!coverImageUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(coverImageUrl)
+        if (!isImageReady) {
+            HatchedCoverBlock(
+                monogram = monogram,
+                accentColor = accentColor,
+                cornerRadius = cornerRadius,
+                monogramSize = monogramSize,
+                borderColor = Color.Transparent,
+                borderWidth = 0.dp,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        if (imageUrl != null) {
+            val request = remember(context, imageUrl) {
+                ImageRequest.Builder(context)
+                    .data(imageUrl)
                     .crossfade(true)
-                    .build(),
+                    .build()
+            }
+            AsyncImage(
+                model = request,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
+                onSuccess = { isImageReady = true },
                 modifier = Modifier.fillMaxSize()
             )
         }
