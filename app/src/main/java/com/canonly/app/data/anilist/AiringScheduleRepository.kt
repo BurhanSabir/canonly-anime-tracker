@@ -8,6 +8,7 @@ import com.canonly.app.model.AiringDay
 import com.canonly.app.model.AiringEntry
 import com.canonly.app.model.CalendarFilterMode
 import com.canonly.app.model.WatchStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -90,6 +91,9 @@ class AiringScheduleRepository(
                     weekStartMillis = weekStartMillis
                 )
                 Result.success(safeItems)
+            } catch (e: CancellationException) {
+                _state.value = _state.value.copy(isLoading = false) // The user left: not an error
+                throw e
             } catch (e: Throwable) {
                 val errorText = when (e) {
                     is AniListRateLimitException -> "Too many requests, try again in a moment"

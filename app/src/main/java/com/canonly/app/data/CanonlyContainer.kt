@@ -447,7 +447,7 @@ object CanonlyContainer {
         containerScope.launch {
             var initialized = false
             var previousSignals = emptyMap<Int, Pair<WatchStatus, Int?>>()
-            watchlistRepository.entries.collect { entries ->
+            watchlistRepository.entries.debounce(LIST_SETTLE_MS).collect { entries ->
                 val currentSignals = entries
                     .filter { !it.isDeleted }
                     .associate { it.anilistId to (it.watchStatus to it.rating) }
@@ -462,8 +462,8 @@ object CanonlyContainer {
                             currentPair.second != null && prev.second != currentPair.second -> signalChanges++
                         }
                     }
-                    repeat(signalChanges) {
-                        recommendationsRepository.recordWatchlistSignalMutation(entries)
+                    if (signalChanges > 0) {
+                        recommendationsRepository.recordWatchlistSignalMutation(entries, signalChanges)
                     }
                 }
                 previousSignals = currentSignals

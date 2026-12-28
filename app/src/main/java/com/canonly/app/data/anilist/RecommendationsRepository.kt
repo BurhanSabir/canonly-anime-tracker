@@ -4,6 +4,7 @@ import com.canonly.app.data.AnimeRepository
 import com.canonly.app.data.ContentFilter
 import com.canonly.app.data.watchlist.ListEntryEntity
 import com.canonly.app.model.RecommendedAnimeItem
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -209,6 +210,9 @@ class RecommendationsRepository(
                 }
                 suggestionsStore.saveCachedPicks(picksToPersist, now)
                 _forYouFetchState.value = ForYouFetchState(isLoading = false, errorMessage = null)
+            } catch (e: CancellationException) {
+                _forYouFetchState.value = ForYouFetchState() // The user left the screen: not an error
+                throw e
             } catch (e: Throwable) {
                 val message = when (e) {
                     is AniListRateLimitException -> "Too many requests, try again in a moment"
@@ -255,6 +259,9 @@ class RecommendationsRepository(
                     isLoading = false,
                     errorMessage = null
                 )
+            } catch (e: CancellationException) {
+                _discoveryState.value = current.copy(isLoading = false)
+                throw e
             } catch (e: Throwable) {
                 val message = when (e) {
                     is AniListRateLimitException -> "Too many requests, try again in a moment"
@@ -329,8 +336,12 @@ class RecommendationsRepository(
         suggestionsStore.markNotInterested(anilistId)
     }
 
-    suspend fun recordWatchlistSignalMutation(entries: List<ListEntryEntity>) {
-        val count = suggestionsStore.incrementMutationCount()
+    /** Counts list changes and refreshes the picks at most once, also after a big import. */
+    suspend fun recordWatchlistSignalMutation(entries: List<ListEntryEntity>, changes: Int = 1) {
+        var count = 0
+        repeat(changes.coerceIn(1, RecommendationEngine.MUTATION_REFRESH_THRESHOLD)) {
+            count = suggestionsStore.incrementMutationCount()
+        }
         if (count >= RecommendationEngine.MUTATION_REFRESH_THRESHOLD) {
             ensureForYouFresh(entries, force = true)
         }
@@ -360,6 +371,9 @@ class RecommendationsRepository(
             if (allPicksMissing) {
                 _forYouFetchState.value = ForYouFetchState(isLoading = false, errorMessage = null)
             }
+        } catch (e: CancellationException) {
+            if (allPicksMissing) _forYouFetchState.value = ForYouFetchState()
+            throw e
         } catch (e: Throwable) {
             if (allPicksMissing) {
                 val message = when (e) {

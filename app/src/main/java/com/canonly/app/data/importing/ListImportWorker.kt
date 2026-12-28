@@ -15,7 +15,10 @@ import com.canonly.app.data.CanonlyContainer
 import com.canonly.app.data.anilist.AniListPrivateListException
 import com.canonly.app.data.anilist.AniListRateLimitException
 import com.canonly.app.data.anilist.AniListUserNotFoundException
+import com.canonly.app.util.CanonlyLogger
+import kotlinx.coroutines.CancellationException
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 
 class ListImportWorker(
@@ -42,7 +45,7 @@ class ListImportWorker(
                     }
                     setProgress(workDataOf(KEY_PROCESSED to 0, KEY_TOTAL to 0, KEY_PHASE to "Fetching AniList list\u2026"))
                     engine.importFromAniList(username) { processed, total ->
-                        setProgress(
+                        if (shouldReport(processed, total)) setProgress(
                             workDataOf(
                                 KEY_PROCESSED to processed,
                                 KEY_TOTAL to total,
@@ -70,7 +73,7 @@ class ListImportWorker(
                         )
                     )
                     engine.importFromMalEntries(malEntries) { processed, total ->
-                        setProgress(
+                        if (shouldReport(processed, total)) setProgress(
                             workDataOf(
                                 KEY_PROCESSED to processed,
                                 KEY_TOTAL to total,
@@ -101,14 +104,23 @@ class ListImportWorker(
             failureData("AniList user not found. Check the username and try again.")
         } catch (e: AniListRateLimitException) {
             failureData("AniList rate limit reached. Wait a moment and try again.")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            failureData("Import stopped. Check your internet connection and try again.")
         } catch (e: Exception) {
-            failureData(e.message?.takeIf { it.isNotBlank() } ?: "Import failed. Check your file or connection.")
+            CanonlyLogger.e("ListImport", "Import failed", e)
+            failureData("This file could not be read. Export your list again and try once more.")
         } finally {
             if (!tempFilePath.isNullOrBlank()) {
                 runCatching { File(tempFilePath).delete() }
             }
         }
     }
+
+    /** Each report is written to storage, so a long list reports in steps, not for every anime. */
+    private fun shouldReport(processed: Int, total: Int): Boolean =
+        processed == 0 || processed == total || processed % PROGRESS_STEP == 0
 
     private fun openMalInputStream(tempPath: String?, uriString: String?) = when {
         !tempPath.isNullOrBlank() && File(tempPath).exists() -> File(tempPath).inputStream()
@@ -121,6 +133,8 @@ class ListImportWorker(
 
     companion object {
         const val UNIQUE_WORK_NAME = "canonly_list_import"
+
+        private const val PROGRESS_STEP = 10
 
         const val KEY_SOURCE = "source"
         const val SOURCE_ANILIST = "anilist"
