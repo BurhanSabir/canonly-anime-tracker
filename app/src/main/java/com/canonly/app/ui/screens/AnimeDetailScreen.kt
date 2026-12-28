@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -521,7 +523,7 @@ private fun DetailContent(
                     )
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         MangaActionButton(
@@ -531,6 +533,7 @@ private fun DetailContent(
                             contentColor = colors.text,
                             modifier = Modifier
                                 .weight(1f)
+                                .fillMaxHeight()
                                 .testTag("detail_watch_order_button")
                         )
                         MangaActionButton(
@@ -540,6 +543,7 @@ private fun DetailContent(
                             contentColor = colors.text,
                             modifier = Modifier
                                 .weight(1f)
+                                .fillMaxHeight()
                                 .testTag("detail_ask_bot_button")
                         )
                     }
@@ -1085,7 +1089,9 @@ private fun DetailHeader(
         }
 
         Row(
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = if (colors.isNight) 4.dp else 16.dp),
+            modifier = Modifier
+                .padding(start = 20.dp, end = 20.dp, top = if (colors.isNight) 4.dp else 16.dp)
+                .height(IntrinsicSize.Max),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             val canMark = isInList && nextEpisode != null
@@ -1112,7 +1118,7 @@ private fun DetailHeader(
                 onClick = onStatusAction,
                 containerColor = if (isInList) colors.surfaceMuted else colors.primary,
                 contentColor = if (isInList) colors.text else colors.onPrimary,
-                modifier = (if (canMark) Modifier else Modifier.weight(1f)).testTag("detail_status_pill")
+                modifier = (if (canMark) Modifier else Modifier.weight(1f)).fillMaxHeight().testTag("detail_status_pill")
             )
         }
     }
@@ -1212,12 +1218,6 @@ private fun StoryGuideSection(
             }
         }
 
-        Text(
-            text = stringResource(R.string.filler_data_note),
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.mutedText,
-            modifier = Modifier.testTag("detail_filler_note_label")
-        )
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             QuietLink(text = "What is filler?", onClick = onShowFillerGuide, modifier = Modifier.testTag("what_is_filler_button"))
             QuietLink(

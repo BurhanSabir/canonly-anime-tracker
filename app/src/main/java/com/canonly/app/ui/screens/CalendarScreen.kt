@@ -192,7 +192,7 @@ fun CalendarScreen(
                                     .testTag("calendar_filter_${mode.name.lowercase()}"),
                                 shape = RoundedCornerShape(10.dp),
                                 color = if (selected) colors.surface else Color.Transparent,
-                                border = if (selected) BorderStroke(2.dp, colors.border) else null
+                                border = null
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
@@ -362,9 +362,9 @@ fun CalendarScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = "${selectedDay.entries.size} new episode${if (selectedDay.entries.size == 1) "" else "s"}",
+                                text = "${selectedDay.entries.size} new",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = colors.primary,
+                                color = colors.mutedText,
                                 maxLines = 1,
                                 softWrap = false
                             )

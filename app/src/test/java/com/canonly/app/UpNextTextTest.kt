@@ -32,7 +32,7 @@ class UpNextTextTest {
     @Test
     fun tellsHowFarToJump() {
         val naruto = show(220, guide(220, (143..219).toSet(), watchedTo = 141), current = 141)
-        assertEquals("Then skip 77 filler episodes and go straight to 220.", naruto.upNextNote(skipFiller = true))
+        assertEquals("Then skip 77 filler episodes to reach 220.", naruto.upNextNote(skipFiller = true))
         assertEquals(141f / 220f, naruto.watchPosition(skipFiller = true), 0.001f)
         assertFalse(naruto.upNextNote(skipFiller = false).contains("skip"))
     }

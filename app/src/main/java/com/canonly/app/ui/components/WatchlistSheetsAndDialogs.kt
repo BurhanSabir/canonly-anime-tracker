@@ -62,7 +62,6 @@ import com.canonly.app.data.watchlist.ListEntryEntity
 import com.canonly.app.data.watchlist.WatchlistTarget
 import com.canonly.app.model.WatchStatus
 import com.canonly.app.ui.theme.CanonlyTheme
-import com.canonly.app.ui.theme.readableInk
 import com.canonly.app.ui.theme.DisplayFontFamily
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -187,9 +186,9 @@ fun WatchlistStatusBottomSheet(
                 ) {
                     WatchStatus.activeStatuses.forEach { status ->
                         val isSelected = selectedStatus == status
-                        val chipBg = if (isSelected) accent else colors.background
+                        val chipBg = if (isSelected) colors.primary else colors.background
                         val chipFg = if (isSelected) {
-                            accent.readableInk()
+                            colors.onPrimary
                         } else {
                             colors.text
                         }
@@ -378,12 +377,12 @@ fun WatchlistStatusBottomSheet(
                                 .size(48.dp)
                                 .testTag("sheet_ep_plus"),
                             shape = RoundedCornerShape(12.dp),
-                            color = if (canIncrement) accent else colors.surfaceMuted,
+                            color = if (canIncrement) colors.primary else colors.surfaceMuted,
                             border = BorderStroke(2.dp, colors.cardBorder)
                         ) {
                             val plusFg = if (!canIncrement) {
                                 colors.mutedText
-                            } else accent.readableInk()
+                            } else colors.onPrimary
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Rounded.Add,

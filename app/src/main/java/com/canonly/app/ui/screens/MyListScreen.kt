@@ -60,7 +60,6 @@ import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.MangaPanelCard
 import com.canonly.app.ui.components.QuickRatingBottomSheet
 import com.canonly.app.ui.theme.CanonlyTheme
-import com.canonly.app.ui.theme.readableInk
 import com.canonly.app.ui.viewmodel.MyListSort
 import com.canonly.app.ui.viewmodel.MyListTab
 import com.canonly.app.ui.viewmodel.MyListUiState
@@ -263,7 +262,7 @@ private fun MyListTabs(uiState: MyListUiState, onSelectTab: (MyListTab) -> Unit)
                     .testTag("my_list_tab_${tab.name.lowercase()}"),
                 shape = RoundedCornerShape(999.dp),
                 color = if (selected) colors.invertedSurface else colors.surface,
-                border = BorderStroke(1.5.dp, if (selected) colors.border else colors.cardBorder)
+                border = BorderStroke(1.5.dp, colors.cardBorder)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp),
@@ -469,7 +468,7 @@ private fun MyListShowCard(
                                 .fillMaxWidth((anime.watchedCount.toFloat() / total).coerceIn(0.02f, 1f))
                                 .height(6.dp)
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(anime.accentColor)
+                                .background(colors.text)
                         )
                     }
                 }
@@ -481,14 +480,14 @@ private fun MyListShowCard(
                         .size(48.dp)
                         .testTag("my_list_mark_${anime.id}"),
                     shape = RoundedCornerShape(14.dp),
-                    color = anime.accentColor,
-                    border = BorderStroke(2.dp, colors.border)
+                    color = colors.surfaceMuted,
+                    border = BorderStroke(2.dp, colors.cardBorder)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Rounded.Check,
                             contentDescription = "Mark episode $nextEpisode watched",
-                            tint = anime.accentColor.readableInk(),
+                            tint = colors.text,
                             modifier = Modifier.size(22.dp)
                         )
                     }

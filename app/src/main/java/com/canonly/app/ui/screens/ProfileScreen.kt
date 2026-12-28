@@ -2,6 +2,7 @@ package com.canonly.app.ui.screens
 
 import android.Manifest
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -11,12 +12,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,7 +48,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,11 +79,11 @@ import com.canonly.app.ui.components.ImportListBottomSheet
 import com.canonly.app.ui.components.ImportProgressBanner
 import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaPanelCard
+import com.canonly.app.ui.components.canonlySwitchColors
 import com.canonly.app.ui.theme.CanonlyTheme
 import com.canonly.app.ui.theme.DisplayFontFamily
 import com.canonly.app.ui.viewmodel.ImportSourceTab
 import com.canonly.app.ui.viewmodel.ProfileUiState
-import android.net.Uri
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 
@@ -801,14 +801,7 @@ private fun SettingsSwitchRow(
                 checked = checked,
                 onCheckedChange = { onToggle() },
                 modifier = Modifier.testTag(testTag),
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = colors.primary,
-                    checkedBorderColor = colors.border,
-                    uncheckedThumbColor = colors.text,
-                    uncheckedTrackColor = colors.surfaceMuted,
-                    uncheckedBorderColor = colors.border
-                )
+                colors = canonlySwitchColors()
             )
         }
     }

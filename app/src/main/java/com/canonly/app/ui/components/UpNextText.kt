@@ -38,7 +38,7 @@ fun Anime.upNextNote(skipFiller: Boolean): String {
             val kind = if (skipped.all { it.type == EpisodeType.RECAP }) "recap" else "filler"
             val count = if (skipped.size == 1) "1 $kind episode" else "${skipped.size} $kind episodes"
             return when {
-                landing != null -> "Then skip $count and go straight to ${landing.number}."
+                landing != null -> "Then skip $count to reach ${landing.number}."
                 isGuideLoadingMore || hasUnairedEpisodes -> "Then you can skip $count."
                 else -> "This is the last story episode. The $count after it can be skipped."
             }

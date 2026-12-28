@@ -43,7 +43,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -81,6 +80,7 @@ import com.canonly.app.ui.components.RoundArtworkButton
 import com.canonly.app.ui.components.SectionHeader
 import com.canonly.app.ui.components.StatusBarBackdrop
 import com.canonly.app.ui.components.WatchlistStatusBottomSheet
+import com.canonly.app.ui.components.canonlySwitchColors
 import com.canonly.app.ui.components.posterTitleSize
 import com.canonly.app.ui.components.upNextNote
 import com.canonly.app.ui.components.watchPosition
@@ -358,14 +358,7 @@ private fun HomeContent(
                             checked = uiState.preferences.skipFillerEnabled,
                             onCheckedChange = { onToggleSkipFiller() },
                             modifier = Modifier.testTag("home_skip_filler_switch"),
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = colors.onPrimary,
-                                checkedTrackColor = colors.primary,
-                                checkedBorderColor = colors.primary,
-                                uncheckedThumbColor = colors.mutedText,
-                                uncheckedTrackColor = colors.surfaceMuted,
-                                uncheckedBorderColor = colors.border
-                            )
+                            colors = canonlySwitchColors()
                         )
                     }
                 }
@@ -881,9 +874,9 @@ private fun RecommendedRow(
 }
 
 internal fun skipFillerSummary(episodes: Int, hours: Int): String = when {
-    episodes <= 0 -> "Filler is skipped in every show you watch"
+    episodes <= 0 -> "On for every show you watch"
     hours <= 0 -> "$episodes filler episodes skipped in your shows"
-    else -> "$episodes filler episodes skipped, $hours hours saved"
+    else -> "$episodes filler episodes, $hours hours saved"
 }
 
 @Composable
@@ -894,12 +887,8 @@ private fun AiringPreviewTile(
 ) {
     val colors = CanonlyTheme.colors
     val isHighlighted = day.isToday
-    val cardTextColor = if (isHighlighted) colors.onInvertedSurface else colors.text
-    val mutedTextColor = if (isHighlighted) {
-        colors.onInvertedSurface.copy(alpha = 0.78f)
-    } else {
-        colors.mutedText
-    }
+    val cardTextColor = colors.text
+    val mutedTextColor = colors.mutedText
 
     Surface(
         onClick = onClick,
@@ -908,7 +897,7 @@ private fun AiringPreviewTile(
             .defaultMinSize(minHeight = 132.dp)
             .testTag("home_airing_day_${day.id}"),
         shape = RoundedCornerShape(14.dp),
-        color = if (isHighlighted) colors.invertedSurface else colors.surface
+        color = if (isHighlighted) colors.surfaceMuted else colors.surface
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
@@ -928,7 +917,7 @@ private fun AiringPreviewTile(
                     Text(
                         text = "${day.entries.size} new",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isHighlighted) colors.onInvertedSurface else colors.primary
+                        color = mutedTextColor
                     )
                 }
             }

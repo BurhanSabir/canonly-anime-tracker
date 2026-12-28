@@ -24,21 +24,27 @@ suggestions, and AnimeBot (Gemini chat).
 
 ## Design
 
-"Printed manga page" look: paper background, black ink, thick borders with a hard shadow,
-one red accent, plus one accent colour per anime. Mockups: `public/assets/aistudio/`.
+Big cover art and a clean page, like a streaming app with Apple's calm. No theme, no metaphor and
+no invented accent colour: earlier manga and themed designs were rejected.
 
-- Two fonts: `DisplayFontFamily` (heavy poster letters) only for screen titles, big numbers and
-  monograms; `TextFontFamily` for everything else. Each weight is a real font file. Never map one
-  file to many weights: bold text then stops being bold.
-- The hard shadow is only for the one most important thing on a screen (hero card, main button,
-  current step). Other cards use `cardBorder`; long lists use thin `lines` borders.
-- Text on an anime's accent colour uses `accent.readableInk()`, never plain white.
+- The app itself is black, white and grey. All other colour comes from the anime's own cover.
+- `ArtworkHero` puts the cover edge to edge at the top of Home, the show page and Watch order.
+  Text on it is white in both themes.
+- `AnimeTint` gives a show's own page a soft night tint. Only the hue comes from the cover, so
+  contrast stays the same for every show. In the day the page stays white.
+- One main button per screen, in `primary` (white at night, near black in the day). Other buttons
+  use `surface` or `surfaceMuted`. `danger` is only for deleting and errors.
+- No outlines or shadows on cards: they are told apart by their fill. Long lists use thin `lines`.
+- One font, Inter. `DisplayFontFamily` (extra bold, large sizes) is for screen titles and big
+  numbers; `TextFontFamily` for everything else. Each weight is a real font file.
+- Story and filler are told apart by shape too: tall blocks and a thin line in `FillerMapBar`.
+- Plain words, whole sentences: "Then skip 77 filler episodes to reach 220."
 - Long anime titles use `posterTitleSize()`, so no word is cut.
 - Look at both themes after a UI change: every branch push draws all main screens and saves the
   pictures on the `ui-screens` branch, in a folder named after the branch.
-- Use the tokens in `ui/theme/CanonlyTheme.kt` and the parts in
-  `ui/components/MangaComponents.kt`. Do not hard-code new colours or fonts.
-- Support day and night themes. Touch targets are at least 48dp.
+- Use the tokens in `ui/theme/CanonlyTheme.kt` and the parts in `ui/components/ArtworkComponents.kt`
+  and `MangaComponents.kt` (old file name, new look). Do not hard-code new colours or fonts.
+- Touch targets are at least 48dp.
 - Tabs: Home, My list, Calendar, AnimeBot, Profile. Search, Detail and Watch Order are normal
   screens, so the back button goes back one step.
 

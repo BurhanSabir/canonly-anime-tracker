@@ -108,12 +108,12 @@ fun CanonlyColors.tintedBy(accent: Color): CanonlyColors {
     val strength = (hsv[1] * 1.2f).coerceAtMost(1f)
     fun shade(saturation: Float, value: Float) = Color.hsv(hue, saturation * strength, value)
     return copy(
-        background = shade(0.48f, 0.085f),
-        surface = shade(0.34f, 0.165f),
-        surfaceMuted = shade(0.28f, 0.27f),
+        background = shade(0.42f, 0.075f),
+        surface = shade(0.24f, 0.155f),
+        surfaceMuted = shade(0.18f, 0.26f),
         mutedText = shade(0.10f, 0.73f),
         lines = shade(0.30f, 0.20f),
-        border = shade(0.22f, 0.38f)
+        border = shade(0.15f, 0.38f)
     )
 }
 

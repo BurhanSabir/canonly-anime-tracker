@@ -42,7 +42,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -61,7 +60,6 @@ import com.canonly.app.ui.components.MangaPanelCard
 import com.canonly.app.ui.components.QuickRatingBottomSheet
 import com.canonly.app.ui.components.WatchlistStatusBottomSheet
 import com.canonly.app.ui.theme.CanonlyTheme
-import com.canonly.app.ui.theme.readableInk
 import com.canonly.app.ui.theme.DisplayFontFamily
 import com.canonly.app.ui.viewmodel.ForYouUiState
 import kotlinx.coroutines.flow.Flow
@@ -383,7 +381,6 @@ fun RateThreeAnimeCard(
     val colors = CanonlyTheme.colors
     MangaPanelCard(
         modifier = modifier.fillMaxWidth(),
-        backgroundColor = colors.invertedSurface,
         onClick = onOpenSearch,
         contentPadding = PaddingValues(16.dp)
     ) {
@@ -395,13 +392,13 @@ fun RateThreeAnimeCard(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .background(colors.primary, RoundedCornerShape(10.dp)),
+                        .background(colors.surfaceMuted, RoundedCornerShape(10.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.AutoAwesome,
                         contentDescription = null,
-                        tint = colors.onPrimary,
+                        tint = colors.text,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -409,14 +406,14 @@ fun RateThreeAnimeCard(
                     Text(
                         text = stringResource(R.string.rate_three_card_title),
                         style = MaterialTheme.typography.titleMedium,
-                        color = colors.onInvertedSurface
+                        color = colors.text
                     )
                 }
             }
             Text(
                 text = stringResource(R.string.rate_three_card_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
-                color = colors.onInvertedSurface.copy(alpha = 0.80f)
+                color = colors.mutedText
             )
             MangaActionButton(
                 text = stringResource(R.string.find_an_anime),
@@ -449,8 +446,8 @@ private fun ForYouSuggestionRowCard(
     val epsLabel = if (anime.totalEpisodes > 0) "${anime.totalEpisodes} eps" else "Ongoing"
     val scoreLabel = anime.averageScore?.let { " · $it%" }.orEmpty()
     val metaLine = "${anime.format} · $epsLabel$scoreLabel"
-    val addBg = anime.accentColor
-    val addFg = anime.accentColor.readableInk()
+    val addBg = colors.primary
+    val addFg = colors.onPrimary
 
     MangaPanelCard(
         modifier = Modifier
