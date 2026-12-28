@@ -11,6 +11,7 @@ import com.canonly.app.model.AppPreferences
 import com.canonly.app.model.BotMessage
 import com.canonly.app.model.NextAiringInfo
 import com.canonly.app.model.WatchStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,7 +28,8 @@ import java.util.concurrent.ConcurrentHashMap
 class AniListRepository(
     private val sampleRepository: SampleAnimeRepository,
     private val remoteDataSource: AniListDataSource,
-    private val contentFilter: ContentFilter = ContentFilter()
+    private val contentFilter: ContentFilter = ContentFilter(),
+    private val partialNameSearch: (suspend (String) -> List<Int>)? = null
 ) : AnimeRepository {
 
     // In-memory only API caches
@@ -103,17 +105,75 @@ class AniListRepository(
 
         return try {
             val dtos = remoteDataSource.searchOrTrending(query, filter)
-            val safeDtos = dtos.filter { dto ->
+            val directDtos = dtos.filter { dto ->
                 contentFilter.isAllowed(mapDtoToAnime(dto, WatchStatus.NONE))
             }
+            val safeDtos = withPartialNameMatches(query.trim(), filter, directDtos)
             searchDtoCache[normalizedKey] = safeDtos
             summaryDtoCache.update { current ->
                 current + safeDtos.associateBy { it.id }
             }
             Result.success(mapDtoListWithStatus(safeDtos))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             Result.failure(e)
         }
+    }
+
+    /**
+     * AniList matches whole words, so "narut" can miss "Naruto". When no result contains the typed
+     * text, first complete it from known titles, then ask the partial-name search.
+     */
+    private suspend fun withPartialNameMatches(
+        query: String,
+        filter: AniListSearchFilter,
+        directDtos: List<AniListMediaDto>
+    ): List<AniListMediaDto> {
+        if (query.length < MIN_PARTIAL_QUERY_LENGTH) return directDtos
+        val hasDirectMatch = directDtos.any { dto ->
+            listOfNotNull(dto.title?.english, dto.title?.romaji)
+                .any { SearchTitleHints.matchesWordStart(query, it) }
+        }
+        if (hasDirectMatch) return directDtos
+
+        val completed = SearchTitleHints.complete(query)
+            ?.takeIf { SearchTitleHints.normalize(it) != SearchTitleHints.normalize(query) }
+        // AniList also knows other names ("AOT"), so keep its results when we have nothing better.
+        if (completed == null && directDtos.isNotEmpty()) return directDtos
+
+        val extra = try {
+            val fromTitle = completed
+                ?.let { remoteDataSource.searchOrTrending(it, filter) }
+                .orEmpty()
+            fromTitle.ifEmpty { searchByPartialName(query, filter) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            emptyList()
+        }
+        val safeExtra = extra.filter { contentFilter.isAllowed(mapDtoToAnime(it, WatchStatus.NONE)) }
+        return (safeExtra + directDtos).distinctBy { it.id }
+    }
+
+    private suspend fun searchByPartialName(
+        query: String,
+        filter: AniListSearchFilter
+    ): List<AniListMediaDto> {
+        val malIds = partialNameSearch?.invoke(query).orEmpty()
+        if (malIds.isEmpty()) return emptyList()
+        val rank = malIds.withIndex().associate { (index, id) -> id to index }
+        return remoteDataSource.fetchMediaByMalIdsBatch(malIds)
+            .filter { matchesFilter(it, filter) }
+            .sortedBy { rank[it.idMal] ?: Int.MAX_VALUE }
+    }
+
+    private fun matchesFilter(dto: AniListMediaDto, filter: AniListSearchFilter): Boolean = when (filter) {
+        AniListSearchFilter.ALL -> true
+        AniListSearchFilter.TV -> dto.format == "TV"
+        AniListSearchFilter.MOVIE -> dto.format == "MOVIE"
+        AniListSearchFilter.ACTION -> dto.genres.any { it.equals("Action", ignoreCase = true) }
+        AniListSearchFilter.ADVENTURE -> dto.genres.any { it.equals("Adventure", ignoreCase = true) }
     }
 
     override suspend fun fetchAnimeDetail(animeId: String): Result<Anime?> {
@@ -326,6 +386,7 @@ class AniListRepository(
 
     companion object {
         private const val ANILIST_ID_PREFIX = "anilist_"
+        private const val MIN_PARTIAL_QUERY_LENGTH = 3
 
         val coreSampleToAniListId: Map<String, Int> = mapOf(
             "naruto" to 20,

@@ -86,12 +86,12 @@ fun SearchScreen(
         is SearchContentState.Success -> if (state.isTrending) {
             "Trending now · ${state.results.size} titles"
         } else {
-            "AniList search · ${state.results.size} results"
+            "${state.results.size} results"
         }
         is SearchContentState.Loading -> if (uiState.isTrendingMode) {
             "Loading trending anime..."
         } else {
-            "Searching AniList..."
+            "Searching..."
         }
         is SearchContentState.Empty -> "No anime found"
         is SearchContentState.Error -> state.message
@@ -163,7 +163,7 @@ fun SearchScreen(
                     Box(modifier = Modifier.weight(1f)) {
                         if (uiState.query.isEmpty()) {
                             Text(
-                                text = "Search anime on AniList...",
+                                text = "Search anime by name...",
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = colors.mutedText
                             )
@@ -261,7 +261,7 @@ fun SearchScreen(
                                     text = if (uiState.isTrendingMode) {
                                         "Loading trending anime..."
                                     } else {
-                                        "Searching AniList..."
+                                        "Searching..."
                                     },
                                     style = MaterialTheme.typography.titleMedium,
                                     color = colors.text
@@ -301,11 +301,23 @@ fun SearchScreen(
                                     textAlign = TextAlign.Center
                                 )
                                 Text(
-                                    text = "Try another keyword or switch back to All.",
+                                    text = if (uiState.selectedChip == SearchFilterChip.ALL) {
+                                        "Check the spelling or try another name."
+                                    } else {
+                                        "You are only searching in ${uiState.selectedChip.label}."
+                                    },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = colors.mutedText,
                                     textAlign = TextAlign.Center
                                 )
+                                if (uiState.selectedChip != SearchFilterChip.ALL) {
+                                    MangaActionButton(
+                                        text = "Search all anime",
+                                        onClick = { onSelectChip(SearchFilterChip.ALL) },
+                                        hasShadow = false,
+                                        modifier = Modifier.testTag("search_all_button")
+                                    )
+                                }
                             }
                         }
                     }

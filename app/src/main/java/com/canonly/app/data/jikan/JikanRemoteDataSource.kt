@@ -101,7 +101,11 @@ class JikanRemoteDataSource(
     companion object {
         private const val JIKAN_BASE_URL = "https://api.jikan.moe/v4/"
 
-        fun createDefaultApi(): JikanApi {
+        fun createDefaultApi(): JikanApi = createRetrofit().create(JikanApi::class.java)
+
+        fun createSearchApi(): JikanSearchApi = createRetrofit().create(JikanSearchApi::class.java)
+
+        private fun createRetrofit(): Retrofit {
             val logging = HttpLoggingInterceptor().apply {
                 level = if (BuildConfig.DEBUG) {
                     HttpLoggingInterceptor.Level.BASIC
@@ -125,7 +129,6 @@ class JikanRemoteDataSource(
                 .client(okHttpClient)
                 .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
                 .build()
-                .create(JikanApi::class.java)
         }
     }
 }

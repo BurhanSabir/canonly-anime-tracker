@@ -29,6 +29,7 @@ import com.canonly.app.data.anilist.WatchOrderGuidesStore
 import com.canonly.app.data.anilist.WatchOrderRepository
 import com.canonly.app.data.jikan.EpisodeGuideRepository
 import com.canonly.app.data.jikan.FillerOverridesStore
+import com.canonly.app.data.jikan.JikanNameSearch
 import com.canonly.app.data.jikan.JikanRateLimiter
 import com.canonly.app.data.jikan.JikanRemoteDataSource
 import com.canonly.app.data.sync.AccountSyncController
@@ -163,6 +164,13 @@ object CanonlyContainer {
     private val fallbackDao: WatchlistDao by lazy { FallbackInMemoryWatchlistDao() }
 
     private val sharedJikanRateLimiter: JikanRateLimiter by lazy { JikanRateLimiter() }
+
+    private val jikanNameSearch: JikanNameSearch by lazy {
+        JikanNameSearch(
+            api = JikanRemoteDataSource.createSearchApi(),
+            rateLimiter = sharedJikanRateLimiter
+        )
+    }
 
     val preferencesStore: AppPreferencesStore?
         get() = _preferencesStore
@@ -488,7 +496,8 @@ object CanonlyContainer {
         return AniListRepository(
             sampleRepository = sampleRepo,
             remoteDataSource = remoteSource,
-            contentFilter = contentFilter
+            contentFilter = contentFilter,
+            partialNameSearch = jikanNameSearch::findIds
         )
     }
 

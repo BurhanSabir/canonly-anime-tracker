@@ -37,6 +37,7 @@
 -keepattributes Exceptions
 -keep interface com.canonly.app.data.anilist.AniListApi { *; }
 -keep interface com.canonly.app.data.jikan.JikanApi { *; }
+-keep interface com.canonly.app.data.jikan.JikanSearchApi { *; }
 -keepclassmembers,allowshrinking,allowobfuscation interface * {
     @retrofit2.http.* <methods>;
 }
