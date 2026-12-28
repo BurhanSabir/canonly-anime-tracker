@@ -40,7 +40,6 @@
     <string name="calendar_empty_my_shows_title">None of your shows air this week</string>
     <string name="calendar_empty_my_shows_body">Add ongoing anime as Watching or Plan to Watch, or browse all simulcasts.</string>
     <string name="calendar_empty_day_body">No simulcasts scheduled for this day in the current filter.</string>
-    <string name="calendar_quiet_day">Quiet day</string>
     <string name="episode_notifications_title">Episode notifications</string>
     <string name="episode_notifications_subtitle">Alerts ~10 min after Watching episodes air plus new season announcements</string>
     <string name="send_test_notification">Send test notification</string>

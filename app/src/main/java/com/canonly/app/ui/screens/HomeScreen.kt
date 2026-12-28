@@ -325,9 +325,12 @@ fun HomeScreen(
                                 )
                                 Text(
                                     text = if (uiState.preferences.skipFillerEnabled) {
-                                        "Naruto: ${uiState.narutoFillerCount} filler eps hidden · ${uiState.narutoHoursSaved} hrs saved"
+                                        skipFillerSummary(
+                                            episodes = uiState.skippableEpisodeCount,
+                                            hours = uiState.skippableHours
+                                        )
                                     } else {
-                                        "Showing all canon & filler episodes"
+                                        "Showing every episode, filler too"
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = colors.mutedText
@@ -352,8 +355,8 @@ fun HomeScreen(
                 }
             }
 
-            // New This Week Strip
-            item {
+            // New This Week Strip (hidden when there is nothing to show)
+            if (uiState.airingPreviewDays.isNotEmpty() || uiState.isAiringPreviewLoading) item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -385,15 +388,19 @@ fun HomeScreen(
                         }
                     }
 
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.testTag("home_airing_week_strip")
-                    ) {
-                        items(uiState.airingPreviewDays, key = { it.id }) { day ->
-                            AiringPreviewTile(
-                                day = day,
-                                onClick = onOpenCalendar
-                            )
+                    if (uiState.airingPreviewDays.isEmpty()) {
+                        HomeSuggestionsLoadingTile(label = "Loading new episodes...")
+                    } else {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.testTag("home_airing_week_strip")
+                        ) {
+                            items(uiState.airingPreviewDays, key = { it.id }) { day ->
+                                AiringPreviewTile(
+                                    day = day,
+                                    onClick = onOpenCalendar
+                                )
+                            }
                         }
                     }
                 }
@@ -906,7 +913,9 @@ private fun HeroUpNextCard(
     }
 
     val progressText = if (anime.totalEpisodes > 0) {
-        "${anime.watchedCount} of ${anime.totalEpisodes} watched · about ${anime.hoursLeftCanon} hrs left"
+        val hoursLeft = anime.hoursLeftCanon
+        val timePart = if (hoursLeft > 0) " · about $hoursLeft hrs left" else ""
+        "${anime.watchedCount} of ${anime.totalEpisodes} watched$timePart"
     } else {
         "${anime.watchedCount} eps watched · Ongoing"
     }
@@ -1106,6 +1115,12 @@ private fun SecondaryWatchingCard(
     }
 }
 
+internal fun skipFillerSummary(episodes: Int, hours: Int): String = when {
+    episodes <= 0 -> "Filler is skipped in every show you watch"
+    hours <= 0 -> "$episodes filler eps skipped in shows you're watching"
+    else -> "$episodes filler eps skipped in shows you're watching · $hours hrs saved"
+}
+
 @Composable
 private fun AiringPreviewTile(
     day: AiringDay,
@@ -1161,52 +1176,43 @@ private fun AiringPreviewTile(
                 }
             }
 
-            if (day.entries.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.calendar_quiet_day),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = mutedTextColor,
-                    maxLines = 2
-                )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    day.entries.take(3).forEach { entry ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            MangaCoverArtwork(
-                                coverImageUrl = entry.coverImageUrl,
-                                monogram = entry.monogram,
-                                accentColor = entry.accentColor,
-                                contentDescription = "${entry.title} cover",
-                                monogramSize = 8.sp,
-                                cornerRadius = 6.dp,
-                                borderWidth = 1.dp,
-                                borderColor = if (isHighlighted) {
-                                    colors.onInvertedSurface.copy(alpha = 0.5f)
-                                } else {
-                                    colors.border
-                                },
-                                modifier = Modifier.size(width = 22.dp, height = 30.dp)
-                            )
-                            Text(
-                                text = entry.title,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = cardTextColor,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                    if (day.entries.size > 3) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                day.entries.take(3).forEach { entry ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MangaCoverArtwork(
+                            coverImageUrl = entry.coverImageUrl,
+                            monogram = entry.monogram,
+                            accentColor = entry.accentColor,
+                            contentDescription = "${entry.title} cover",
+                            monogramSize = 8.sp,
+                            cornerRadius = 6.dp,
+                            borderWidth = 1.dp,
+                            borderColor = if (isHighlighted) {
+                                colors.onInvertedSurface.copy(alpha = 0.5f)
+                            } else {
+                                colors.border
+                            },
+                            modifier = Modifier.size(width = 22.dp, height = 30.dp)
+                        )
                         Text(
-                            text = "+${day.entries.size - 3} more",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = mutedTextColor
+                            text = entry.title,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cardTextColor,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                     }
+                }
+                if (day.entries.size > 3) {
+                    Text(
+                        text = "+${day.entries.size - 3} more",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = mutedTextColor
+                    )
                 }
             }
         }

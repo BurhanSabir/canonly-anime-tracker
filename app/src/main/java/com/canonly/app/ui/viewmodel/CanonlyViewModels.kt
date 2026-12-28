@@ -151,13 +151,33 @@ data class HomeUiState(
     val isBecauseFinishedLoading: Boolean = false,
     val airingPreviewDays: List<AiringDay> = emptyList(),
     val isAiringPreviewLoading: Boolean = false,
-    val narutoFillerCount: Int = 91,
-    val narutoHoursSaved: Int = 35,
+    val skippableEpisodeCount: Int = 0,
+    val skippableHours: Int = 0,
     val preferences: AppPreferences = AppPreferences(),
     val sheetState: WatchlistSheetState? = null,
     val pendingCompletion: PendingCompletionPrompt? = null,
     val pendingRatingPrompt: PendingRatingPrompt? = null
 )
+
+/**
+ * Home shows only days that have episodes, with the user's own shows first on each day.
+ */
+internal fun homeAiringPreview(
+    days: List<AiringDay>,
+    entries: List<ListEntryEntity>
+): List<AiringDay> {
+    val myShowIds = entries
+        .filter {
+            !it.isDeleted &&
+                (it.watchStatus == WatchStatus.WATCHING || it.watchStatus == WatchStatus.PLAN_TO_WATCH)
+        }
+        .mapTo(HashSet()) { it.anilistId }
+    return days
+        .filter { it.entries.isNotEmpty() }
+        .map { day ->
+            day.copy(entries = day.entries.sortedByDescending { it.anilistId in myShowIds })
+        }
+}
 
 class HomeViewModel(
     private val repository: AnimeRepository,
@@ -299,23 +319,18 @@ class HomeViewModel(
             }
 
         val liveAiring = envData.liveAiringState
-        val previewDays = if (airingScheduleRepository != null && liveAiring != null) {
-            val mode = if (watchingAnime.isNotEmpty()) {
-                CalendarFilterMode.MY_SHOWS
-            } else {
-                CalendarFilterMode.ALL_AIRING
-            }
+        val airingDays = if (airingScheduleRepository != null && liveAiring != null) {
             airingScheduleRepository.buildAiringDays(
                 items = liveAiring.items,
                 watchlistEntries = entries,
-                filterMode = mode,
+                filterMode = CalendarFilterMode.ALL_AIRING,
                 mutedAnilistIds = envData.notifPrefs.mutedAnilistIds,
                 notificationsEnabled = envData.notifPrefs.notificationsEnabled
             )
         } else {
             safeAiring
         }
-        val naruto = safeCatalog.firstOrNull { it.id == "naruto" }
+        val previewDays = homeAiringPreview(airingDays, entries)
 
         val activeSheet = sheetTarget?.let { target ->
             WatchlistSheetState(
@@ -360,9 +375,9 @@ class HomeViewModel(
             becauseFinishedItems = recData.becauseFinished.items,
             isBecauseFinishedLoading = recData.becauseFinished.isLoading,
             airingPreviewDays = previewDays,
-            isAiringPreviewLoading = liveAiring?.isLoading == true && previewDays.all { it.entries.isEmpty() },
-            narutoFillerCount = naruto?.skippableCount ?: 91,
-            narutoHoursSaved = naruto?.hoursSaved ?: 35,
+            isAiringPreviewLoading = liveAiring?.isLoading == true && previewDays.isEmpty(),
+            skippableEpisodeCount = watchingAnime.sumOf { it.skippableCount },
+            skippableHours = watchingAnime.sumOf { it.hoursSaved },
             preferences = prefs,
             sheetState = activeSheet,
             pendingCompletion = completion,
