@@ -1870,6 +1870,8 @@ data class AnimeDetailUiState(
     val errorMessage: String? = null,
     val displayRows: List<EpisodeDisplayRow> = emptyList(),
     val expandedBlockStarts: Set<Int> = emptySet(),
+    /** Filler is folded away in the episode list. */
+    val isStoryOnly: Boolean = true,
     val showFillerGuideDialog: Boolean = false,
     val showReportMistakeDialog: Boolean = false,
     val preferences: AppPreferences = AppPreferences(),
@@ -1900,6 +1902,8 @@ class AnimeDetailViewModel(
 ) : ViewModel() {
 
     private val expandedBlocksFlow = MutableStateFlow<Set<Int>>(emptySet())
+    // What the user picked on this page. Null follows the Skip filler setting.
+    private val storyOnlyChoiceFlow = MutableStateFlow<Boolean?>(null)
     private val showGuideDialogFlow = MutableStateFlow(false)
     private val showReportMistakeFlow = MutableStateFlow(false)
     private val isLoadingFlow = MutableStateFlow(true)
@@ -2025,9 +2029,10 @@ class AnimeDetailViewModel(
             repository.preferences,
             expandedBlocksFlow,
             showGuideDialogFlow,
-            showReportMistakeFlow
-        ) { prefs, expanded, showGuide, showReport ->
-            DetailUiPrefs(prefs, expanded, showGuide, showReport)
+            showReportMistakeFlow,
+            storyOnlyChoiceFlow
+        ) { prefs, expanded, showGuide, showReport, storyOnlyChoice ->
+            DetailUiPrefs(prefs, expanded, showGuide, showReport, storyOnlyChoice ?: prefs.skipFillerEnabled)
         },
         combine(
             isLoadingFlow,
@@ -2101,6 +2106,7 @@ class AnimeDetailViewModel(
             buildEpisodeRows(
                 anime = enrichedAnime,
                 skipFillerEnabled = uiPrefs.prefs.skipFillerEnabled,
+                isStoryOnly = uiPrefs.isStoryOnly,
                 expandedStarts = uiPrefs.expandedStarts
             )
         } else {
@@ -2128,6 +2134,7 @@ class AnimeDetailViewModel(
             errorMessage = if (effectiveBlocked) null else error,
             displayRows = rows,
             expandedBlockStarts = uiPrefs.expandedStarts,
+            isStoryOnly = uiPrefs.isStoryOnly,
             showFillerGuideDialog = uiPrefs.showGuideDialog,
             showReportMistakeDialog = uiPrefs.showReportDialog,
             preferences = uiPrefs.prefs,
@@ -2147,18 +2154,15 @@ class AnimeDetailViewModel(
     private fun buildEpisodeRows(
         anime: Anime,
         skipFillerEnabled: Boolean,
+        isStoryOnly: Boolean,
         expandedStarts: Set<Int>
     ): List<EpisodeDisplayRow> {
         val episodes = anime.episodes
         if (episodes.isEmpty()) return emptyList()
 
-        val upNextNum = if (skipFillerEnabled) {
-            anime.nextCanonEpisode?.number ?: anime.nextAnyEpisode?.number
-        } else {
-            anime.nextAnyEpisode?.number
-        }
+        val upNextNum = anime.nextEpisodeNumber(skipFillerEnabled)
 
-        if (!skipFillerEnabled) {
+        if (!isStoryOnly) {
             return episodes.map { ep ->
                 EpisodeDisplayRow.SingleEpisode(ep, isUpNext = ep.number == upNextNum)
             }
@@ -2195,6 +2199,11 @@ class AnimeDetailViewModel(
             }
         }
         return rows
+    }
+
+    fun setStoryOnly(isStoryOnly: Boolean) {
+        storyOnlyChoiceFlow.value = isStoryOnly
+        expandedBlocksFlow.value = emptySet()
     }
 
     fun onEpisodeClicked(episodeNumber: Int) {
@@ -2541,7 +2550,8 @@ class AnimeDetailViewModel(
         val prefs: AppPreferences,
         val expandedStarts: Set<Int>,
         val showGuideDialog: Boolean,
-        val showReportDialog: Boolean
+        val showReportDialog: Boolean,
+        val isStoryOnly: Boolean
     )
 
     private data class DetailDialogHolders(

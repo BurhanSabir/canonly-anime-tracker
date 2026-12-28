@@ -232,7 +232,7 @@ fun SearchScreen(
                                 }
                             ),
                             textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.text),
-                            cursorBrush = SolidColor(colors.red),
+                            cursorBrush = SolidColor(colors.primary),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .focusRequester(focusRequester)
@@ -303,8 +303,7 @@ fun SearchScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         MangaPanelCard(
-                            modifier = Modifier.testTag("search_loading_card"),
-                            shadowOffset = 4.dp
+                            modifier = Modifier.testTag("search_loading_card")
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -312,7 +311,7 @@ fun SearchScreen(
                                 modifier = Modifier.padding(20.dp)
                             ) {
                                 CircularProgressIndicator(
-                                    color = colors.red,
+                                    color = colors.primary,
                                     strokeWidth = 3.dp,
                                     modifier = Modifier.size(32.dp)
                                 )
@@ -338,8 +337,7 @@ fun SearchScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         MangaPanelCard(
-                            modifier = Modifier.testTag("search_empty_card"),
-                            shadowOffset = 4.dp
+                            modifier = Modifier.testTag("search_empty_card")
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -349,7 +347,7 @@ fun SearchScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.FilterList,
                                     contentDescription = "No anime found",
-                                    tint = colors.red,
+                                    tint = colors.primary,
                                     modifier = Modifier.size(36.dp)
                                 )
                                 Text(
@@ -372,7 +370,6 @@ fun SearchScreen(
                                     MangaActionButton(
                                         text = "Search all anime",
                                         onClick = { onSelectChip(SearchFilterChip.ALL) },
-                                        hasShadow = false,
                                         modifier = Modifier.testTag("search_all_button")
                                     )
                                 }
@@ -404,7 +401,7 @@ fun SearchScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.WifiOff,
                                     contentDescription = content.message,
-                                    tint = colors.red,
+                                    tint = colors.primary,
                                     modifier = Modifier.size(36.dp)
                                 )
                                 Text(
@@ -416,15 +413,14 @@ fun SearchScreen(
                                 MangaActionButton(
                                     text = "Tap to retry",
                                     onClick = onRetry,
-                                    containerColor = colors.red,
-                                    contentColor = colors.onRed,
-                                    hasShadow = false,
+                                    containerColor = colors.primary,
+                                    contentColor = colors.onPrimary,
                                     modifier = Modifier.testTag("search_retry_button"),
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.Rounded.Refresh,
                                             contentDescription = null,
-                                            tint = colors.onRed,
+                                            tint = colors.onPrimary,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -536,7 +532,7 @@ private fun RecentSearches(
                 color = Color.Transparent
             ) {
                 Box(contentAlignment = Alignment.CenterEnd) {
-                    Text(text = "Clear", style = MaterialTheme.typography.labelLarge, color = colors.red)
+                    Text(text = "Clear", style = MaterialTheme.typography.labelLarge, color = colors.primary)
                 }
             }
         }
@@ -641,7 +637,7 @@ private fun SearchResultCard(
                         Icon(
                             imageVector = if (anime.skippableCount > 0) Icons.Rounded.FastForward else Icons.Rounded.Check,
                             contentDescription = null,
-                            tint = if (anime.skippableCount > 0) colors.red else anime.accentColor,
+                            tint = if (anime.skippableCount > 0) colors.primary else anime.accentColor,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(

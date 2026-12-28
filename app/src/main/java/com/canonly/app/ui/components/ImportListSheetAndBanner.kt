@@ -66,7 +66,7 @@ fun ImportProgressBanner(
             .fillMaxWidth()
             .testTag("profile_import_banner"),
         backgroundColor = colors.surface,
-        borderColor = if (isError) colors.red else colors.border,
+        borderColor = if (isError) colors.danger else colors.border,
         onClick = onOpenSheet,
         contentPadding = PaddingValues(start = 14.dp, top = 12.dp, end = 6.dp, bottom = 12.dp)
     ) {
@@ -79,7 +79,7 @@ fun ImportProgressBanner(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(colors.red.copy(alpha = 0.14f))
+                    .background(colors.primary.copy(alpha = 0.14f))
                     .border(1.5.dp, colors.cardBorder, RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
             ) {
@@ -90,7 +90,7 @@ fun ImportProgressBanner(
                         else -> Icons.Rounded.CloudDownload
                     },
                     contentDescription = "List import status",
-                    tint = colors.red,
+                    tint = colors.primary,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -122,7 +122,7 @@ fun ImportProgressBanner(
                                 .fillMaxWidth()
                                 .height(6.dp)
                                 .clip(RoundedCornerShape(999.dp)),
-                            color = colors.red,
+                            color = colors.primary,
                             trackColor = colors.surfaceMuted
                         )
                     } else {
@@ -131,7 +131,7 @@ fun ImportProgressBanner(
                                 .fillMaxWidth()
                                 .height(6.dp)
                                 .clip(RoundedCornerShape(999.dp)),
-                            color = colors.red,
+                            color = colors.primary,
                             trackColor = colors.surfaceMuted
                         )
                     }
@@ -139,7 +139,7 @@ fun ImportProgressBanner(
                     Text(
                         text = importState.summaryMessage ?: importState.errorMessage.orEmpty(),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (isError) colors.red else colors.mutedText
+                        color = if (isError) colors.danger else colors.mutedText
                     )
                 }
             }
@@ -275,7 +275,7 @@ fun ImportListBottomSheet(
                                 unfocusedTextColor = colors.text,
                                 focusedLabelColor = colors.text,
                                 unfocusedLabelColor = colors.mutedText,
-                                cursorColor = colors.red
+                                cursorColor = colors.primary
                             )
                         )
                         Text(
@@ -287,8 +287,8 @@ fun ImportListBottomSheet(
                             text = if (importState.isRunning) "Importing\u2026" else "Import from AniList",
                             onClick = onStartAniListImport,
                             enabled = !importState.isRunning && importState.anilistUsername.isNotBlank(),
-                            containerColor = colors.red,
-                            contentColor = colors.onRed,
+                            containerColor = colors.primary,
+                            contentColor = colors.onPrimary,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("import_anilist_start_button")
@@ -301,7 +301,6 @@ fun ImportListBottomSheet(
                         MangaPanelCard(
                             modifier = Modifier.fillMaxWidth(),
                             backgroundColor = colors.background,
-                            hasShadow = false,
                             contentPadding = PaddingValues(14.dp)
                         ) {
                             Row(
@@ -312,7 +311,7 @@ fun ImportListBottomSheet(
                                 Icon(
                                     imageVector = Icons.Rounded.Description,
                                     contentDescription = "Selected MAL file",
-                                    tint = colors.red,
+                                    tint = colors.primary,
                                     modifier = Modifier.size(22.dp)
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
@@ -342,7 +341,6 @@ fun ImportListBottomSheet(
                                 enabled = !importState.isRunning,
                                 containerColor = colors.background,
                                 contentColor = colors.text,
-                                hasShadow = false,
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("import_mal_pick_file_button"),
@@ -359,8 +357,8 @@ fun ImportListBottomSheet(
                                 text = if (importState.isRunning) "Importing\u2026" else "Import file",
                                 onClick = onStartMalImport,
                                 enabled = !importState.isRunning && importState.selectedMalUriString != null,
-                                containerColor = colors.red,
-                                contentColor = colors.onRed,
+                                containerColor = colors.primary,
+                                contentColor = colors.onPrimary,
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("import_mal_start_button")
@@ -377,7 +375,6 @@ fun ImportListBottomSheet(
                         .fillMaxWidth()
                         .testTag("import_sheet_progress_card"),
                     backgroundColor = colors.background,
-                    hasShadow = false,
                     contentPadding = PaddingValues(14.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -395,7 +392,7 @@ fun ImportListBottomSheet(
                                     .fillMaxWidth()
                                     .height(8.dp)
                                     .clip(RoundedCornerShape(999.dp)),
-                                color = colors.red,
+                                color = colors.primary,
                                 trackColor = colors.surfaceMuted
                             )
                         } else {
@@ -404,7 +401,7 @@ fun ImportListBottomSheet(
                                     .fillMaxWidth()
                                     .height(8.dp)
                                     .clip(RoundedCornerShape(999.dp)),
-                                color = colors.red,
+                                color = colors.primary,
                                 trackColor = colors.surfaceMuted
                             )
                         }
@@ -424,7 +421,6 @@ fun ImportListBottomSheet(
                         .fillMaxWidth()
                         .testTag("import_sheet_summary_card"),
                     backgroundColor = colors.background,
-                    hasShadow = false,
                     contentPadding = PaddingValues(14.dp)
                 ) {
                     Row(
@@ -434,7 +430,7 @@ fun ImportListBottomSheet(
                         Icon(
                             imageVector = Icons.Rounded.CheckCircle,
                             contentDescription = "Import complete",
-                            tint = colors.red,
+                            tint = colors.primary,
                             modifier = Modifier.size(22.dp)
                         )
                         Text(
@@ -452,8 +448,7 @@ fun ImportListBottomSheet(
                         .fillMaxWidth()
                         .testTag("import_sheet_error_card"),
                     backgroundColor = colors.background,
-                    borderColor = colors.red,
-                    hasShadow = false,
+                    borderColor = colors.primary,
                     contentPadding = PaddingValues(14.dp)
                 ) {
                     Row(
@@ -463,13 +458,13 @@ fun ImportListBottomSheet(
                         Icon(
                             imageVector = Icons.Rounded.ErrorOutline,
                             contentDescription = "Import error",
-                            tint = colors.red,
+                            tint = colors.primary,
                             modifier = Modifier.size(22.dp)
                         )
                         Text(
                             text = importState.errorMessage,
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                            color = colors.red
+                            color = colors.primary
                         )
                     }
                 }

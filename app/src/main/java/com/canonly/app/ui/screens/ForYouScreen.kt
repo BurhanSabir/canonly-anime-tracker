@@ -300,9 +300,8 @@ fun ForYouScreen(
                                         MangaActionButton(
                                             text = "Refresh picks",
                                             onClick = onRefresh,
-                                            containerColor = colors.red,
-                                            contentColor = colors.onRed,
-                                            hasShadow = false
+                                            containerColor = colors.primary,
+                                            contentColor = colors.onPrimary
                                         )
                                     }
                                 }
@@ -396,13 +395,13 @@ fun RateThreeAnimeCard(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .background(colors.red, RoundedCornerShape(10.dp)),
+                        .background(colors.primary, RoundedCornerShape(10.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.AutoAwesome,
                         contentDescription = null,
-                        tint = colors.onRed,
+                        tint = colors.onPrimary,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -422,14 +421,13 @@ fun RateThreeAnimeCard(
             MangaActionButton(
                 text = stringResource(R.string.find_an_anime),
                 onClick = onOpenSearch,
-                containerColor = colors.red,
-                contentColor = colors.onRed,
-                hasShadow = false,
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.Search,
                         contentDescription = null,
-                        tint = colors.onRed,
+                        tint = colors.onPrimary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -518,7 +516,7 @@ private fun ForYouSuggestionRowCard(
                         Text(
                             text = reason,
                             style = MaterialTheme.typography.labelMedium,
-                            color = colors.red,
+                            color = colors.primary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -626,7 +624,7 @@ private fun SuggestionsLoadingCard(
         ) {
             CircularProgressIndicator(
                 modifier = Modifier.size(26.dp),
-                color = colors.red,
+                color = colors.primary,
                 strokeWidth = 3.dp
             )
             Text(
@@ -659,7 +657,7 @@ private fun SuggestionsErrorCard(
             Icon(
                 imageVector = Icons.Rounded.WifiOff,
                 contentDescription = message,
-                tint = colors.red,
+                tint = colors.primary,
                 modifier = Modifier.size(32.dp)
             )
             Text(
@@ -671,15 +669,14 @@ private fun SuggestionsErrorCard(
             MangaActionButton(
                 text = "Tap to retry",
                 onClick = onRetry,
-                containerColor = colors.red,
-                contentColor = colors.onRed,
-                hasShadow = false,
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
                 modifier = Modifier.testTag("for_you_retry_button"),
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = null,
-                        tint = colors.onRed,
+                        tint = colors.onPrimary,
                         modifier = Modifier.size(18.dp)
                     )
                 }

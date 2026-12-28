@@ -143,7 +143,7 @@ fun MyListScreen(
                                 .padding(top = 48.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            CircularProgressIndicator(color = colors.red, strokeWidth = 3.dp)
+                            CircularProgressIndicator(color = colors.primary, strokeWidth = 3.dp)
                         }
                     }
                     uiState.shows.isEmpty() -> item(key = "empty") {
@@ -182,7 +182,7 @@ fun MyListScreen(
                 snackbarData = data,
                 containerColor = colors.invertedSurface,
                 contentColor = colors.onInvertedSurface,
-                actionColor = colors.red,
+                actionColor = colors.onInvertedSurface,
                 shape = RoundedCornerShape(14.dp)
             )
         }
@@ -329,7 +329,7 @@ private fun MyListSortRow(tab: MyListTab, sort: MyListSort, onSelectSort: (MyLis
                             onSelectSort(option)
                         },
                         trailingIcon = if (option == sort) {
-                            { Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = colors.red) }
+                            { Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = colors.primary) }
                         } else {
                             null
                         }
@@ -372,10 +372,9 @@ private fun MyListEmptyCard(
             MangaActionButton(
                 text = stringResource(R.string.find_an_anime),
                 onClick = onOpenSearch,
-                hasShadow = isWholeListEmpty,
                 modifier = Modifier.testTag("my_list_find_anime_button"),
                 leadingIcon = {
-                    Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.onRed, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(18.dp))
                 }
             )
             if (isWholeListEmpty) {
@@ -451,7 +450,7 @@ private fun MyListShowCard(
                         Icon(
                             imageVector = Icons.Rounded.Star,
                             contentDescription = "Your rating",
-                            tint = colors.red,
+                            tint = colors.primary,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(text = "$rating", style = MaterialTheme.typography.labelMedium, color = colors.text)

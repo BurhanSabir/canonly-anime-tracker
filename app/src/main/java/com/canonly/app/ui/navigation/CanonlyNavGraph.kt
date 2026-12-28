@@ -225,9 +225,6 @@ fun CanonlyApp(
                     onOpenAnimeDetail = { animeId ->
                         navController.navigate(CanonlyRoutes.animeDetail(animeId))
                     },
-                    onOpenWatchOrder = { animeId ->
-                        navController.navigate(CanonlyRoutes.watchOrder(animeId))
-                    },
                     onOpenForYou = {
                         navController.navigate(CanonlyRoutes.FOR_YOU)
                     },
@@ -247,9 +244,7 @@ fun CanonlyApp(
                     onSaveQuickRating = vm::saveQuickRating,
                     onSkipQuickRating = vm::skipQuickRating,
                     onSignInWithGoogle = vm::signInWithGoogle,
-                    onDismissSyncBanner = vm::dismissSyncBanner,
-                    onToggleNightMode = vm::toggleNightMode,
-                    modifier = Modifier.statusBarsPadding()
+                    onDismissSyncBanner = vm::dismissSyncBanner
                 )
             }
 
@@ -458,6 +453,7 @@ fun CanonlyApp(
                     onDismissMarkCompleted = vm::dismissMarkCompleted,
                     onSaveQuickRating = vm::saveQuickRating,
                     onSkipQuickRating = vm::skipQuickRating,
+                    onSetStoryOnly = vm::setStoryOnly,
                     onToggleBlockExpanded = vm::toggleBlockExpanded,
                     onOpenStatusSheet = vm::openStatusSheet,
                     onSaveWatchlistSheet = vm::saveWatchlistSheet,
@@ -519,10 +515,10 @@ private fun CanonlyBottomNavigationBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.surface)
+            .background(colors.background)
             .navigationBarsPadding()
     ) {
-        HorizontalDivider(color = colors.cardBorder, thickness = 2.dp)
+        HorizontalDivider(color = colors.lines, thickness = 1.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -550,27 +546,19 @@ private fun CanonlyBottomNavigationBar(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (selected) colors.red else Color.Transparent)
-                            .padding(horizontal = 14.dp, vertical = 5.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                            contentDescription = tab.label,
-                            tint = if (selected) colors.onRed else colors.text,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                        contentDescription = null,
+                        tint = if (selected) colors.text else colors.mutedText,
+                        modifier = Modifier.size(24.dp)
+                    )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = tab.label,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                         ),
-                        color = if (selected) colors.red else colors.text,
+                        color = if (selected) colors.text else colors.mutedText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

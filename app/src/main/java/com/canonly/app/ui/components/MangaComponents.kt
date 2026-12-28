@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -39,22 +37,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,80 +68,23 @@ import com.canonly.app.ui.theme.readableInk
 import com.canonly.app.ui.theme.DisplayFontFamily
 
 /**
- * Draws a crisp printed-manga hard offset ink shadow behind a rounded rectangle.
- */
-fun Modifier.mangaHardShadow(
-    shadowColor: Color,
-    cornerRadius: Dp = 16.dp,
-    offsetX: Dp = 4.dp,
-    offsetY: Dp = 4.dp
-): Modifier = drawBehind {
-    val radiusPx = cornerRadius.toPx()
-    drawRoundRect(
-        color = shadowColor,
-        topLeft = Offset(offsetX.toPx(), offsetY.toPx()),
-        size = size,
-        cornerRadius = CornerRadius(radiusPx, radiusPx)
-    )
-}
-
-/**
- * Draws a dashed ink border for folded filler / skippable recap panels.
- */
-fun Modifier.mangaDashedBorder(
-    color: Color,
-    strokeWidth: Dp = 1.5.dp,
-    cornerRadius: Dp = 16.dp
-): Modifier = drawWithContent {
-    drawContent() // First, or the card's own background would hide the dashes
-    val strokePx = strokeWidth.toPx()
-    val radiusPx = cornerRadius.toPx()
-    drawRoundRect(
-        color = color,
-        topLeft = Offset(strokePx / 2f, strokePx / 2f),
-        size = Size(size.width - strokePx, size.height - strokePx),
-        cornerRadius = CornerRadius(radiusPx, radiusPx),
-        style = Stroke(
-            width = strokePx,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f), 0f)
-        )
-    )
-}
-
-/**
- * Printed-manga framed card with thick ink border and optional hard offset shadow.
+ * Plain filled card with rounded corners.
  */
 @Composable
 fun MangaPanelCard(
     modifier: Modifier = Modifier,
     backgroundColor: Color = CanonlyTheme.colors.surface,
     borderColor: Color = CanonlyTheme.colors.cardBorder,
-    shadowColor: Color = CanonlyTheme.colors.shadow,
     cornerRadius: Dp = CanonlyTheme.spacing.cornerMd,
     borderWidth: Dp = CanonlyTheme.spacing.borderThick,
-    hasShadow: Boolean = false,
-    shadowOffset: Dp = CanonlyTheme.spacing.shadowOffset,
     onClick: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(CanonlyTheme.spacing.cardPadding),
     content: @Composable BoxScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(cornerRadius)
-    val shadowModifier = if (hasShadow) {
-        Modifier
-            .padding(end = shadowOffset, bottom = shadowOffset)
-            .mangaHardShadow(
-                shadowColor = shadowColor,
-                cornerRadius = cornerRadius,
-                offsetX = shadowOffset,
-                offsetY = shadowOffset
-            )
-    } else {
-        Modifier
-    }
 
     Surface(
         modifier = modifier
-            .then(shadowModifier)
             .then(
                 if (onClick != null) {
                     Modifier.defaultMinSize(minHeight = CanonlyTheme.spacing.minTouchTarget)
@@ -163,34 +103,20 @@ fun MangaPanelCard(
 }
 
 /**
- * Minimum 48dp accessible manga ink button with optional hard offset shadow.
+ * Button, at least 48dp high.
  */
 @Composable
 fun MangaActionButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    containerColor: Color = CanonlyTheme.colors.red,
-    contentColor: Color = CanonlyTheme.colors.onRed,
-    borderColor: Color = CanonlyTheme.colors.border,
-    hasShadow: Boolean = false,
+    containerColor: Color = CanonlyTheme.colors.primary,
+    contentColor: Color = CanonlyTheme.colors.onPrimary,
+    borderColor: Color = Color.Transparent,
     cornerRadius: Dp = 14.dp,
     enabled: Boolean = true,
     leadingIcon: (@Composable () -> Unit)? = null
 ) {
-    val shadowOffset = CanonlyTheme.spacing.shadowOffsetSmall
-    val shadowModifier = if (hasShadow) {
-        Modifier
-            .padding(end = shadowOffset, bottom = shadowOffset)
-            .mangaHardShadow(
-                shadowColor = CanonlyTheme.colors.shadow,
-                cornerRadius = cornerRadius,
-                offsetX = shadowOffset,
-                offsetY = shadowOffset
-            )
-    } else {
-        Modifier
-    }
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
@@ -199,12 +125,11 @@ fun MangaActionButton(
         enabled = enabled,
         interactionSource = interactionSource,
         modifier = modifier
-            .then(shadowModifier)
             .graphicsLayer {
-                // The button is pushed down onto its shadow while the finger is on it
-                val push = if (isPressed && hasShadow) shadowOffset.toPx() else 0f
-                translationX = push
-                translationY = push
+                // The button gives a little under the finger
+                val scale = if (isPressed) 0.97f else 1f
+                scaleX = scale
+                scaleY = scale
             }
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
         shape = RoundedCornerShape(cornerRadius),
@@ -234,83 +159,36 @@ fun MangaActionButton(
 }
 
 /**
- * Typographic color-block cover with manga diagonal speed-line hatch and halftone dot motif.
+ * Stands in for a cover that is loading or missing: the show's colour with its short name.
  * Strictly zero people or character art.
  */
 @Composable
-fun HatchedCoverBlock(
+fun CoverPlaceholder(
     monogram: String,
     accentColor: Color,
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 12.dp,
-    showHalftoneDots: Boolean = false,
-    monogramSize: TextUnit = 18.sp,
-    borderColor: Color = CanonlyTheme.colors.border,
-    borderWidth: Dp = 2.dp,
-    contentOnLight: Color = accentColor.readableInk(),
-    overlayTopEnd: (@Composable BoxScope.() -> Unit)? = null
+    monogramSize: TextUnit = 18.sp
 ) {
-    val shape = RoundedCornerShape(cornerRadius)
     val safeMonogram = monogram.take(3)
     Box(
         modifier = modifier
-            .clip(shape)
-            .background(accentColor)
-            .border(borderWidth, borderColor, shape)
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(Brush.verticalGradient(listOf(accentColor, lerp(accentColor, Color.Black, 0.55f))))
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val stripeStep = 10.dp.toPx()
-            val stripeColor = contentOnLight.copy(alpha = 0.13f)
-            clipRect {
-                var x = -size.height
-                while (x < size.width + size.height) {
-                    drawLine(
-                        color = stripeColor,
-                        start = Offset(x, size.height),
-                        end = Offset(x + size.height, 0f),
-                        strokeWidth = 3.dp.toPx()
-                    )
-                    x += stripeStep
-                }
-
-                if (showHalftoneDots) {
-                    val dotSpacing = 6.dp.toPx()
-                    val dotRadius = 1.4.dp.toPx()
-                    val startX = 10.dp.toPx()
-                    val startY = 10.dp.toPx()
-                    for (row in 0..4) {
-                        for (col in 0..4) {
-                            drawCircle(
-                                color = Color.White.copy(alpha = 0.45f),
-                                radius = dotRadius,
-                                center = Offset(
-                                    x = startX + col * dotSpacing,
-                                    y = startY + row * dotSpacing
-                                )
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
         if (safeMonogram.isNotEmpty()) {
             Text(
                 text = safeMonogram,
                 fontFamily = DisplayFontFamily,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = monogramSize,
-                color = contentOnLight,
+                color = Color.White,
                 maxLines = 1,
                 softWrap = false,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(horizontal = 6.dp, vertical = 5.dp)
             )
-        }
-
-        if (overlayTopEnd != null) {
-            overlayTopEnd()
         }
     }
 }
@@ -332,8 +210,8 @@ internal fun coverUrlForWidth(coverImageUrl: String?, widthPx: Float): String? {
 }
 
 /**
- * Printed-manga framed anime cover using Coil when an AniList cover URL is available.
- * HatchedCoverBlock is shown only until the image is ready, or when there is no image.
+ * Anime cover using Coil when an AniList cover URL is available.
+ * CoverPlaceholder is shown only until the image is ready, or when there is no image.
  */
 @Composable
 fun MangaCoverArtwork(
@@ -359,14 +237,12 @@ fun MangaCoverArtwork(
             .background(accentColor)
     ) {
         if (!isImageReady) {
-            HatchedCoverBlock(
+            CoverPlaceholder(
                 monogram = monogram,
                 accentColor = accentColor,
                 cornerRadius = cornerRadius,
                 monogramSize = monogramSize,
-                borderColor = Color.Transparent,
-                borderWidth = 0.dp,
-                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier.fillMaxSize()
             )
         }
         if (imageUrl != null) {
@@ -384,103 +260,97 @@ fun MangaCoverArtwork(
                 modifier = Modifier.fillMaxSize()
             )
         }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .border(borderWidth, borderColor, shape)
-        )
+        if (borderColor != Color.Transparent) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .border(borderWidth, borderColor, shape)
+            )
+        }
     }
 }
 
+/** A run of episodes in a row that are all story, or all filler and recap. */
+internal data class StoryMapPart(val first: Int, val last: Int, val isStory: Boolean)
+
+internal fun storyMapParts(episodes: List<Episode>): List<StoryMapPart> {
+    val parts = mutableListOf<StoryMapPart>()
+    episodes.forEachIndexed { index, episode ->
+        val isStory = episode.type == EpisodeType.CANON
+        val previous = parts.lastOrNull()
+        if (previous != null && previous.isStory == isStory) {
+            parts[parts.lastIndex] = previous.copy(last = index)
+        } else {
+            parts += StoryMapPart(index, index, isStory)
+        }
+    }
+    return parts
+}
+
 /**
- * Segmented filler map bar: solid ink for Canon episodes, halftone dot pattern for Filler/Recap.
+ * The whole series as one line. Story is a tall block and filler is a thin line, so the two can
+ * be told apart by shape and not only by shade. A label marks the next episode.
  */
 @Composable
 fun FillerMapBar(
     episodes: List<Episode>,
     modifier: Modifier = Modifier,
-    height: Dp = 26.dp,
-    cornerRadius: Dp = 10.dp
+    height: Dp = 20.dp,
+    nextEpisode: Int? = null
 ) {
-    val inkColor = CanonlyTheme.colors.text
-    val paperColor = CanonlyTheme.colors.surface
-    val borderColor = CanonlyTheme.colors.border
-    val fillerDotColor = CanonlyTheme.colors.mutedText
+    val colors = CanonlyTheme.colors
+    val parts = remember(episodes) { storyMapParts(episodes) }
+    val nextIndex = remember(episodes, nextEpisode) { episodes.indexOfFirst { it.number == nextEpisode } }
+    val textMeasurer = rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.labelMedium.copy(color = colors.text)
+    val label = remember(nextIndex, nextEpisode, labelStyle) {
+        if (nextIndex < 0) null else textMeasurer.measure("Episode $nextEpisode", labelStyle)
+    }
+    val labelSpace = if (label == null) 0.dp else with(LocalDensity.current) { label.size.height.toDp() + 6.dp }
+    val storyCount = episodes.count { it.type == EpisodeType.CANON }
 
-    Box(
+    Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(height)
-            .clip(RoundedCornerShape(cornerRadius))
-            .background(paperColor)
-            .border(1.5.dp, borderColor, RoundedCornerShape(cornerRadius))
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            if (episodes.isEmpty()) return@Canvas
-            val total = episodes.size.toFloat()
-            val segWidth = size.width / total
-
-            // Group consecutive episodes of same canon/non-canon status for crisp rendering
-            var startIdx = 0
-            while (startIdx < episodes.size) {
-                val isCanon = episodes[startIdx].type == EpisodeType.CANON
-                var endIdx = startIdx + 1
-                while (endIdx < episodes.size && (episodes[endIdx].type == EpisodeType.CANON) == isCanon) {
-                    endIdx++
-                }
-                val left = startIdx * segWidth
-                val width = (endIdx - startIdx) * segWidth
-
-                if (isCanon) {
-                    drawRect(
-                        color = inkColor,
-                        topLeft = Offset(left, 0f),
-                        size = Size(width + 0.5f, size.height)
-                    )
-                } else {
-                    drawRect(
-                        color = paperColor,
-                        topLeft = Offset(left, 0f),
-                        size = Size(width, size.height)
-                    )
-                    // Halftone dot grid inside filler block
-                    clipRect(left = left, top = 0f, right = left + width, bottom = size.height) {
-                        val step = 5.dp.toPx()
-                        val dotR = 1.2.dp.toPx()
-                        var y = step * 0.6f
-                        while (y < size.height) {
-                            var x = left + step * 0.5f
-                            while (x < left + width) {
-                                drawCircle(
-                                    color = fillerDotColor,
-                                    radius = dotR,
-                                    center = Offset(x, y)
-                                )
-                                x += step
-                            }
-                            y += step
-                        }
-                    }
-                    // Subtle vertical ink divider
-                    if (left > 0f) {
-                        drawLine(
-                            color = borderColor,
-                            start = Offset(left, 0f),
-                            end = Offset(left, size.height),
-                            strokeWidth = 1.5.dp.toPx()
-                        )
-                    }
-                    if (left + width < size.width) {
-                        drawLine(
-                            color = borderColor,
-                            start = Offset(left + width, 0f),
-                            end = Offset(left + width, size.height),
-                            strokeWidth = 1.5.dp.toPx()
-                        )
-                    }
-                }
-                startIdx = endIdx
+            .height(height + labelSpace)
+            .semantics {
+                contentDescription = "$storyCount story episodes and ${episodes.size - storyCount} filler or recap episodes"
             }
+    ) {
+        if (episodes.isEmpty()) return@Canvas
+        val top = labelSpace.toPx()
+        val barHeight = height.toPx()
+        val thin = 6.dp.toPx()
+        val gap = 2.dp.toPx()
+        val smallest = 3.dp.toPx()
+        val step = size.width / episodes.size
+
+        fun block(from: Int, until: Int, isStory: Boolean, color: Color) {
+            val width = ((until - from) * step - gap).coerceAtLeast(smallest)
+            val left = (from * step).coerceAtMost(size.width - width)
+            val blockHeight = if (isStory) barHeight else thin
+            val radius = if (isStory) 3.dp.toPx() else thin / 2
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(left, top + (barHeight - blockHeight) / 2),
+                size = Size(width, blockHeight),
+                cornerRadius = CornerRadius(minOf(radius, width / 2))
+            )
+        }
+
+        // Filler first, so a single story episode is never hidden behind it
+        parts.filterNot { it.isStory }.forEach { block(it.first, it.last + 1, false, colors.border) }
+        parts.filter { it.isStory }.forEach { part ->
+            // Bright up to the next episode, softer after it
+            val split = if (nextIndex < 0) part.last + 1 else (nextIndex + 1).coerceIn(part.first, part.last + 1)
+            if (split > part.first) block(part.first, split, true, colors.text)
+            if (split <= part.last) block(split, part.last + 1, true, colors.mutedText)
+        }
+
+        if (label != null) {
+            val center = (nextIndex + 0.5f) * step
+            val left = (center - label.size.width / 2f).coerceIn(0f, (size.width - label.size.width).coerceAtLeast(0f))
+            drawText(label, topLeft = Offset(left, 0f))
         }
     }
 }
@@ -499,19 +369,18 @@ fun EpisodeTypeBadgeIcon(
     val colors = CanonlyTheme.colors
     val shape = RoundedCornerShape(10.dp)
 
-    val (bgColor, fgColor, borderColor) = when {
-        type != EpisodeType.CANON -> Triple(colors.fillerBadgeBg, colors.fillerBadgeFg, colors.cardBorder)
-        isUpNext -> Triple(accentColor, accentColor.readableInk(), colors.border)
-        isWatched -> Triple(colors.canonBadgeBg, colors.canonBadgeFg, colors.border)
-        else -> Triple(colors.surface, colors.text, colors.cardBorder)
+    val (bgColor, fgColor) = when {
+        type != EpisodeType.CANON -> colors.surfaceMuted to colors.mutedText
+        isUpNext -> accentColor to accentColor.readableInk()
+        isWatched -> colors.invertedSurface to colors.onInvertedSurface
+        else -> colors.surfaceMuted to colors.text
     }
 
     Box(
         modifier = modifier
             .size(34.dp)
             .clip(shape)
-            .background(bgColor)
-            .border(1.5.dp, borderColor, shape),
+            .background(bgColor),
         contentAlignment = Alignment.Center
     ) {
         if (type == EpisodeType.CANON) {
@@ -560,7 +429,7 @@ fun DayNightToggleButton(
             Icon(
                 imageVector = if (isNightMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
                 contentDescription = if (isNightMode) "Switch to Day mode" else "Switch to Night mode",
-                tint = if (isNightMode) colors.red else colors.text,
+                tint = if (isNightMode) colors.primary else colors.text,
                 modifier = Modifier.size(18.dp)
             )
             if (!compact) {
@@ -577,48 +446,41 @@ fun DayNightToggleButton(
     }
 }
 
-/** Logo and AnimeBot tiles sit slightly crooked, like a stamp on paper. */
-const val LOGO_TILT_DEGREES = -5f
-
 /**
- * Largest poster size at which a title fits: long titles get smaller, and no word is cut in half.
+ * Largest size at which a title fits: long titles get smaller, and no word is cut in half.
  */
-internal fun posterTitleSize(title: String, availableWidth: Dp): TextUnit {
+internal fun posterTitleSize(title: String, availableWidth: Dp, largest: Float = 32f): TextUnit {
     val longestWord = title.split(' ').maxOf { it.length }.coerceAtLeast(1)
-    val byWord = availableWidth.value / (longestWord * POSTER_LETTER_WIDTH)
-    val byLength = when {
-        title.length <= 16 -> 32f
-        title.length <= 30 -> 25f
-        title.length <= 50 -> 20f
-        else -> 17f
+    val byWord = availableWidth.value / (longestWord * TITLE_LETTER_WIDTH)
+    val byLength = largest * when {
+        title.length <= 16 -> 1f
+        title.length <= 30 -> 0.78f
+        title.length <= 50 -> 0.62f
+        else -> 0.53f
     }
-    return minOf(byWord, byLength).coerceIn(15f, 32f).sp
+    return minOf(byWord, byLength).coerceIn(15f, largest).sp
 }
 
-// Average letter width of the display font, as a part of its size
-private const val POSTER_LETTER_WIDTH = 0.72f
+// Average letter width of the title font, as a part of its size
+private const val TITLE_LETTER_WIDTH = 0.64f
 
-/**
- * Printed-manga Canonly logo mark (red square with bold C).
- */
+/** The Canonly mark: a C in a rounded square. */
 @Composable
 fun CanonlyLogoBadge(modifier: Modifier = Modifier) {
     val colors = CanonlyTheme.colors
     Box(
         modifier = modifier
             .size(36.dp)
-            .rotate(LOGO_TILT_DEGREES)
             .clip(RoundedCornerShape(10.dp))
-            .background(colors.red)
-            .border(2.dp, colors.border, RoundedCornerShape(10.dp)),
+            .background(colors.primary),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = "C",
             fontFamily = DisplayFontFamily,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = 18.sp,
-            color = colors.onRed
+            fontSize = 20.sp,
+            color = colors.onPrimary
         )
     }
 }

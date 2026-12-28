@@ -108,7 +108,6 @@ fun AboutScreen(
                             modifier = Modifier
                                 .size(48.dp)
                                 .testTag("about_back_button"),
-                            hasShadow = false,
                             cornerRadius = 14.dp,
                             contentPadding = PaddingValues(0.dp),
                             onClick = onBack
@@ -319,7 +318,7 @@ private fun AboutActionRow(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = colors.red,
+                tint = colors.primary,
                 modifier = Modifier.size(20.dp)
             )
             Column(

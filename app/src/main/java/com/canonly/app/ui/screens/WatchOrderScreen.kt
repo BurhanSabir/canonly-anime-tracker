@@ -70,7 +70,6 @@ import com.canonly.app.ui.components.ConfirmAddAllToWatchDialog
 import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaPanelCard
 import com.canonly.app.ui.components.posterTitleSize
-import com.canonly.app.ui.components.mangaDashedBorder
 import com.canonly.app.ui.theme.CanonlyTheme
 import com.canonly.app.ui.theme.PrintInk
 import com.canonly.app.ui.theme.readableInk
@@ -97,7 +96,7 @@ fun WatchOrderScreen(
 ) {
     val colors = CanonlyTheme.colors
     val spacing = CanonlyTheme.spacing
-    val headerAccent = uiState.accentColor ?: colors.red
+    val headerAccent = uiState.accentColor ?: colors.primary
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(events) {
@@ -138,8 +137,7 @@ fun WatchOrderScreen(
                         MangaPanelCard(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("watch_order_blocked_card"),
-                            shadowOffset = 4.dp
+                                .testTag("watch_order_blocked_card")
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -151,7 +149,7 @@ fun WatchOrderScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Shield,
                                     contentDescription = "Blocked title",
-                                    tint = colors.red,
+                                    tint = colors.primary,
                                     modifier = Modifier.size(36.dp)
                                 )
                                 Text(
@@ -180,8 +178,7 @@ fun WatchOrderScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         MangaPanelCard(
-                            modifier = Modifier.testTag("watch_order_loading_card"),
-                            shadowOffset = 4.dp
+                            modifier = Modifier.testTag("watch_order_loading_card")
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -227,7 +224,7 @@ fun WatchOrderScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.WifiOff,
                                     contentDescription = uiState.errorMessage,
-                                    tint = colors.red,
+                                    tint = colors.primary,
                                     modifier = Modifier.size(36.dp)
                                 )
                                 Text(
@@ -239,15 +236,14 @@ fun WatchOrderScreen(
                                 MangaActionButton(
                                     text = "Tap to retry",
                                     onClick = onRetry,
-                                    containerColor = colors.red,
-                                    contentColor = colors.onRed,
-                                    hasShadow = false,
+                                    containerColor = colors.primary,
+                                    contentColor = colors.onPrimary,
                                     modifier = Modifier.testTag("watch_order_retry_button"),
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.Rounded.Refresh,
                                             contentDescription = null,
-                                            tint = colors.onRed,
+                                            tint = colors.onPrimary,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -268,8 +264,7 @@ fun WatchOrderScreen(
                         MangaPanelCard(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("watch_order_standalone_card"),
-                            shadowOffset = 4.dp
+                                .testTag("watch_order_standalone_card")
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -299,7 +294,6 @@ fun WatchOrderScreen(
                                 MangaActionButton(
                                     text = stringResource(R.string.ask_animebot),
                                     onClick = onAskBot,
-                                    hasShadow = false,
                                     modifier = Modifier.testTag("watch_order_ask_bot_button")
                                 )
                             }
@@ -506,7 +500,6 @@ fun WatchOrderScreen(
                                     containerColor = colors.surface,
                                     contentColor = colors.text,
                                     borderColor = colors.border,
-                                    hasShadow = false,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("watch_order_add_all_button"),
@@ -533,7 +526,6 @@ fun WatchOrderScreen(
                                 enabled = uiState.continueTargetAnimeId != null || uiState.anime != null,
                                 containerColor = headerAccent,
                                 contentColor = continueFg,
-                                hasShadow = true,
                                 borderColor = colors.border,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -784,7 +776,6 @@ private fun TimelineOrderRow(
                             .testTag("order_step_${entry.id}"),
                         backgroundColor = accentColor,
                         borderColor = colors.border,
-                        hasShadow = true,
                         onClick = onClick,
                         contentPadding = PaddingValues(12.dp)
                     ) {
@@ -808,7 +799,6 @@ private fun TimelineOrderRow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 60.dp)
-                            .mangaDashedBorder(colors.cardBorder, strokeWidth = 2.dp, cornerRadius = 16.dp)
                             .testTag("order_step_${entry.id}"),
                         shape = RoundedCornerShape(16.dp),
                         color = colors.background
@@ -847,7 +837,7 @@ private fun TimelineOrderRow(
                             badgeText = entry.kind.badgeLabel,
                             titleColor = colors.text,
                             subtitleColor = colors.mutedText,
-                            noteColor = colors.red,
+                            noteColor = colors.primary,
                             badgeBg = colors.surfaceMuted,
                             badgeFg = colors.text,
                             badgeBorder = Color.Transparent

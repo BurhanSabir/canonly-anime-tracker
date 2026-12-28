@@ -52,7 +52,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -71,8 +70,7 @@ import com.canonly.app.model.BotSender
 import com.canonly.app.model.WatchStatus
 import com.canonly.app.ui.components.ConfirmRemoveFromListDialog
 import com.canonly.app.ui.components.FillerMapBar
-import com.canonly.app.ui.components.HatchedCoverBlock
-import com.canonly.app.ui.components.LOGO_TILT_DEGREES
+import com.canonly.app.ui.components.CoverPlaceholder
 import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.MangaPanelCard
@@ -154,16 +152,15 @@ fun AnimeBotScreen(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .rotate(LOGO_TILT_DEGREES)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(colors.red)
+                            .background(colors.primary)
                             .border(spacing.borderThick, colors.cardBorder, RoundedCornerShape(12.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ChatBubbleOutline,
                             contentDescription = "AnimeBot icon",
-                            tint = colors.onRed,
+                            tint = colors.onPrimary,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -321,7 +318,7 @@ fun AnimeBotScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Bedtime,
                                     contentDescription = stringResource(R.string.bot_resting_title),
-                                    tint = colors.red,
+                                    tint = colors.primary,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -395,7 +392,7 @@ fun AnimeBotScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Schedule,
                                 contentDescription = null,
-                                tint = colors.red,
+                                tint = colors.primary,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
@@ -503,7 +500,7 @@ fun AnimeBotScreen(
                                     }
                                 ),
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.text),
-                                cursorBrush = SolidColor(colors.red),
+                                cursorBrush = SolidColor(colors.primary),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("bot_input_field")
@@ -519,7 +516,7 @@ fun AnimeBotScreen(
                             .size(50.dp)
                             .testTag("bot_send_button"),
                         shape = RoundedCornerShape(14.dp),
-                        color = if (canSendDraft) colors.red else colors.surfaceMuted,
+                        color = if (canSendDraft) colors.primary else colors.surfaceMuted,
                         border = BorderStroke(
                             spacing.borderThick,
                             if (canSendDraft) colors.border else colors.lines
@@ -536,7 +533,7 @@ fun AnimeBotScreen(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                                     contentDescription = "Send question to AnimeBot",
-                                    tint = if (canSendDraft) colors.onRed else colors.mutedText,
+                                    tint = if (canSendDraft) colors.onPrimary else colors.mutedText,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -616,7 +613,6 @@ private fun BotThinkingBubble() {
         modifier = Modifier
             .fillMaxWidth()
             .testTag("bot_thinking_indicator"),
-        hasShadow = false,
         contentPadding = PaddingValues(14.dp)
     ) {
         Row(
@@ -625,7 +621,7 @@ private fun BotThinkingBubble() {
         ) {
             CircularProgressIndicator(
                 modifier = Modifier.size(18.dp),
-                color = colors.red,
+                color = colors.primary,
                 strokeWidth = 2.dp
             )
             Text(
@@ -668,8 +664,7 @@ private fun BotMessageBubble(
     } else {
         MangaPanelCard(
             modifier = Modifier.fillMaxWidth(),
-            borderColor = if (message.isError) colors.red else colors.border,
-            hasShadow = !message.isError,
+            borderColor = if (message.isError) colors.danger else Color.Transparent,
             contentPadding = PaddingValues(14.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -681,7 +676,7 @@ private fun BotMessageBubble(
                         Icon(
                             imageVector = Icons.Rounded.ErrorOutline,
                             contentDescription = "AnimeBot error notice",
-                            tint = colors.red,
+                            tint = colors.primary,
                             modifier = Modifier
                                 .padding(top = 2.dp)
                                 .size(18.dp)
@@ -734,8 +729,7 @@ private fun BotMessageBubble(
                             if (sampleAnime != null) {
                                 FillerMapBar(
                                     episodes = sampleAnime.episodes,
-                                    height = 18.dp,
-                                    cornerRadius = 8.dp
+                                    height = 18.dp
                                 )
                             }
                             Row(
@@ -792,7 +786,7 @@ private fun BotMessageBubble(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    HatchedCoverBlock(
+                                    CoverPlaceholder(
                                         monogram = "",
                                         accentColor = rec.accentColor,
                                         cornerRadius = 8.dp,

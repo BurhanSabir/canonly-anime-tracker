@@ -1,10 +1,8 @@
 package com.canonly.app
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
@@ -82,6 +80,12 @@ class ScreenGalleryTest {
     @get:Rule
     val compose = createComposeRule()
 
+    private companion object {
+        val COVER_BY_ID = mapOf(
+            "hunter_x_hunter" to 0, "naruto" to 1, "one_piece" to 2, "frieren" to 3, "jujutsu_kaisen" to 4, "attack_on_titan" to 5
+        )
+    }
+
     private val catalog = SampleAnimeRepository.buildSeedCatalog().map {
         it.copy(coverImageUrl = "https://covers.test/${it.id}", averageScore = 84)
     }
@@ -105,7 +109,8 @@ class ScreenGalleryTest {
             ImageLoader.Builder(context).components {
                 add(object : Interceptor {
                     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
-                        val seed = chain.request.data.toString().hashCode()
+                        val url = chain.request.data.toString()
+                        val seed = COVER_BY_ID.entries.firstOrNull { url.endsWith(it.key) }?.value ?: url.hashCode()
                         return SuccessResult(
                             drawable = BitmapDrawable(context.resources, drawnCover(seed)),
                             request = chain.request,
@@ -117,20 +122,10 @@ class ScreenGalleryTest {
         )
     }
 
+    /** Landscapes drawn for these tests, in the size of a real AniList cover. */
     private fun drawnCover(seed: Int): Bitmap {
-        val hue = (seed and 0xFFFF) % 360f
-        val bitmap = Bitmap.createBitmap(230, 325, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val top = android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.55f, 0.95f))
-        val bottom = android.graphics.Color.HSVToColor(floatArrayOf((hue + 70f) % 360f, 0.7f, 0.35f))
-        canvas.drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, 90f, 325f, top, bottom, Shader.TileMode.CLAMP) })
-        val shape = Paint(Paint.ANTI_ALIAS_FLAG)
-        shape.color = android.graphics.Color.HSVToColor(200, floatArrayOf((hue + 180f) % 360f, 0.5f, 1f))
-        canvas.drawCircle(150f, 95f, 52f, shape)
-        shape.color = android.graphics.Color.argb(190, 20, 18, 24)
-        canvas.drawOval(20f, 190f, 210f, 420f, shape)
-        canvas.drawCircle(115f, 175f, 48f, shape)
-        return bitmap
+        val index = Math.floorMod(seed, 6)
+        return checkNotNull(javaClass.getResourceAsStream("/covers/cover$index.jpg")).use(BitmapFactory::decodeStream)
     }
 
     private fun shoot(name: String, fontScale: Float = 1f, content: @Composable (night: Boolean) -> Unit) {
@@ -204,8 +199,8 @@ class ScreenGalleryTest {
     private fun Home(night: Boolean) {
         HomeScreen(
             uiState = HomeUiState(
-                heroAnime = watched("hunter_x_hunter", 75),
-                secondaryWatching = listOf(watched("naruto", 135), watched("attack_on_titan", 9)),
+                heroAnime = watched("naruto", 141),
+                secondaryWatching = listOf(watched("hunter_x_hunter", 75), watched("attack_on_titan", 9), watched("one_piece", 400)),
                 isListEmpty = false, hasAnyWatchlistEntries = true, isNewUserForSuggestions = false,
                 forYouItems = listOf(
                     rec("fma_brotherhood", "Because you liked Naruto"),
@@ -215,11 +210,11 @@ class ScreenGalleryTest {
                 airingPreviewDays = week.filter { it.entries.isNotEmpty() },
                 skippableEpisodeCount = 93, skippableHours = 35, preferences = prefs(night)
             ),
-            events = emptyFlow(), onOpenSearch = {}, onOpenCalendar = {}, onOpenAnimeDetail = {}, onOpenWatchOrder = {},
+            events = emptyFlow(), onOpenSearch = {}, onOpenCalendar = {}, onOpenAnimeDetail = {},
             onMarkNextWatched = {}, onUndoProgress = {}, onConfirmMarkCompleted = {}, onDismissMarkCompleted = {},
             onToggleSkipFiller = {}, onOpenWatchlistSheet = {}, onSaveWatchlistSheet = { _, _, _ -> },
             onRequestRemoveFromSheet = {}, onConfirmRemoveFromSheet = {}, onDismissRemoveConfirm = {},
-            onDismissWatchlistSheet = {}, onSignInWithGoogle = {}, onDismissSyncBanner = {}, onToggleNightMode = {}
+            onDismissWatchlistSheet = {}, onSignInWithGoogle = {}, onDismissSyncBanner = {}
         )
     }
 
@@ -230,16 +225,25 @@ class ScreenGalleryTest {
                 popularThisSeason = listOf("frieren", "haikyuu", "one_piece").map { rec(it, null) },
                 airingPreviewDays = week.filter { it.entries.isNotEmpty() }, preferences = prefs(night)
             ),
-            events = emptyFlow(), onOpenSearch = {}, onOpenCalendar = {}, onOpenAnimeDetail = {}, onOpenWatchOrder = {},
+            events = emptyFlow(), onOpenSearch = {}, onOpenCalendar = {}, onOpenAnimeDetail = {},
             onMarkNextWatched = {}, onUndoProgress = {}, onConfirmMarkCompleted = {}, onDismissMarkCompleted = {},
             onToggleSkipFiller = {}, onOpenWatchlistSheet = {}, onSaveWatchlistSheet = { _, _, _ -> },
             onRequestRemoveFromSheet = {}, onConfirmRemoveFromSheet = {}, onDismissRemoveConfirm = {},
-            onDismissWatchlistSheet = {}, onSignInWithGoogle = {}, onDismissSyncBanner = {}, onToggleNightMode = {}
+            onDismissWatchlistSheet = {}, onSignInWithGoogle = {}, onDismissSyncBanner = {}
         )
     }
 
     @Test
-    fun detail() = shoot("3_detail") { night -> Detail(watched("naruto", 134), night) }
+    fun detail() = shoot("3_detail") { night -> Detail(watched("naruto", 141), night) }
+
+    /** A taller window, so the parts below the first screen can be looked at too. */
+    @Test
+    @Config(sdk = [36], qualifiers = "w360dp-h1700dp-xhdpi")
+    fun homeFullPage() = shoot("16_home_full") { night -> Home(night) }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w360dp-h1300dp-xhdpi")
+    fun detailFullPage() = shoot("17_detail_full") { night -> Detail(watched("naruto", 141), night) }
 
     @Test
     fun detailWithoutGuide() = shoot("4_detail_no_guide") { night ->
@@ -255,10 +259,10 @@ class ScreenGalleryTest {
     private fun Detail(anime: Anime, night: Boolean) {
         val rows = if (anime.hasFillerGuide) {
             listOf(
-                EpisodeDisplayRow.SingleEpisode(anime.episodes[133], isUpNext = false),
-                EpisodeDisplayRow.SingleEpisode(anime.episodes[134], isUpNext = true),
+                EpisodeDisplayRow.SingleEpisode(anime.episodes[134], isUpNext = false),
                 EpisodeDisplayRow.FoldedFillerBlock(136, 141, anime.episodes.subList(135, 141)),
-                EpisodeDisplayRow.SingleEpisode(anime.episodes[141], isUpNext = false)
+                EpisodeDisplayRow.SingleEpisode(anime.episodes[141], isUpNext = true),
+                EpisodeDisplayRow.FoldedFillerBlock(143, 219, anime.episodes.subList(142, 219))
             )
         } else {
             emptyList()

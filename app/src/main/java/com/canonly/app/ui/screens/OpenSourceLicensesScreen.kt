@@ -87,7 +87,6 @@ fun OpenSourceLicensesScreen(
                             modifier = Modifier
                                 .size(48.dp)
                                 .testTag("licenses_back_button"),
-                            hasShadow = false,
                             cornerRadius = 14.dp,
                             contentPadding = PaddingValues(0.dp),
                             onClick = onBack
@@ -155,7 +154,7 @@ fun OpenSourceLicensesScreen(
                             Text(
                                 text = lib.url,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = colors.red
+                                color = colors.primary
                             )
                         }
                         Icon(

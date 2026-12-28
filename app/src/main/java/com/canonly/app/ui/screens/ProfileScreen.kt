@@ -352,7 +352,7 @@ fun ProfileScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.NotificationsActive,
                                             contentDescription = stringResource(R.string.send_test_notification),
-                                            tint = colors.red,
+                                            tint = colors.primary,
                                             modifier = Modifier.size(20.dp)
                                         )
                                         Column(modifier = Modifier.weight(1f)) {
@@ -389,7 +389,7 @@ fun ProfileScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.Download,
                                         contentDescription = stringResource(R.string.import_my_list_title),
-                                        tint = colors.red,
+                                        tint = colors.primary,
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
@@ -418,7 +418,7 @@ fun ProfileScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Shield,
                                     contentDescription = "Hentai & Ecchi blocked",
-                                    tint = colors.red,
+                                    tint = colors.primary,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Text(
@@ -446,7 +446,7 @@ fun ProfileScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.Info,
                                         contentDescription = null,
-                                        tint = colors.red,
+                                        tint = colors.primary,
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
@@ -492,14 +492,14 @@ fun ProfileScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.DeleteForever,
                                             contentDescription = stringResource(R.string.delete_account),
-                                            tint = colors.red,
+                                            tint = colors.danger,
                                             modifier = Modifier.size(22.dp)
                                         )
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = stringResource(R.string.delete_account),
                                                 style = MaterialTheme.typography.titleMedium,
-                                                color = colors.red
+                                                color = colors.danger
                                             )
                                             Text(
                                                 text = "Erase your account, cloud backup and list on this phone",
@@ -650,14 +650,14 @@ private fun AccountSyncCard(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(colors.red.copy(alpha = 0.14f))
+                            .background(colors.primary.copy(alpha = 0.14f))
                             .border(1.5.dp, colors.cardBorder, RoundedCornerShape(12.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = syncIcon,
                             contentDescription = syncLabel,
-                            tint = colors.red,
+                            tint = colors.primary,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -694,7 +694,6 @@ private fun AccountSyncCard(
                             enabled = !isBusy,
                             containerColor = colors.background,
                             contentColor = colors.text,
-                            hasShadow = false,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("profile_retry_sync_button")
@@ -706,7 +705,6 @@ private fun AccountSyncCard(
                         enabled = !isBusy,
                         containerColor = colors.surface,
                         contentColor = colors.text,
-                        hasShadow = false,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("profile_sign_out_button"),
@@ -805,7 +803,7 @@ private fun SettingsSwitchRow(
                 modifier = Modifier.testTag(testTag),
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = Color.White,
-                    checkedTrackColor = colors.red,
+                    checkedTrackColor = colors.primary,
                     checkedBorderColor = colors.border,
                     uncheckedThumbColor = colors.text,
                     uncheckedTrackColor = colors.surfaceMuted,

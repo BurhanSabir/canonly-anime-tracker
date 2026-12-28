@@ -64,7 +64,6 @@ import com.canonly.app.notifications.CanonlyNotifier
 import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.MangaPanelCard
-import com.canonly.app.ui.components.mangaHardShadow
 import com.canonly.app.ui.theme.CanonlyTheme
 import com.canonly.app.ui.theme.DisplayFontFamily
 import com.canonly.app.ui.viewmodel.CalendarUiState
@@ -233,8 +232,7 @@ fun CalendarScreen(
                         MangaPanelCard(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("calendar_loading_card"),
-                            shadowOffset = 4.dp
+                                .testTag("calendar_loading_card")
                         ) {
                             Row(
                                 modifier = Modifier
@@ -245,7 +243,7 @@ fun CalendarScreen(
                             ) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(24.dp),
-                                    color = colors.red,
+                                    color = colors.primary,
                                     strokeWidth = 3.dp
                                 )
                                 Text(
@@ -276,7 +274,7 @@ fun CalendarScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.WifiOff,
                                     contentDescription = uiState.errorMessage,
-                                    tint = colors.red,
+                                    tint = colors.primary,
                                     modifier = Modifier.size(32.dp)
                                 )
                                 Text(
@@ -288,15 +286,14 @@ fun CalendarScreen(
                                 MangaActionButton(
                                     text = "Tap to retry",
                                     onClick = onRetry,
-                                    containerColor = colors.red,
-                                    contentColor = colors.onRed,
-                                    hasShadow = false,
+                                    containerColor = colors.primary,
+                                    contentColor = colors.onPrimary,
                                     modifier = Modifier.testTag("calendar_retry_button"),
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.Rounded.Refresh,
                                             contentDescription = null,
-                                            tint = colors.onRed,
+                                            tint = colors.onPrimary,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -340,9 +337,8 @@ fun CalendarScreen(
                                 MangaActionButton(
                                     text = stringResource(R.string.calendar_switch_all_airing),
                                     onClick = { onSelectFilterMode(CalendarFilterMode.ALL_AIRING) },
-                                    containerColor = colors.red,
-                                    contentColor = colors.onRed,
-                                    hasShadow = false,
+                                    containerColor = colors.primary,
+                                    contentColor = colors.onPrimary,
                                     modifier = Modifier.testTag("calendar_switch_all_airing_button")
                                 )
                             }
@@ -368,7 +364,7 @@ fun CalendarScreen(
                             Text(
                                 text = "${selectedDay.entries.size} new episode${if (selectedDay.entries.size == 1) "" else "s"}",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = colors.red,
+                                color = colors.primary,
                                 maxLines = 1,
                                 softWrap = false
                             )
@@ -413,7 +409,6 @@ fun CalendarScreen(
                                             onClick = { onSelectFilterMode(CalendarFilterMode.ALL_AIRING) },
                                             containerColor = colors.invertedSurface,
                                             contentColor = colors.onInvertedSurface,
-                                            hasShadow = false,
                                             modifier = Modifier.testTag("calendar_day_switch_all_button")
                                         )
                                     }
@@ -475,23 +470,13 @@ private fun WeekDayChip(
     val shape = RoundedCornerShape(12.dp)
     val borderColor = when {
         isSelected -> colors.border
-        day.isToday -> colors.red
+        day.isToday -> colors.primary
         else -> colors.cardBorder
     }
-
-    // Only the chosen day stands up from the page
-    val shadowColor = if (isSelected) colors.red else Color.Transparent
 
     Surface(
         onClick = onClick,
         modifier = modifier
-            .padding(end = 2.dp, bottom = 3.dp)
-            .mangaHardShadow(
-                shadowColor = shadowColor,
-                cornerRadius = 12.dp,
-                offsetX = 3.dp,
-                offsetY = 3.dp
-            )
             .defaultMinSize(minHeight = 68.dp)
             .testTag("calendar_day_${day.id}"),
         shape = shape,
@@ -592,7 +577,7 @@ private fun AiringEntryCard(
                         .size(48.dp)
                         .testTag("reminder_bell_${entry.id}"),
                     shape = RoundedCornerShape(14.dp),
-                    color = if (entry.reminderEnabled) colors.red else colors.surfaceMuted,
+                    color = if (entry.reminderEnabled) colors.primary else colors.surfaceMuted,
                     border = BorderStroke(CanonlyTheme.spacing.borderThick, colors.cardBorder)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -607,7 +592,7 @@ private fun AiringEntryCard(
                             } else {
                                 "Notifications muted for ${entry.title}"
                             },
-                            tint = if (entry.reminderEnabled) colors.onRed else colors.text,
+                            tint = if (entry.reminderEnabled) colors.onPrimary else colors.text,
                             modifier = Modifier.size(22.dp)
                         )
                     }

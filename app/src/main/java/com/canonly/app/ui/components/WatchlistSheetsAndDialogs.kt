@@ -149,7 +149,7 @@ fun WatchlistStatusBottomSheet(
                     Text(
                         text = if (existingEntry != null) "Update My List" else "Add to My List",
                         style = MaterialTheme.typography.labelLarge,
-                        color = colors.red
+                        color = colors.primary
                     )
                     Text(
                         text = target.title,
@@ -252,7 +252,7 @@ fun WatchlistStatusBottomSheet(
                         Text(
                             text = "Max aired: Ep ${target.maxAiredEpisode}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = colors.red
+                            color = colors.primary
                         )
                     }
                 }
@@ -260,7 +260,6 @@ fun WatchlistStatusBottomSheet(
                 MangaPanelCard(
                     modifier = Modifier.fillMaxWidth(),
                     backgroundColor = colors.background,
-                    hasShadow = false,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(
                         horizontal = 12.dp,
                         vertical = 10.dp
@@ -344,7 +343,7 @@ fun WatchlistStatusBottomSheet(
                                                 color = colors.text,
                                                 textAlign = TextAlign.Center
                                             ),
-                                            cursorBrush = SolidColor(colors.red),
+                                            cursorBrush = SolidColor(colors.primary),
                                             modifier = Modifier
                                                 .width(52.dp)
                                                 .testTag("sheet_ep_input")
@@ -412,7 +411,7 @@ fun WatchlistStatusBottomSheet(
                         Icon(
                             imageVector = Icons.Rounded.Star,
                             contentDescription = null,
-                            tint = colors.red,
+                            tint = colors.primary,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
@@ -436,7 +435,7 @@ fun WatchlistStatusBottomSheet(
                                 Text(
                                     text = "Clear",
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = colors.red
+                                    color = colors.primary
                                 )
                             }
                         }
@@ -487,9 +486,8 @@ fun WatchlistStatusBottomSheet(
                         text = "Remove",
                         onClick = onRequestRemove,
                         containerColor = colors.surface,
-                        contentColor = colors.red,
-                        borderColor = colors.red,
-                        hasShadow = false,
+                        contentColor = colors.danger,
+                        borderColor = colors.danger,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("sheet_remove_button"),
@@ -497,7 +495,7 @@ fun WatchlistStatusBottomSheet(
                             Icon(
                                 imageVector = Icons.Rounded.DeleteOutline,
                                 contentDescription = null,
-                                tint = colors.red,
+                                tint = colors.danger,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -507,9 +505,8 @@ fun WatchlistStatusBottomSheet(
                 MangaActionButton(
                     text = if (existingEntry != null) "Save" else "Add to list",
                     onClick = { onSave(selectedStatus, selectedRating, draftEpisode) },
-                    containerColor = colors.red,
-                    contentColor = colors.onRed,
-                    hasShadow = false,
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("sheet_save_button")
@@ -565,17 +562,15 @@ fun ConfirmMarkAllWatchedDialog(
                 text = "Cancel",
                 onClick = onDismiss,
                 containerColor = colors.background,
-                contentColor = colors.text,
-                hasShadow = false
+                contentColor = colors.text
             )
         },
         confirmButton = {
             MangaActionButton(
                 text = "Mark all",
                 onClick = onConfirm,
-                containerColor = colors.red,
-                contentColor = colors.onRed,
-                hasShadow = false,
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
                 modifier = Modifier.testTag("confirm_mark_all_watched_button")
             )
         }
@@ -612,17 +607,15 @@ fun ConfirmRemoveFromListDialog(
                 text = "Keep",
                 onClick = onDismiss,
                 containerColor = colors.background,
-                contentColor = colors.text,
-                hasShadow = false
+                contentColor = colors.text
             )
         },
         confirmButton = {
             MangaActionButton(
                 text = "Remove",
                 onClick = onConfirm,
-                containerColor = colors.red,
-                contentColor = colors.onRed,
-                hasShadow = false,
+                containerColor = colors.danger,
+                contentColor = colors.onDanger,
                 modifier = Modifier.testTag("confirm_remove_button")
             )
         }
@@ -659,17 +652,15 @@ fun ConfirmMarkCompletedDialog(
                 text = "Not yet",
                 onClick = onDismiss,
                 containerColor = colors.background,
-                contentColor = colors.text,
-                hasShadow = false
+                contentColor = colors.text
             )
         },
         confirmButton = {
             MangaActionButton(
                 text = "Complete",
                 onClick = onConfirm,
-                containerColor = colors.red,
-                contentColor = colors.onRed,
-                hasShadow = false,
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
                 modifier = Modifier.testTag("confirm_completed_button")
             )
         }
@@ -712,17 +703,15 @@ fun ConfirmMarkRangeDialog(
                 text = "Cancel",
                 onClick = onDismiss,
                 containerColor = colors.background,
-                contentColor = colors.text,
-                hasShadow = false
+                contentColor = colors.text
             )
         },
         confirmButton = {
             MangaActionButton(
                 text = "Mark 1-$episodeNumber",
                 onClick = onConfirm,
-                containerColor = colors.red,
-                contentColor = colors.onRed,
-                hasShadow = false,
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
                 modifier = Modifier.testTag("confirm_mark_range_button")
             )
         }
@@ -759,17 +748,15 @@ fun ConfirmUnmarkFromDialog(
                 text = "Cancel",
                 onClick = onDismiss,
                 containerColor = colors.background,
-                contentColor = colors.text,
-                hasShadow = false
+                contentColor = colors.text
             )
         },
         confirmButton = {
             MangaActionButton(
                 text = "Unmark",
                 onClick = onConfirm,
-                containerColor = colors.red,
-                contentColor = colors.onRed,
-                hasShadow = false,
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
                 modifier = Modifier.testTag("confirm_unmark_button")
             )
         }
@@ -805,17 +792,15 @@ fun ConfirmSignOutUnsyncedDialog(
                 text = "Stay signed in",
                 onClick = onDismiss,
                 containerColor = colors.background,
-                contentColor = colors.text,
-                hasShadow = false
+                contentColor = colors.text
             )
         },
         confirmButton = {
             MangaActionButton(
                 text = "Sign out anyway",
                 onClick = onConfirm,
-                containerColor = colors.red,
-                contentColor = colors.onRed,
-                hasShadow = false,
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
                 modifier = Modifier.testTag("confirm_sign_out_anyway_button")
             )
         }
@@ -851,17 +836,15 @@ fun ConfirmDeleteAccountDialog(
                 text = "Cancel",
                 onClick = onDismiss,
                 containerColor = colors.background,
-                contentColor = colors.text,
-                hasShadow = false
+                contentColor = colors.text
             )
         },
         confirmButton = {
             MangaActionButton(
                 text = "Delete account",
                 onClick = onConfirm,
-                containerColor = colors.red,
-                contentColor = colors.onRed,
-                hasShadow = false,
+                containerColor = colors.danger,
+                contentColor = colors.onDanger,
                 modifier = Modifier.testTag("confirm_delete_account_button")
             )
         }
@@ -964,7 +947,6 @@ fun ReportMistakeDialog(
                 MangaPanelCard(
                     modifier = Modifier.fillMaxWidth(),
                     backgroundColor = colors.background,
-                    hasShadow = false,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(
                         horizontal = 12.dp,
                         vertical = 10.dp
@@ -1041,7 +1023,7 @@ fun ReportMistakeDialog(
                                             color = colors.text,
                                             textAlign = TextAlign.Center
                                         ),
-                                        cursorBrush = SolidColor(colors.red),
+                                        cursorBrush = SolidColor(colors.primary),
                                         modifier = Modifier
                                             .width(56.dp)
                                             .testTag("report_mistake_ep_input")
@@ -1057,14 +1039,14 @@ fun ReportMistakeDialog(
                                 .size(48.dp)
                                 .testTag("report_mistake_ep_plus"),
                             shape = RoundedCornerShape(12.dp),
-                            color = if (canIncrement) colors.red else colors.surfaceMuted,
+                            color = if (canIncrement) colors.primary else colors.surfaceMuted,
                             border = BorderStroke(2.dp, colors.cardBorder)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Rounded.Add,
                                     contentDescription = "Next episode",
-                                    tint = if (canIncrement) colors.onRed else colors.mutedText,
+                                    tint = if (canIncrement) colors.onPrimary else colors.mutedText,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -1078,17 +1060,15 @@ fun ReportMistakeDialog(
                 text = "Cancel",
                 onClick = onDismiss,
                 containerColor = colors.background,
-                contentColor = colors.text,
-                hasShadow = false
+                contentColor = colors.text
             )
         },
         confirmButton = {
             MangaActionButton(
                 text = "Open email",
                 onClick = { onSendEmail(selectedEpisode.coerceAtLeast(1)) },
-                containerColor = colors.red,
-                contentColor = colors.onRed,
-                hasShadow = false,
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
                 modifier = Modifier.testTag("report_mistake_send_button")
             )
         }
@@ -1126,17 +1106,15 @@ fun ConfirmAddAllToWatchDialog(
                 text = "Cancel",
                 onClick = onDismiss,
                 containerColor = colors.background,
-                contentColor = colors.text,
-                hasShadow = false
+                contentColor = colors.text
             )
         },
         confirmButton = {
             MangaActionButton(
                 text = "Add $count",
                 onClick = onConfirm,
-                containerColor = colors.red,
-                contentColor = colors.onRed,
-                hasShadow = false,
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
                 modifier = Modifier.testTag("confirm_add_all_plan_button")
             )
         }
@@ -1198,7 +1176,7 @@ fun QuickRatingBottomSheet(
                     Text(
                         text = stringResource(R.string.quick_rating_title),
                         style = MaterialTheme.typography.labelLarge,
-                        color = colors.red
+                        color = colors.primary
                     )
                     Text(
                         text = title,
@@ -1230,7 +1208,7 @@ fun QuickRatingBottomSheet(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("quick_rating_pill_$score"),
                         shape = RoundedCornerShape(12.dp),
-                        color = if (isSelected) colors.red else colors.background,
+                        color = if (isSelected) colors.primary else colors.background,
                         border = BorderStroke(2.dp, colors.cardBorder)
                     ) {
                         Row(
@@ -1241,7 +1219,7 @@ fun QuickRatingBottomSheet(
                             Icon(
                                 imageVector = Icons.Rounded.Star,
                                 contentDescription = "Rate $score out of 10",
-                                tint = if (isSelected) colors.onRed else colors.red,
+                                tint = if (isSelected) colors.onPrimary else colors.primary,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
@@ -1249,7 +1227,7 @@ fun QuickRatingBottomSheet(
                                 fontFamily = DisplayFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = if (isSelected) colors.onRed else colors.text
+                                color = if (isSelected) colors.onPrimary else colors.text
                             )
                         }
                     }
@@ -1265,7 +1243,6 @@ fun QuickRatingBottomSheet(
                     onClick = onSkip,
                     containerColor = colors.background,
                     contentColor = colors.text,
-                    hasShadow = false,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("quick_rating_skip_button")
