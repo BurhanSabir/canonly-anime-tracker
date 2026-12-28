@@ -645,6 +645,7 @@ private fun WatchOrderHeader(
                 text = title,
                 style = MaterialTheme.typography.headlineLarge,
                 fontSize = titleSize,
+                letterSpacing = titleSize * -0.03f,
                 lineHeight = titleSize * 1.1f,
                 color = Color.White,
                 maxLines = 2,

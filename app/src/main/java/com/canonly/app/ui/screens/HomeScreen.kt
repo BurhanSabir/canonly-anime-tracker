@@ -788,6 +788,7 @@ private fun HomeHero(
                     text = anime.title,
                     style = MaterialTheme.typography.displayLarge,
                     fontSize = titleSize,
+                    letterSpacing = titleSize * -0.03f,
                     lineHeight = titleSize * 1.06f,
                     color = Color.White,
                     maxLines = 3,

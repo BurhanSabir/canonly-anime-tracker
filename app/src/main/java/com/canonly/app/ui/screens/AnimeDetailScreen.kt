@@ -1048,6 +1048,7 @@ private fun DetailHeader(
                     text = anime.title,
                     style = MaterialTheme.typography.displayLarge,
                     fontSize = titleSize,
+                    letterSpacing = titleSize * -0.03f,
                     lineHeight = titleSize * 1.08f,
                     color = Color.White,
                     maxLines = 4,
