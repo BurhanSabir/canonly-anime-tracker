@@ -21,6 +21,7 @@ import com.canonly.app.ai.StaticBotRemoteConfigProvider
 import com.canonly.app.data.AnimeBlockedException
 import com.canonly.app.data.AnimeRepository
 import com.canonly.app.data.ContentFilter
+import com.canonly.app.data.RecentSearchesStore
 import com.canonly.app.data.anilist.AiringScheduleRepository
 import com.canonly.app.data.anilist.AiringScheduleState
 import com.canonly.app.data.anilist.AniListRateLimitException
@@ -660,14 +661,24 @@ enum class SearchFilterChip(
     TV("TV", AniListSearchFilter.TV),
     MOVIE("Movie", AniListSearchFilter.MOVIE),
     ACTION("Action", AniListSearchFilter.ACTION),
-    ADVENTURE("Adventure", AniListSearchFilter.ADVENTURE)
+    ADVENTURE("Adventure", AniListSearchFilter.ADVENTURE),
+    COMEDY("Comedy", AniListSearchFilter.COMEDY),
+    DRAMA("Drama", AniListSearchFilter.DRAMA),
+    FANTASY("Fantasy", AniListSearchFilter.FANTASY),
+    MYSTERY("Mystery", AniListSearchFilter.MYSTERY),
+    ROMANCE("Romance", AniListSearchFilter.ROMANCE),
+    SCI_FI("Sci-Fi", AniListSearchFilter.SCI_FI),
+    SLICE_OF_LIFE("Slice of Life", AniListSearchFilter.SLICE_OF_LIFE),
+    SPORTS("Sports", AniListSearchFilter.SPORTS)
 }
 
 sealed interface SearchContentState {
     data object Loading : SearchContentState
     data class Success(
         val results: List<Anime>,
-        val isTrending: Boolean
+        val isTrending: Boolean,
+        /** True while newer results are on the way. The old ones stay visible until then. */
+        val isRefreshing: Boolean = false
     ) : SearchContentState
     data object Empty : SearchContentState
     data class Error(val message: String) : SearchContentState
@@ -679,7 +690,8 @@ data class SearchUiState(
     val contentState: SearchContentState = SearchContentState.Loading,
     val isNightMode: Boolean = false,
     val sheetState: WatchlistSheetState? = null,
-    val pendingRatingPrompt: PendingRatingPrompt? = null
+    val pendingRatingPrompt: PendingRatingPrompt? = null,
+    val recentSearches: List<String> = emptyList()
 ) {
     val isTrendingMode: Boolean
         get() = query.trim().isEmpty()
@@ -690,7 +702,9 @@ class SearchViewModel(
     private val watchlistRepository: WatchlistRepository,
     private val contentFilter: ContentFilter,
     private val debounceMillis: Long = 400L,
-    private val episodeGuideRepository: EpisodeGuideRepository? = null
+    private val episodeGuideRepository: EpisodeGuideRepository? = null,
+    private val recentSearchesStore: RecentSearchesStore = RecentSearchesStore(),
+    computeContext: CoroutineContext = EmptyCoroutineContext
 ) : ViewModel() {
 
     private val queryFlow = MutableStateFlow("")
@@ -700,6 +714,7 @@ class SearchViewModel(
     private val showRemoveConfirmFlow = MutableStateFlow(false)
     private val pendingRatingPromptFlow = MutableStateFlow<PendingRatingPrompt?>(null)
     private var lastCompletedQuery: String = ""
+    private var lastResults: SearchContentState.Success? = null
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val searchContentFlow: Flow<SearchContentState> =
@@ -712,21 +727,23 @@ class SearchViewModel(
                 if (shouldDebounce && debounceMillis > 0L) {
                     delay(debounceMillis)
                 }
-                emit(SearchContentState.Loading)
+                // Keep the old results on screen, so the list does not flash while typing
+                emit(lastResults?.copy(isRefreshing = true) ?: SearchContentState.Loading)
                 val result = repository.searchAnime(trimmed, chip.apiFilter)
                 lastCompletedQuery = trimmed
+                lastResults = null
                 result.fold(
                     onSuccess = { items ->
                         val safeItems = contentFilter.filterAnimeList(items)
                         if (safeItems.isEmpty()) {
                             emit(SearchContentState.Empty)
                         } else {
-                            emit(
-                                SearchContentState.Success(
-                                    results = safeItems,
-                                    isTrending = trimmed.isEmpty()
-                                )
+                            val success = SearchContentState.Success(
+                                results = safeItems,
+                                isTrending = trimmed.isEmpty()
                             )
+                            lastResults = success
+                            emit(success)
                         }
                     },
                     onFailure = { error ->
@@ -748,8 +765,8 @@ class SearchViewModel(
         ) { content, entries, guidesByAnime ->
             Triple(content, entries, guidesByAnime)
         },
-        combine(repository.preferences, queryFlow, chipFlow) { prefs, query, chip ->
-            Triple(prefs, query, chip)
+        combine(repository.preferences, queryFlow, chipFlow, recentSearchesStore.searches) { prefs, query, chip, recent ->
+            SearchInputs(prefs, query, chip, recent)
         },
         combine(
             sheetTargetFlow,
@@ -758,7 +775,7 @@ class SearchViewModel(
         ) { target, showRemove, ratingPrompt ->
             Triple(target, showRemove, ratingPrompt)
         }
-    ) { (content, entries, guidesByAnime), (prefs, query, chip), (sheetTarget, showRemove, ratingPrompt) ->
+    ) { (content, entries, guidesByAnime), (prefs, query, chip, recent), (sheetTarget, showRemove, ratingPrompt) ->
         val entriesByAniId = entries.associateBy { it.anilistId }
         val enrichedContent = when (content) {
             is SearchContentState.Success -> {
@@ -805,9 +822,11 @@ class SearchViewModel(
             contentState = enrichedContent,
             isNightMode = prefs.isNightMode,
             sheetState = activeSheet,
-            pendingRatingPrompt = ratingPrompt
+            pendingRatingPrompt = ratingPrompt,
+            recentSearches = recent
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())
+    }.flowOn(computeContext)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())
 
     private val currentPreferences: AppPreferences
         get() = repository.preferences.value
@@ -815,6 +834,18 @@ class SearchViewModel(
     fun onQueryChange(newQuery: String) {
         queryFlow.value = newQuery
     }
+
+    /** Remembers a search once the user acts on it, not on every letter. */
+    fun rememberCurrentSearch() = recentSearchesStore.add(queryFlow.value)
+
+    fun clearRecentSearches() = recentSearchesStore.clear()
+
+    private data class SearchInputs(
+        val preferences: AppPreferences,
+        val query: String,
+        val chip: SearchFilterChip,
+        val recent: List<String>
+    )
 
     fun selectChip(chip: SearchFilterChip) {
         chipFlow.value = chip
@@ -1380,17 +1411,6 @@ class BotViewModel(
 // PROFILE VIEWMODEL (5 Status Tabs & Stats Computed Strictly From Room)
 // ============================================================================
 
-enum class ProfileListTab(
-    val label: String,
-    val status: WatchStatus
-) {
-    WATCHING("Watching", WatchStatus.WATCHING),
-    COMPLETED("Completed", WatchStatus.COMPLETED),
-    PLAN_TO_WATCH("Plan to Watch", WatchStatus.PLAN_TO_WATCH),
-    ON_HOLD("On Hold", WatchStatus.ON_HOLD),
-    DROPPED("Dropped", WatchStatus.DROPPED)
-}
-
 enum class ImportSourceTab(val label: String) {
     ANILIST("AniList"),
     MYANIMELIST("MyAnimeList")
@@ -1414,8 +1434,6 @@ data class ListImportUiState(
 }
 
 data class ProfileUiState(
-    val selectedTab: ProfileListTab = ProfileListTab.WATCHING,
-    val watchlistAnime: List<Anime> = emptyList(),
     val totalWatchlistCount: Int = 0,
     val totalEpisodesWatched: Int = 0,
     val totalFillerSkipped: Int = 0,
@@ -1440,7 +1458,6 @@ class ProfileViewModel(
     private val appContext: Context? = null
 ) : ViewModel() {
 
-    private val tabFlow = MutableStateFlow(ProfileListTab.WATCHING)
     private val showSignOutUnsyncedFlow = MutableStateFlow(false)
     private val showDeleteAccountFlow = MutableStateFlow(false)
     private val importUiFlow = MutableStateFlow(ListImportUiState())
@@ -1453,17 +1470,15 @@ class ProfileViewModel(
         combine(
             watchlistRepository.entries,
             watchlistRepository.allWatchedEpisodes,
-            repository.animeCatalog,
             episodeGuideRepository?.watchlistGuidesByAnimeFlow ?: flowOf(emptyMap())
-        ) { entries, watched, catalog, guidesByAnime ->
-            ProfileCatalogData(entries, watched, catalog, guidesByAnime)
+        ) { entries, watched, guidesByAnime ->
+            Triple(entries, watched, guidesByAnime)
         },
         combine(
             repository.preferences,
-            tabFlow,
             notificationPreferencesStore?.preferencesFlow ?: flowOf(NotificationPreferences())
-        ) { prefs, tab, notifPrefs ->
-            Triple(prefs, tab, notifPrefs)
+        ) { prefs, notifPrefs ->
+            prefs to notifPrefs
         },
         combine(
             accountSyncController.authUser,
@@ -1479,36 +1494,10 @@ class ProfileViewModel(
         ) { showSignOut, showDelete, importState ->
             Triple(showSignOut, showDelete, importState)
         }
-    ) { catalogData, (prefs, tab, notifPrefs), (authUser, syncState, isAuthBusy), (showSignOut, showDelete, importState) ->
-        val entries = catalogData.entries
-        val watchedEpisodes = catalogData.watched
-        val guidesByAnime = catalogData.guidesByAnime
-        val safeCatalog = contentFilter.filterAnimeList(catalogData.catalog)
-        val sampleByAniId = safeCatalog.mapNotNull { anime ->
-            anime.anilistId?.let { id -> id to anime }
-        }.toMap()
-        val watchedByAnime = watchedEpisodes.groupBy(
-            keySelector = { it.anilistId },
-            valueTransform = { it.episodeNumber }
-        ).mapValues { (_, eps) -> eps.toSet() }
-
+    ) { (entries, watchedEpisodes, guidesByAnime), (prefs, notifPrefs), (authUser, syncState, isAuthBusy), (showSignOut, showDelete, importState) ->
         val stats = watchlistRepository.computeStats(entries, watchedEpisodes, guidesByAnime)
 
-        val tabAnime = entries
-            .filter { it.watchStatus == tab.status }
-            .map { entry ->
-                val dynamicGuide = guidesByAnime[entry.anilistId].orEmpty()
-                entry.toWatchlistAnime(
-                    watchedEpisodeNumbers = watchedByAnime[entry.anilistId].orEmpty(),
-                    sampleBase = sampleByAniId[entry.anilistId],
-                    guideEpisodes = dynamicGuide,
-                    isMalGuideSource = dynamicGuide.isNotEmpty()
-                )
-            }
-
         ProfileUiState(
-            selectedTab = tab,
-            watchlistAnime = tabAnime,
             totalWatchlistCount = entries.size,
             totalEpisodesWatched = stats.totalEpisodesWatched,
             totalFillerSkipped = stats.totalFillerSkipped,
@@ -1754,10 +1743,6 @@ class ProfileViewModel(
         }.getOrNull() ?: uri.lastPathSegment
     }
 
-    fun selectTab(tab: ProfileListTab) {
-        tabFlow.value = tab
-    }
-
     fun signInWithGoogle(activityContext: Context) {
         viewModelScope.launch {
             when (val result = accountSyncController.signInWithGoogle(activityContext)) {
@@ -1859,13 +1844,6 @@ class ProfileViewModel(
             }
         }
     }
-
-    private data class ProfileCatalogData(
-        val entries: List<ListEntryEntity>,
-        val watched: List<com.canonly.app.data.watchlist.WatchedEpisodeEntity>,
-        val catalog: List<Anime>,
-        val guidesByAnime: Map<Int, List<Episode>>
-    )
 }
 
 // ============================================================================

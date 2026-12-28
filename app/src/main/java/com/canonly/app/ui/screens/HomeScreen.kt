@@ -186,24 +186,37 @@ fun HomeScreen(
                             onToggle = onToggleNightMode,
                             compact = true
                         )
-                        Surface(
-                            onClick = onOpenSearch,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("home_search_button"),
-                            shape = RoundedCornerShape(14.dp),
-                            color = colors.surface,
-                            border = BorderStroke(spacing.borderThick, colors.cardBorder)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = "Open Search",
-                                    tint = colors.text,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        }
+                    }
+                }
+            }
+
+            item {
+                Surface(
+                    onClick = onOpenSearch,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("home_search_button"),
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.surface,
+                    border = BorderStroke(spacing.borderThick, colors.cardBorder)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = colors.text,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Text(
+                            text = "Search any anime",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colors.mutedText
+                        )
                     }
                 }
             }
@@ -906,7 +919,7 @@ private fun HeroUpNextCard(
 
     val progressText = if (anime.totalEpisodes > 0) {
         val hoursLeft = anime.hoursLeftCanon
-        val timePart = if (hoursLeft > 0) " · about $hoursLeft hrs left" else ""
+        val timePart = if (hoursLeft > 0) " · ${hoursLeft}h left" else ""
         "${anime.watchedCount} of ${anime.totalEpisodes} watched$timePart"
     } else {
         "${anime.watchedCount} eps watched · Ongoing"
@@ -1019,7 +1032,7 @@ private fun HeroUpNextCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 MangaActionButton(
-                    text = if (nextEpisodeNum != null) "Mark Ep $nextEpisodeNum watched" else "View episodes",
+                    text = if (nextEpisodeNum != null) "Mark watched" else "View episodes",
                     onClick = if (nextEpisodeNum != null) onMarkWatched else onCardClick,
                     containerColor = Color.White,
                     contentColor = PrintInk,
@@ -1055,9 +1068,7 @@ private fun SecondaryWatchingCard(
     val colors = CanonlyTheme.colors
     val nextEpNum = anime.nextEpisodeNumber(skipFillerEnabled)
     val subLine = when {
-        nextEpNum != null && anime.hasFillerGuide && anime.skippableCount > 0 -> "Ep $nextEpNum · filler skipped"
-        nextEpNum != null && anime.hasFillerGuide -> "Ep $nextEpNum · canon"
-        nextEpNum != null -> "Ep $nextEpNum up next"
+        nextEpNum != null -> "Next: Ep $nextEpNum"
         else -> "Up to date"
     }
 
@@ -1067,6 +1078,7 @@ private fun SecondaryWatchingCard(
         contentPadding = PaddingValues(10.dp)
     ) {
         Row(
+            modifier = Modifier.align(Alignment.CenterStart),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -1147,7 +1159,7 @@ private fun AiringPreviewTile(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${day.shortDay} ${day.dateNumber}",
+                    text = "${day.shortDay.lowercase().replaceFirstChar { it.uppercase() }} ${day.dateNumber}",
                     style = MaterialTheme.typography.labelLarge,
                     color = cardTextColor
                 )

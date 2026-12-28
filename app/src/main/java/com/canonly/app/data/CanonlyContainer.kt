@@ -57,6 +57,7 @@ import com.canonly.app.ui.viewmodel.BotViewModel
 import com.canonly.app.ui.viewmodel.CalendarViewModel
 import com.canonly.app.ui.viewmodel.ForYouViewModel
 import com.canonly.app.ui.viewmodel.HomeViewModel
+import com.canonly.app.ui.viewmodel.MyListViewModel
 import com.canonly.app.ui.viewmodel.ProfileViewModel
 import com.canonly.app.ui.viewmodel.SearchViewModel
 import com.canonly.app.ui.viewmodel.WatchOrderViewModel
@@ -171,6 +172,8 @@ object CanonlyContainer {
     private val fallbackDao: WatchlistDao by lazy { FallbackInMemoryWatchlistDao() }
 
     private val sharedJikanRateLimiter: JikanRateLimiter by lazy { JikanRateLimiter() }
+
+    private val recentSearchesStore: RecentSearchesStore by lazy { RecentSearchesStore(_appContext) }
 
     private val jikanNameSearch: JikanNameSearch by lazy {
         JikanNameSearch(
@@ -375,7 +378,10 @@ object CanonlyContainer {
                     firestoreDataSource = _firestoreDataSource!!,
                     syncCoordinator = _syncCoordinator!!,
                     syncCursorStore = _syncCursorStore!!,
-                    onSessionReset = { animeBotSessionStore.clearSession() }
+                    onSessionReset = {
+                        animeBotSessionStore.clearSession()
+                        recentSearchesStore.clear()
+                    }
                 )
             }
             if (_botUsageStore == null) {
@@ -602,7 +608,17 @@ object CanonlyContainer {
                             repository = repository,
                             watchlistRepository = watchlistRepository,
                             contentFilter = contentFilter,
-                            episodeGuideRepository = episodeGuideRepository
+                            episodeGuideRepository = episodeGuideRepository,
+                            recentSearchesStore = recentSearchesStore,
+                            computeContext = Dispatchers.Default
+                        ) as T
+                    modelClass.isAssignableFrom(MyListViewModel::class.java) ->
+                        MyListViewModel(
+                            repository = repository,
+                            watchlistRepository = watchlistRepository,
+                            contentFilter = contentFilter,
+                            episodeGuideRepository = episodeGuideRepository,
+                            computeContext = Dispatchers.Default
                         ) as T
                     modelClass.isAssignableFrom(CalendarViewModel::class.java) ->
                         CalendarViewModel(

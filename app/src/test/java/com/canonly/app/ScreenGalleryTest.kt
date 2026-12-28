@@ -36,6 +36,7 @@ import com.canonly.app.ui.screens.AnimeBotScreen
 import com.canonly.app.ui.screens.AnimeDetailScreen
 import com.canonly.app.ui.screens.CalendarScreen
 import com.canonly.app.ui.screens.HomeScreen
+import com.canonly.app.ui.screens.MyListScreen
 import com.canonly.app.ui.screens.ProfileScreen
 import com.canonly.app.ui.screens.SearchScreen
 import com.canonly.app.ui.screens.WatchOrderScreen
@@ -45,6 +46,8 @@ import com.canonly.app.ui.viewmodel.BotUiState
 import com.canonly.app.ui.viewmodel.CalendarUiState
 import com.canonly.app.ui.viewmodel.EpisodeDisplayRow
 import com.canonly.app.ui.viewmodel.HomeUiState
+import com.canonly.app.ui.viewmodel.MyListTab
+import com.canonly.app.ui.viewmodel.MyListUiState
 import com.canonly.app.ui.viewmodel.ProfileUiState
 import com.canonly.app.ui.viewmodel.SearchContentState
 import com.canonly.app.ui.viewmodel.SearchUiState
@@ -301,16 +304,35 @@ class ScreenGalleryTest {
     }
 
     @Test
+    fun myList() = shoot("10_my_list") { _ ->
+        MyListScreen(
+            uiState = MyListUiState(
+                isLoading = false,
+                shows = listOf(
+                    watched("hunter_x_hunter", 75), watched("naruto", 135).copy(userRating = 8),
+                    watched("one_piece", 400), watched("attack_on_titan", 9)
+                ).map { it.copy(watchStatus = WatchStatus.WATCHING) },
+                countByTab = mapOf(
+                    MyListTab.WATCHING to 4, MyListTab.PLAN_TO_WATCH to 6, MyListTab.COMPLETED to 21,
+                    MyListTab.ON_HOLD to 1, MyListTab.DROPPED to 0
+                )
+            ),
+            events = emptyFlow(), onSelectTab = {}, onSelectSort = {}, onOpenSearch = {}, onOpenProfile = {},
+            onOpenAnimeDetail = {}, onMarkNextWatched = {}, onUndoProgress = {}, onConfirmMarkCompleted = {},
+            onDismissMarkCompleted = {}, onSaveQuickRating = {}, onSkipQuickRating = {}
+        )
+    }
+
+    @Test
     fun profile() = shoot("8_profile") { night ->
         ProfileScreen(
             uiState = ProfileUiState(
-                watchlistAnime = listOf(watched("naruto", 135), watched("one_piece", 400)), totalWatchlistCount = 12,
+                totalWatchlistCount = 12,
                 totalEpisodesWatched = 812, totalFillerSkipped = 93, totalHoursSaved = 35, preferences = prefs(night)
             ),
-            events = emptyFlow(), onSelectTab = {}, onToggleNightMode = {}, onToggleSkipFiller = {}, onToggleHideTitles = {},
+            events = emptyFlow(), onToggleNightMode = {}, onToggleSkipFiller = {}, onToggleHideTitles = {},
             onSignInWithGoogle = {}, onRequestSignOut = {}, onConfirmSignOutAnyway = {}, onDismissSignOutDialog = {},
-            onRequestDeleteAccount = {}, onConfirmDeleteAccount = {}, onDismissDeleteAccountDialog = {}, onRetrySync = {},
-            onOpenSearch = {}, onOpenAnimeDetail = {}
+            onRequestDeleteAccount = {}, onConfirmDeleteAccount = {}, onDismissDeleteAccountDialog = {}, onRetrySync = {}
         )
     }
 
@@ -324,7 +346,7 @@ class ScreenGalleryTest {
                 ),
                 isNightMode = night
             ),
-            onQueryChange = {}, onSelectChip = {}, onRetry = {}, onOpenAnimeDetail = {}, onOpenWatchlistSheet = {},
+            onBack = {}, onQueryChange = {}, onSelectChip = {}, onRetry = {}, onOpenAnimeDetail = {}, onOpenWatchlistSheet = {},
             onSaveWatchlistSheet = { _, _, _ -> }, onRequestRemoveFromSheet = {}, onConfirmRemoveFromSheet = {},
             onDismissRemoveConfirm = {}, onDismissWatchlistSheet = {}
         )

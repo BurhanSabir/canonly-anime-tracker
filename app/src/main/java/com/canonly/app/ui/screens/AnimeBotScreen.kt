@@ -432,7 +432,7 @@ fun AnimeBotScreen(
                             color = if (canInteract) colors.surface else colors.surfaceMuted,
                             border = BorderStroke(
                                 1.5.dp,
-                                if (canInteract) colors.border else colors.lines
+                                if (canInteract) colors.cardBorder else colors.lines
                             )
                         ) {
                             Box(
@@ -470,7 +470,7 @@ fun AnimeBotScreen(
                         color = if (!isLimitReached) colors.surface else colors.surfaceMuted,
                         border = BorderStroke(
                             spacing.borderThick,
-                            if (!isLimitReached) colors.border else colors.lines
+                            if (!isLimitReached) colors.cardBorder else colors.lines
                         )
                     ) {
                         Box(

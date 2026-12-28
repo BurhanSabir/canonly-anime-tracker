@@ -179,13 +179,9 @@ class AniListRepository(
             .sortedBy { rank[it.idMal] ?: Int.MAX_VALUE }
     }
 
-    private fun matchesFilter(dto: AniListMediaDto, filter: AniListSearchFilter): Boolean = when (filter) {
-        AniListSearchFilter.ALL -> true
-        AniListSearchFilter.TV -> dto.format == "TV"
-        AniListSearchFilter.MOVIE -> dto.format == "MOVIE"
-        AniListSearchFilter.ACTION -> dto.genres.any { it.equals("Action", ignoreCase = true) }
-        AniListSearchFilter.ADVENTURE -> dto.genres.any { it.equals("Adventure", ignoreCase = true) }
-    }
+    private fun matchesFilter(dto: AniListMediaDto, filter: AniListSearchFilter): Boolean =
+        (filter.format == null || dto.format == filter.format) &&
+            (filter.genre == null || dto.genres.any { it.equals(filter.genre, ignoreCase = true) })
 
     override suspend fun fetchAnimeDetail(animeId: String): Result<Anime?> {
         val anilistId = resolveAniListId(animeId)

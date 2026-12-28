@@ -526,7 +526,7 @@ fun AnimeDetailScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             DetailMetricCard(
-                                value = "${anime.hoursSaved} hrs",
+                                value = "${anime.hoursSaved}h",
                                 label = "You save",
                                 inverted = true,
                                 modifier = Modifier.weight(1f)
@@ -1641,7 +1641,7 @@ private fun DetailMetricCard(
                 text = value,
                 fontFamily = DisplayFontFamily,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 24.sp,
+                fontSize = 22.sp,
                 color = if (inverted) colors.onInvertedSurface else colors.text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
