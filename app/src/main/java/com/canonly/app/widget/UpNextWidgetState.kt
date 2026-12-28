@@ -102,7 +102,7 @@ object UpNextWidgetStateBuilder {
             nextEp?.type == EpisodeType.FILLER -> "Filler"
             nextEp?.type == EpisodeType.RECAP -> "Recap"
             nextEp?.type == EpisodeType.CANON -> "Canon"
-            else -> "Canon"
+            else -> "Up next" // No filler guide for this show, so do not claim it is canon
         }
 
         return WidgetWatchingItem(

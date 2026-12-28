@@ -152,7 +152,11 @@ class ScreenGalleryTest {
             compose.waitForIdle()
             val view = (compose.onAllNodes(isRoot()).fetchSemanticsNodes().last().root as ViewRootForTest).view
             val image = compose.runOnIdle {
-                Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+                Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also {
+                    view.draw(Canvas(it)) // The covers start their fade at the first draw
+                    ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1))
+                    view.draw(Canvas(it))
+                }
             }
             val dir = File("build/ui-screens").apply { mkdirs() }
             File(dir, "${name}_${if (isNight) "night" else "day"}.png").outputStream().use {

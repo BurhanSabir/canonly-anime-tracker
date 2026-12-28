@@ -138,7 +138,7 @@ fun ForYouScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.for_you_title),
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineLarge,
                         color = colors.text,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

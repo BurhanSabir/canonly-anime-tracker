@@ -106,7 +106,7 @@ fun OpenSourceLicensesScreen(
                         }
                         Text(
                             text = stringResource(R.string.about_open_source_licenses),
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = MaterialTheme.typography.headlineSmall,
                             color = colors.text
                         )
                     }

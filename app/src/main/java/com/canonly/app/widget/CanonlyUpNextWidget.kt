@@ -207,8 +207,6 @@ private fun EmptyUpNextWidgetContent(context: Context) {
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(WidgetPalette.background)
-            .padding(10.dp)
             .clickable(actionStartActivity(openAppIntent))
     ) {
         Box(
@@ -267,8 +265,6 @@ private fun SmallUpNextWidgetContent(
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(WidgetPalette.background)
-            .padding(8.dp)
     ) {
         Box(
             modifier = GlanceModifier
@@ -366,8 +362,6 @@ private fun WideUpNextWidgetContent(
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(WidgetPalette.background)
-            .padding(8.dp)
     ) {
         Box(
             modifier = GlanceModifier
