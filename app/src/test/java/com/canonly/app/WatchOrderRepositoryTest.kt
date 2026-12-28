@@ -307,6 +307,26 @@ class WatchOrderRepositoryTest {
     }
 
     @Test
+    fun handMadeGuide_addsSeasonsReleasedAfterItWasWritten() = runBlocking {
+        val newSeason = mediaNode(999001, "Jujutsu Kaisen: New Season", year = 2026)
+        val oldRecap = mediaNode(999002, "Old special", year = 2021, month = 6)
+        val manga = mediaNode(999003, "Jujutsu Kaisen manga", type = "MANGA", year = 2027)
+        val nodes = mapOf(
+            113415 to mediaNode(113415, "Jujutsu Kaisen", year = 2020, edges = listOf("SEQUEL" to oldRecap)),
+            131573 to mediaNode(131573, "Jujutsu Kaisen 0", format = "MOVIE", year = 2021),
+            145064 to mediaNode(
+                145064, "Jujutsu Kaisen Season 2", year = 2023,
+                edges = listOf("SEQUEL" to newSeason, "SEQUEL" to manga)
+            )
+        )
+        val order = WatchOrderRepository(fakeDataSourceFromMap(nodes), guidesStore = WatchOrderGuidesStore.createDefault())
+            .loadFranchiseWatchOrder("jujutsu_kaisen").getOrThrow()
+
+        assertEquals(listOf(113415, 131573, 145064, 999001), order.releaseTimeline.map { it.anilistId })
+        assertEquals(999001, order.storyTimeline.last().anilistId)
+    }
+
+    @Test
     fun watchOrderViewModel_mergesRoomStatus_handlesContinue_andAddsMissingAsPlanToWatchEp0() {
         val dispatcher = StandardTestDispatcher()
         Dispatchers.setMain(dispatcher)
