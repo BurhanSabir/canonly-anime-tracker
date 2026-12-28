@@ -61,13 +61,12 @@ import com.canonly.app.model.AiringDay
 import com.canonly.app.model.AiringEntry
 import com.canonly.app.model.CalendarFilterMode
 import com.canonly.app.notifications.CanonlyNotifier
-import com.canonly.app.ui.components.DayNightToggleButton
 import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.MangaPanelCard
 import com.canonly.app.ui.components.mangaHardShadow
 import com.canonly.app.ui.theme.CanonlyTheme
-import com.canonly.app.ui.theme.SpaceGroteskFontFamily
+import com.canonly.app.ui.theme.DisplayFontFamily
 import com.canonly.app.ui.viewmodel.CalendarUiState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
@@ -83,7 +82,6 @@ fun CalendarScreen(
     onPermissionDenied: () -> Unit,
     onRetry: () -> Unit,
     onOpenAnimeDetail: (String) -> Unit,
-    onToggleNightMode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = CanonlyTheme.colors
@@ -170,11 +168,6 @@ fun CalendarScreen(
                             color = colors.mutedText
                         )
                     }
-                    DayNightToggleButton(
-                        isNightMode = uiState.isNightMode,
-                        onToggle = onToggleNightMode,
-                        compact = true
-                    )
                 }
             }
 
@@ -182,8 +175,7 @@ fun CalendarScreen(
             item {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = colors.surfaceMuted,
-                    border = BorderStroke(1.5.dp, colors.border)
+                    color = colors.surfaceMuted
                 ) {
                     Row(
                         modifier = Modifier
@@ -200,13 +192,14 @@ fun CalendarScreen(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("calendar_filter_${mode.name.lowercase()}"),
                                 shape = RoundedCornerShape(10.dp),
-                                color = if (selected) colors.invertedSurface else Color.Transparent
+                                color = if (selected) colors.surface else Color.Transparent,
+                                border = if (selected) BorderStroke(2.dp, colors.border) else null
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
                                         text = mode.label,
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = if (selected) colors.onInvertedSurface else colors.text
+                                        color = if (selected) colors.text else colors.mutedText
                                     )
                                 }
                             }
@@ -241,7 +234,6 @@ fun CalendarScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("calendar_loading_card"),
-                            hasShadow = true,
                             shadowOffset = 4.dp
                         ) {
                             Row(
@@ -272,8 +264,6 @@ fun CalendarScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("calendar_error_card"),
-                            hasShadow = true,
-                            shadowOffset = 4.dp,
                             onClick = onRetry
                         ) {
                             Column(
@@ -322,8 +312,6 @@ fun CalendarScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("calendar_empty_my_shows_card"),
-                            hasShadow = true,
-                            shadowOffset = 4.dp,
                             contentPadding = PaddingValues(18.dp)
                         ) {
                             Column(
@@ -373,13 +361,16 @@ fun CalendarScreen(
                         ) {
                             Text(
                                 text = selectedDay.fullDay,
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = colors.text
+                                style = MaterialTheme.typography.titleLarge,
+                                color = colors.text,
+                                modifier = Modifier.weight(1f)
                             )
                             Text(
                                 text = "${selectedDay.entries.size} new episode${if (selectedDay.entries.size == 1) "" else "s"}",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = colors.red
+                                color = colors.red,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -390,8 +381,6 @@ fun CalendarScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("calendar_empty_day_card"),
-                                hasShadow = true,
-                                shadowOffset = 4.dp,
                                 contentPadding = PaddingValues(18.dp)
                             ) {
                                 Column(
@@ -487,20 +476,21 @@ private fun WeekDayChip(
     val borderColor = when {
         isSelected -> colors.border
         day.isToday -> colors.red
-        else -> colors.border
+        else -> colors.cardBorder
     }
 
-    val shadowColor = if (isSelected) colors.red else colors.shadow
+    // Only the chosen day stands up from the page
+    val shadowColor = if (isSelected) colors.red else Color.Transparent
 
     Surface(
         onClick = onClick,
         modifier = modifier
-            .padding(end = 4.dp, bottom = 4.dp)
+            .padding(end = 2.dp, bottom = 3.dp)
             .mangaHardShadow(
                 shadowColor = shadowColor,
                 cornerRadius = 12.dp,
-                offsetX = 4.dp,
-                offsetY = 4.dp
+                offsetX = 3.dp,
+                offsetY = 3.dp
             )
             .defaultMinSize(minHeight = 68.dp)
             .testTag("calendar_day_${day.id}"),
@@ -514,17 +504,17 @@ private fun WeekDayChip(
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = day.shortDay,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                text = day.shortDay.lowercase().replaceFirstChar { it.uppercase() },
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.sp),
                 color = if (isSelected) colors.onInvertedSurface else colors.text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = day.dateNumber,
-                fontFamily = SpaceGroteskFontFamily,
+                fontFamily = DisplayFontFamily,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 18.sp,
+                fontSize = 17.sp,
                 color = if (isSelected) colors.onInvertedSurface else colors.text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -559,8 +549,6 @@ private fun AiringEntryCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("airing_card_${entry.id}"),
-        hasShadow = true,
-        shadowOffset = 4.dp,
         onClick = onOpenDetail,
         contentPadding = PaddingValues(12.dp)
     ) {
@@ -605,7 +593,7 @@ private fun AiringEntryCard(
                         .testTag("reminder_bell_${entry.id}"),
                     shape = RoundedCornerShape(14.dp),
                     color = if (entry.reminderEnabled) colors.red else colors.surfaceMuted,
-                    border = BorderStroke(CanonlyTheme.spacing.borderThick, colors.border)
+                    border = BorderStroke(CanonlyTheme.spacing.borderThick, colors.cardBorder)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(

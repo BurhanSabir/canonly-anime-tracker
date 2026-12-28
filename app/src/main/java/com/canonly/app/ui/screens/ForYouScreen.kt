@@ -43,7 +43,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -56,14 +55,14 @@ import com.canonly.app.model.Anime
 import com.canonly.app.model.RecommendedAnimeItem
 import com.canonly.app.model.WatchStatus
 import com.canonly.app.ui.components.ConfirmRemoveFromListDialog
-import com.canonly.app.ui.components.DayNightToggleButton
 import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.MangaPanelCard
 import com.canonly.app.ui.components.QuickRatingBottomSheet
 import com.canonly.app.ui.components.WatchlistStatusBottomSheet
 import com.canonly.app.ui.theme.CanonlyTheme
-import com.canonly.app.ui.theme.SpaceGroteskFontFamily
+import com.canonly.app.ui.theme.readableInk
+import com.canonly.app.ui.theme.DisplayFontFamily
 import com.canonly.app.ui.viewmodel.ForYouUiState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
@@ -85,7 +84,6 @@ fun ForYouScreen(
     onDismissWatchlistSheet: () -> Unit,
     onSaveQuickRating: (Int) -> Unit,
     onSkipQuickRating: () -> Unit,
-    onToggleNightMode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = CanonlyTheme.colors
@@ -125,7 +123,7 @@ fun ForYouScreen(
                         .testTag("for_you_back_button"),
                     shape = RoundedCornerShape(14.dp),
                     color = colors.surface,
-                    border = BorderStroke(spacing.borderThick, colors.border)
+                    border = BorderStroke(spacing.borderThick, colors.cardBorder)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -165,7 +163,7 @@ fun ForYouScreen(
                         .testTag("for_you_refresh_button"),
                     shape = RoundedCornerShape(14.dp),
                     color = colors.surface,
-                    border = BorderStroke(spacing.borderThick, colors.border)
+                    border = BorderStroke(spacing.borderThick, colors.cardBorder)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -177,11 +175,6 @@ fun ForYouScreen(
                     }
                 }
 
-                DayNightToggleButton(
-                    isNightMode = uiState.isNightMode,
-                    onToggle = onToggleNightMode,
-                    compact = true
-                )
             }
 
             LazyColumn(
@@ -291,8 +284,6 @@ fun ForYouScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("for_you_empty_card"),
-                                    hasShadow = true,
-                                    shadowOffset = 4.dp,
                                     contentPadding = PaddingValues(18.dp)
                                 ) {
                                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -394,8 +385,6 @@ fun RateThreeAnimeCard(
     MangaPanelCard(
         modifier = modifier.fillMaxWidth(),
         backgroundColor = colors.invertedSurface,
-        hasShadow = true,
-        shadowOffset = 4.dp,
         onClick = onOpenSearch,
         contentPadding = PaddingValues(16.dp)
     ) {
@@ -463,14 +452,12 @@ private fun ForYouSuggestionRowCard(
     val scoreLabel = anime.averageScore?.let { " · $it%" }.orEmpty()
     val metaLine = "${anime.format} · $epsLabel$scoreLabel"
     val addBg = anime.accentColor
-    val addFg = if (anime.accentColor.luminance() > 0.62f) Color(0xFF15120F) else Color.White
+    val addFg = anime.accentColor.readableInk()
 
     MangaPanelCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("for_you_card_${item.anilistId}"),
-        hasShadow = true,
-        shadowOffset = 4.dp,
         onClick = onOpenDetail,
         contentPadding = PaddingValues(12.dp)
     ) {
@@ -503,7 +490,7 @@ private fun ForYouSuggestionRowCard(
                         ) {
                             Text(
                                 text = "#$rank",
-                                fontFamily = SpaceGroteskFontFamily,
+                                fontFamily = DisplayFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
                                 color = colors.onInvertedSurface,
@@ -562,7 +549,7 @@ private fun ForYouSuggestionRowCard(
                         .testTag("for_you_dismiss_${item.anilistId}"),
                     shape = RoundedCornerShape(12.dp),
                     color = colors.background,
-                    border = BorderStroke(1.5.dp, colors.border)
+                    border = BorderStroke(1.5.dp, colors.cardBorder)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
@@ -594,7 +581,7 @@ private fun ForYouSuggestionRowCard(
                         .testTag("for_you_add_${item.anilistId}"),
                     shape = RoundedCornerShape(12.dp),
                     color = addBg,
-                    border = BorderStroke(2.dp, colors.border)
+                    border = BorderStroke(2.dp, colors.cardBorder)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
@@ -630,8 +617,6 @@ private fun SuggestionsLoadingCard(
     val colors = CanonlyTheme.colors
     MangaPanelCard(
         modifier = modifier.fillMaxWidth(),
-        hasShadow = true,
-        shadowOffset = 4.dp,
         contentPadding = PaddingValues(18.dp)
     ) {
         Row(
@@ -663,8 +648,6 @@ private fun SuggestionsErrorCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("for_you_error_card"),
-        hasShadow = true,
-        shadowOffset = 4.dp,
         onClick = onRetry,
         contentPadding = PaddingValues(18.dp)
     ) {

@@ -126,6 +126,11 @@ class ScreenGalleryTest {
         compose.setContent { CanonlyTheme(isNightMode = night.value) { content(night.value) } }
         listOf(false, true).forEach { isNight ->
             night.value = isNight
+            repeat(6) { // Give the covers time to load and fade in
+                compose.waitForIdle()
+                Thread.sleep(60)
+                compose.mainClock.advanceTimeBy(200)
+            }
             compose.waitForIdle()
             val view = (compose.onRoot().fetchSemanticsNode().root as ViewRootForTest).view
             val image = compose.runOnIdle {
@@ -237,8 +242,7 @@ class ScreenGalleryTest {
             onMarkNextWatched = {}, onStepEpisode = {}, onUndoProgress = {}, onConfirmMarkCompleted = {},
             onDismissMarkCompleted = {}, onToggleBlockExpanded = {}, onOpenStatusSheet = {},
             onSaveWatchlistSheet = { _, _, _ -> }, onRequestRemoveFromSheet = {}, onConfirmRemoveFromSheet = {},
-            onDismissRemoveConfirm = {}, onDismissStatusSheet = {}, onShowFillerGuide = {}, onDismissFillerGuide = {},
-            onToggleNightMode = {}
+            onDismissRemoveConfirm = {}, onDismissStatusSheet = {}, onShowFillerGuide = {}, onDismissFillerGuide = {}
         )
     }
 
@@ -250,7 +254,7 @@ class ScreenGalleryTest {
                 dateRangeLabel = "Dec 28–Jan 3", totalEntriesInFilter = 5, isLoading = false, isNightMode = night
             ),
             events = emptyFlow(), onSelectDay = {}, onSelectFilterMode = {}, onToggleBell = {}, onPermissionDenied = {},
-            onRetry = {}, onOpenAnimeDetail = {}, onToggleNightMode = {}
+            onRetry = {}, onOpenAnimeDetail = {}
         )
     }
 
@@ -273,7 +277,7 @@ class ScreenGalleryTest {
             onDraftChange = {}, onSendDraft = {}, onSendSuggestion = {}, onSignInWithGoogle = {}, onOpenAnimeDetail = {},
             onAddAnimeCard = {}, onAddRecommendation = {}, onSaveWatchlistSheet = { _, _, _ -> },
             onRequestRemoveFromSheet = {}, onConfirmRemoveFromSheet = {}, onDismissRemoveConfirm = {},
-            onDismissWatchlistSheet = {}, onSaveQuickRating = {}, onSkipQuickRating = {}, onToggleNightMode = {}
+            onDismissWatchlistSheet = {}, onSaveQuickRating = {}, onSkipQuickRating = {}
         )
     }
 
@@ -292,7 +296,7 @@ class ScreenGalleryTest {
                 completedMainCount = 2, totalMainCount = 7, missingMainCount = 3,
                 nextContinueLabel = "Continue: Season 3 Part 1", isNightMode = night
             ),
-            onBack = {}, onSetIncludeSideStories = {}, onToggleNightMode = {}
+            onBack = {}, onSetIncludeSideStories = {}
         )
     }
 
@@ -322,7 +326,7 @@ class ScreenGalleryTest {
             ),
             onQueryChange = {}, onSelectChip = {}, onRetry = {}, onOpenAnimeDetail = {}, onOpenWatchlistSheet = {},
             onSaveWatchlistSheet = { _, _, _ -> }, onRequestRemoveFromSheet = {}, onConfirmRemoveFromSheet = {},
-            onDismissRemoveConfirm = {}, onDismissWatchlistSheet = {}, onToggleNightMode = {}
+            onDismissRemoveConfirm = {}, onDismissWatchlistSheet = {}
         )
     }
 }

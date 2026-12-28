@@ -21,6 +21,18 @@ data class OpenSourceLibraryNotice(
 object OpenSourceCatalog {
     val libraries: List<OpenSourceLibraryNotice> = listOf(
         OpenSourceLibraryNotice(
+            name = "Dela Gothic One font (display letters, changed: Latin only)",
+            author = "The Dela Gothic Project Authors",
+            license = "SIL Open Font License 1.1",
+            url = "https://github.com/syakuzen/DelaGothic"
+        ),
+        OpenSourceLibraryNotice(
+            name = "IBM Plex Sans font (text, changed: Latin only)",
+            author = "IBM Corp.",
+            license = "SIL Open Font License 1.1",
+            url = "https://github.com/IBM/plex"
+        ),
+        OpenSourceLibraryNotice(
             name = "Jetpack Compose & Material 3",
             author = "The Android Open Source Project",
             license = "Apache License 2.0",

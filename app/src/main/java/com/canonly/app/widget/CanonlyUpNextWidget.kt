@@ -54,35 +54,35 @@ import kotlinx.coroutines.launch
 
 private object WidgetPalette {
     val background = ColorProvider(
-        day = Color(0xFFF3EEE4),
-        night = Color(0xFF15120F)
+        day = Color(0xFFF6F2EA),
+        night = Color(0xFF1A1714)
     )
     val surface = ColorProvider(
-        day = Color(0xFFFAF7F1),
-        night = Color(0xFF201C18)
+        day = Color(0xFFFFFDF8),
+        night = Color(0xFF221E19)
     )
     val surfaceMuted = ColorProvider(
-        day = Color(0xFFE7E0D3),
-        night = Color(0xFF2B2621)
+        day = Color(0xFFEAE3D6),
+        night = Color(0xFF312B24)
     )
     val text = ColorProvider(
-        day = Color(0xFF15120F),
+        day = Color(0xFF1A1714),
         night = Color(0xFFF1EBE0)
     )
     val mutedText = ColorProvider(
-        day = Color(0xFF5A5249),
-        night = Color(0xFFB9B0A4)
+        day = Color(0xFF5E574E),
+        night = Color(0xFFBDB4A8)
     )
     val red = ColorProvider(
-        day = Color(0xFFD2231B),
+        day = Color(0xFFD9302A),
         night = Color(0xFFFF5B4D)
     )
     val onRed = ColorProvider(
         day = Color(0xFFFFFFFF),
-        night = Color(0xFF15120F)
+        night = Color(0xFF1A1714)
     )
     val border = ColorProvider(
-        day = Color(0xFF15120F),
+        day = Color(0xFF1A1714),
         night = Color(0xFFF1EBE0)
     )
 }

@@ -1,7 +1,7 @@
 package com.canonly.app.widget
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import com.canonly.app.ui.theme.readableInk
 import androidx.compose.ui.graphics.toArgb
 import com.canonly.app.data.AniListRepository
 import com.canonly.app.data.anilist.AniListTextUtils
@@ -77,7 +77,7 @@ object UpNextWidgetStateBuilder {
         skipFillerEnabled: Boolean
     ): WidgetWatchingItem {
         val accentColor = Color(entry.accentColor.toInt())
-        val inkColor = if (accentColor.luminance() > 0.62f) Color(0xFF15120F) else Color.White
+        val inkColor = accentColor.readableInk()
 
         val nextEp: Episode?
         val nextNum: Int?

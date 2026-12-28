@@ -67,8 +67,6 @@ fun ImportProgressBanner(
             .testTag("profile_import_banner"),
         backgroundColor = colors.surface,
         borderColor = if (isError) colors.red else colors.border,
-        hasShadow = true,
-        shadowOffset = 4.dp,
         onClick = onOpenSheet,
         contentPadding = PaddingValues(start = 14.dp, top = 12.dp, end = 6.dp, bottom = 12.dp)
     ) {
@@ -82,7 +80,7 @@ fun ImportProgressBanner(
                     .size(40.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(colors.red.copy(alpha = 0.14f))
-                    .border(1.5.dp, colors.border, RoundedCornerShape(10.dp)),
+                    .border(1.5.dp, colors.cardBorder, RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -236,7 +234,7 @@ fun ImportListBottomSheet(
                             .testTag("import_source_${tab.name.lowercase()}"),
                         shape = RoundedCornerShape(14.dp),
                         color = if (selected) colors.invertedSurface else colors.background,
-                        border = BorderStroke(2.dp, colors.border)
+                        border = BorderStroke(2.dp, colors.cardBorder)
                     ) {
                         Box(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
@@ -291,7 +289,6 @@ fun ImportListBottomSheet(
                             enabled = !importState.isRunning && importState.anilistUsername.isNotBlank(),
                             containerColor = colors.red,
                             contentColor = colors.onRed,
-                            hasShadow = true,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("import_anilist_start_button")
@@ -364,7 +361,6 @@ fun ImportListBottomSheet(
                                 enabled = !importState.isRunning && importState.selectedMalUriString != null,
                                 containerColor = colors.red,
                                 contentColor = colors.onRed,
-                                hasShadow = true,
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("import_mal_start_button")

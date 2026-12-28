@@ -52,17 +52,14 @@ import androidx.compose.ui.unit.dp
 import com.canonly.app.BuildConfig
 import com.canonly.app.R
 import com.canonly.app.ui.components.CanonlyLogoBadge
-import com.canonly.app.ui.components.DayNightToggleButton
 import com.canonly.app.ui.components.MangaPanelCard
 import com.canonly.app.ui.theme.CanonlyTheme
 import kotlinx.coroutines.launch
 
 @Composable
 fun AboutScreen(
-    isNightMode: Boolean,
     onBack: () -> Unit,
     onOpenLicenses: () -> Unit,
-    onToggleNightMode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = CanonlyTheme.colors
@@ -135,10 +132,6 @@ fun AboutScreen(
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    DayNightToggleButton(
-                        isNightMode = isNightMode,
-                        onToggle = onToggleNightMode
-                    )
                 }
             }
 
@@ -147,8 +140,6 @@ fun AboutScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("about_version_card"),
-                    hasShadow = true,
-                    shadowOffset = 4.dp,
                     contentPadding = PaddingValues(16.dp)
                 ) {
                     Row(
@@ -180,8 +171,6 @@ fun AboutScreen(
             item {
                 MangaPanelCard(
                     modifier = Modifier.fillMaxWidth(),
-                    hasShadow = true,
-                    shadowOffset = 4.dp,
                     contentPadding = PaddingValues(0.dp)
                 ) {
                     Column {
@@ -263,8 +252,6 @@ fun AboutScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("about_attribution_card"),
-                    hasShadow = true,
-                    shadowOffset = 4.dp,
                     contentPadding = PaddingValues(16.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

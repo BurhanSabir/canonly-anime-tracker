@@ -39,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -50,13 +49,13 @@ import com.canonly.app.R
 import com.canonly.app.model.Anime
 import com.canonly.app.model.WatchStatus
 import com.canonly.app.ui.components.ConfirmRemoveFromListDialog
-import com.canonly.app.ui.components.DayNightToggleButton
 import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.MangaPanelCard
 import com.canonly.app.ui.components.QuickRatingBottomSheet
 import com.canonly.app.ui.components.WatchlistStatusBottomSheet
 import com.canonly.app.ui.theme.CanonlyTheme
+import com.canonly.app.ui.theme.readableInk
 import com.canonly.app.ui.viewmodel.SearchContentState
 import com.canonly.app.ui.viewmodel.SearchFilterChip
 import com.canonly.app.ui.viewmodel.SearchUiState
@@ -76,7 +75,6 @@ fun SearchScreen(
     onDismissWatchlistSheet: () -> Unit,
     onSaveQuickRating: (Int) -> Unit = {},
     onSkipQuickRating: () -> Unit = {},
-    onToggleNightMode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = CanonlyTheme.colors
@@ -129,11 +127,6 @@ fun SearchScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                DayNightToggleButton(
-                    isNightMode = uiState.isNightMode,
-                    onToggle = onToggleNightMode,
-                    compact = true
-                )
             }
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -143,8 +136,6 @@ fun SearchScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = spacing.screenHorizontal),
-                hasShadow = true,
-                shadowOffset = 4.dp,
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
             ) {
                 Row(
@@ -216,7 +207,7 @@ fun SearchScreen(
                             .testTag("search_chip_${chip.name.lowercase()}"),
                         shape = RoundedCornerShape(999.dp),
                         color = if (selected) colors.invertedSurface else colors.surface,
-                        border = BorderStroke(spacing.borderThick, colors.border)
+                        border = BorderStroke(spacing.borderThick, colors.cardBorder)
                     ) {
                         Box(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -244,7 +235,6 @@ fun SearchScreen(
                     ) {
                         MangaPanelCard(
                             modifier = Modifier.testTag("search_loading_card"),
-                            hasShadow = true,
                             shadowOffset = 4.dp
                         ) {
                             Column(
@@ -280,7 +270,6 @@ fun SearchScreen(
                     ) {
                         MangaPanelCard(
                             modifier = Modifier.testTag("search_empty_card"),
-                            hasShadow = true,
                             shadowOffset = 4.dp
                         ) {
                             Column(
@@ -334,8 +323,6 @@ fun SearchScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("search_error_card"),
-                            hasShadow = true,
-                            shadowOffset = 4.dp,
                             onClick = onRetry
                         ) {
                             Column(
@@ -465,18 +452,12 @@ private fun SearchResultCard(
     val buttonBg = if (inList) colors.invertedSurface else anime.accentColor
     val buttonFg = if (inList) {
         colors.onInvertedSurface
-    } else if (anime.accentColor.luminance() > 0.62f) {
-        Color(0xFF15120F)
-    } else {
-        Color.White
-    }
+    } else anime.accentColor.readableInk()
 
     MangaPanelCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("search_result_${anime.id}"),
-        hasShadow = true,
-        shadowOffset = 4.dp,
         onClick = onOpenDetail,
         contentPadding = PaddingValues(12.dp)
     ) {
@@ -553,7 +534,7 @@ private fun SearchResultCard(
                     .testTag("search_add_${anime.id}"),
                 shape = RoundedCornerShape(12.dp),
                 color = buttonBg,
-                border = BorderStroke(2.dp, colors.border)
+                border = BorderStroke(2.dp, colors.cardBorder)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),

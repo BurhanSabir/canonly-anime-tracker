@@ -70,7 +70,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -93,12 +92,12 @@ import com.canonly.app.ui.components.ConfirmMarkCompletedDialog
 import com.canonly.app.ui.components.ConfirmMarkRangeDialog
 import com.canonly.app.ui.components.ConfirmRemoveFromListDialog
 import com.canonly.app.ui.components.ConfirmUnmarkFromDialog
-import com.canonly.app.ui.components.DayNightToggleButton
 import com.canonly.app.ui.components.EpisodeTypeBadgeIcon
 import com.canonly.app.ui.components.FillerMapBar
 import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.MangaPanelCard
+import com.canonly.app.ui.components.posterTitleSize
 import com.canonly.app.ui.components.QuickRatingBottomSheet
 import com.canonly.app.ui.components.ReportMistakeDialog
 import com.canonly.app.ui.components.WatchlistStatusBottomSheet
@@ -106,7 +105,9 @@ import com.canonly.app.ui.components.buildReportMistakeIntent
 import com.canonly.app.ui.components.mangaDashedBorder
 import com.canonly.app.ui.components.mangaHardShadow
 import com.canonly.app.ui.theme.CanonlyTheme
-import com.canonly.app.ui.theme.SpaceGroteskFontFamily
+import com.canonly.app.ui.theme.PrintInk
+import com.canonly.app.ui.theme.readableInk
+import com.canonly.app.ui.theme.DisplayFontFamily
 import com.canonly.app.ui.viewmodel.AnimeDetailUiState
 import com.canonly.app.ui.viewmodel.EpisodeDisplayRow
 import com.canonly.app.ui.viewmodel.ProgressSnackbarEvent
@@ -151,7 +152,6 @@ fun AnimeDetailScreen(
     onToggleNotificationBell: () -> Unit = {},
     onEnableNotificationBell: () -> Unit = {},
     onNotificationPermissionDenied: () -> Unit = {},
-    onToggleNightMode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = CanonlyTheme.colors
@@ -216,18 +216,7 @@ fun AnimeDetailScreen(
                 .padding(spacing.screenHorizontal)
         ) {
             Spacer(modifier = Modifier.height(14.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                DetailBackButton(onBack = onBack)
-                DayNightToggleButton(
-                    isNightMode = uiState.preferences.isNightMode,
-                    onToggle = onToggleNightMode,
-                    compact = true
-                )
-            }
+            DetailBackButton(onBack = onBack)
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
@@ -238,7 +227,6 @@ fun AnimeDetailScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("detail_blocked_card"),
-                            hasShadow = true,
                             shadowOffset = 4.dp
                         ) {
                             Column(
@@ -271,7 +259,7 @@ fun AnimeDetailScreen(
                     }
 
                     uiState.isLoading -> {
-                        MangaPanelCard(hasShadow = true, shadowOffset = 4.dp) {
+                        MangaPanelCard {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -296,8 +284,6 @@ fun AnimeDetailScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("detail_error_card"),
-                            hasShadow = true,
-                            shadowOffset = 4.dp,
                             onClick = onRetry
                         ) {
                             Column(
@@ -340,7 +326,7 @@ fun AnimeDetailScreen(
                     }
 
                     else -> {
-                        MangaPanelCard(hasShadow = true, shadowOffset = 4.dp) {
+                        MangaPanelCard {
                             Text(
                                 text = stringResource(R.string.title_unavailable_in_canonly),
                                 style = MaterialTheme.typography.titleLarge,
@@ -374,13 +360,11 @@ fun AnimeDetailScreen(
             item {
                 DetailHatchedHeader(
                     anime = anime,
-                    isNightMode = uiState.preferences.isNightMode,
                     notificationsEnabled = uiState.notificationsEnabled,
                     isNotificationMuted = uiState.isNotificationMuted,
                     onBack = onBack,
                     onToggleBell = handleBellTap,
-                    onStatusAction = onOpenStatusSheet,
-                    onToggleNightMode = onToggleNightMode
+                    onStatusAction = onOpenStatusSheet
                 )
             }
 
@@ -397,8 +381,6 @@ fun AnimeDetailScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("detail_refresh_error_banner"),
-                            hasShadow = true,
-                            shadowOffset = 4.dp,
                             onClick = onRetry,
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
                         ) {
@@ -430,8 +412,6 @@ fun AnimeDetailScreen(
                                 .fillMaxWidth()
                                 .testTag("detail_next_airing_card"),
                             backgroundColor = colors.invertedSurface,
-                            hasShadow = true,
-                            shadowOffset = 4.dp,
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
                         ) {
                             Row(
@@ -469,8 +449,6 @@ fun AnimeDetailScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("detail_synopsis_card"),
-                            hasShadow = true,
-                            shadowOffset = 4.dp,
                             onClick = { expandedSynopsis = !expandedSynopsis },
                             contentPadding = PaddingValues(14.dp)
                         ) {
@@ -495,7 +473,7 @@ fun AnimeDetailScreen(
                                     text = synopsis,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = colors.mutedText,
-                                    maxLines = if (expandedSynopsis) Int.MAX_VALUE else 4,
+                                    maxLines = if (expandedSynopsis) Int.MAX_VALUE else 3,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -507,8 +485,6 @@ fun AnimeDetailScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("detail_no_synopsis_card"),
-                            hasShadow = true,
-                            shadowOffset = 4.dp,
                             contentPadding = PaddingValues(14.dp)
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -575,7 +551,7 @@ fun AnimeDetailScreen(
                                     .testTag("what_is_filler_button"),
                                 shape = RoundedCornerShape(999.dp),
                                 color = colors.surface,
-                                border = BorderStroke(1.5.dp, colors.border)
+                                border = BorderStroke(1.5.dp, colors.cardBorder)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -612,9 +588,7 @@ fun AnimeDetailScreen(
                         ) {
                             Text(
                                 text = "Ep 1",
-                                fontFamily = SpaceGroteskFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = colors.mutedText
                             )
                             Row(
@@ -656,9 +630,7 @@ fun AnimeDetailScreen(
                             }
                             Text(
                                 text = "Ep ${anime.totalEpisodes}",
-                                fontFamily = SpaceGroteskFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = colors.mutedText
                             )
                         }
@@ -731,12 +703,10 @@ fun AnimeDetailScreen(
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("detail_report_mistake_button"),
-                                shape = RoundedCornerShape(999.dp),
-                                color = colors.surface,
-                                border = BorderStroke(1.5.dp, colors.border)
+                                color = Color.Transparent
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    modifier = Modifier.padding(start = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
@@ -774,7 +744,7 @@ fun AnimeDetailScreen(
                                         .testTag("detail_tab_episodes"),
                                     shape = RoundedCornerShape(10.dp),
                                     color = colors.surface,
-                                    border = BorderStroke(1.5.dp, colors.border)
+                                    border = BorderStroke(1.5.dp, colors.cardBorder)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Text(
@@ -846,11 +816,7 @@ fun AnimeDetailScreen(
 
                             if (upNextRowIndex > 4) {
                                 Spacer(modifier = Modifier.width(8.dp))
-                                val jumpInk = if (anime.accentColor.luminance() > 0.62f) {
-                                    Color(0xFF15120F)
-                                } else {
-                                    Color.White
-                                }
+                                val jumpInk = anime.accentColor.readableInk()
                                 Surface(
                                     onClick = {
                                         scope.launch {
@@ -860,7 +826,7 @@ fun AnimeDetailScreen(
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                     shape = RoundedCornerShape(12.dp),
                                     color = anime.accentColor,
-                                    border = BorderStroke(1.5.dp, colors.border)
+                                    border = BorderStroke(1.5.dp, colors.cardBorder)
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -896,8 +862,6 @@ fun AnimeDetailScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("filler_loading_card"),
-                                hasShadow = true,
-                                shadowOffset = 4.dp,
                                 contentPadding = PaddingValues(18.dp)
                             ) {
                                 Row(
@@ -927,8 +891,6 @@ fun AnimeDetailScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("filler_coming_soon_card"),
-                                hasShadow = true,
-                                shadowOffset = 4.dp,
                                 contentPadding = PaddingValues(18.dp)
                             ) {
                                 Row(
@@ -946,11 +908,7 @@ fun AnimeDetailScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.FastForward,
                                             contentDescription = null,
-                                            tint = if (anime.accentColor.luminance() > 0.62f) {
-                                                Color(0xFF15120F)
-                                            } else {
-                                                Color.White
-                                            },
+                                            tint = anime.accentColor.readableInk(),
                                             modifier = Modifier.size(22.dp)
                                         )
                                     }
@@ -1016,7 +974,7 @@ fun AnimeDetailScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = spacing.screenHorizontal, vertical = 5.dp)
+                            .padding(horizontal = spacing.screenHorizontal, vertical = 4.dp)
                     ) {
                         when (row) {
                             is EpisodeDisplayRow.SingleEpisode -> {
@@ -1231,13 +1189,6 @@ private fun DetailFansAlsoLikedTile(
             borderWidth = 2.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(end = 4.dp, bottom = 4.dp)
-                .mangaHardShadow(
-                    shadowColor = colors.shadow,
-                    cornerRadius = 14.dp,
-                    offsetX = 4.dp,
-                    offsetY = 4.dp
-                )
                 .height(166.dp)
         )
         Spacer(modifier = Modifier.height(6.dp))
@@ -1270,14 +1221,12 @@ private fun EpisodeStepperCard(
     val canDecrement = current > 0
     val canIncrement = cap == null || current < cap
     val nextEp = current + 1
-    val buttonFg = if (anime.accentColor.luminance() > 0.62f) Color(0xFF15120F) else Color.White
+    val buttonFg = anime.accentColor.readableInk()
 
     MangaPanelCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("detail_episode_stepper_card"),
-        hasShadow = true,
-        shadowOffset = 4.dp,
         contentPadding = PaddingValues(16.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1313,7 +1262,7 @@ private fun EpisodeStepperCard(
                         .testTag("detail_stepper_minus"),
                     shape = RoundedCornerShape(12.dp),
                     color = if (canDecrement) colors.background else colors.surfaceMuted,
-                    border = BorderStroke(2.dp, colors.border)
+                    border = BorderStroke(2.dp, colors.cardBorder)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -1333,7 +1282,7 @@ private fun EpisodeStepperCard(
                     }
                     Text(
                         text = progressLabel,
-                        fontFamily = SpaceGroteskFontFamily,
+                        fontFamily = DisplayFontFamily,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 24.sp,
                         color = colors.text
@@ -1353,7 +1302,7 @@ private fun EpisodeStepperCard(
                         .testTag("detail_stepper_plus"),
                     shape = RoundedCornerShape(12.dp),
                     color = if (canIncrement) anime.accentColor else colors.surfaceMuted,
-                    border = BorderStroke(2.dp, colors.border)
+                    border = BorderStroke(2.dp, colors.cardBorder)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -1387,6 +1336,9 @@ private fun EpisodeStepperCard(
     }
 }
 
+// Narrowest space next to the cover, on a 360dp wide phone
+private val HEADER_TITLE_WIDTH = 214.dp
+
 @Composable
 private fun DetailBackButton(onBack: () -> Unit) {
     val colors = CanonlyTheme.colors
@@ -1397,7 +1349,7 @@ private fun DetailBackButton(onBack: () -> Unit) {
             .testTag("detail_back_button"),
         shape = RoundedCornerShape(14.dp),
         color = colors.surface,
-        border = BorderStroke(2.dp, colors.border)
+        border = BorderStroke(2.dp, colors.cardBorder)
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
@@ -1414,16 +1366,14 @@ private fun DetailBackButton(onBack: () -> Unit) {
 @Composable
 private fun DetailHatchedHeader(
     anime: Anime,
-    isNightMode: Boolean,
     notificationsEnabled: Boolean,
     isNotificationMuted: Boolean,
     onBack: () -> Unit,
     onToggleBell: () -> Unit,
-    onStatusAction: () -> Unit,
-    onToggleNightMode: () -> Unit
+    onStatusAction: () -> Unit
 ) {
     val colors = CanonlyTheme.colors
-    val headerInk = if (anime.accentColor.luminance() > 0.62f) Color(0xFF15120F) else Color.White
+    val headerInk = anime.accentColor.readableInk()
     val hatchColor = headerInk.copy(alpha = 0.12f)
     val inList = anime.watchStatus != WatchStatus.NONE
     val showBell = anime.watchStatus == WatchStatus.WATCHING || anime.nextAiringEpisode != null
@@ -1476,7 +1426,7 @@ private fun DetailHatchedHeader(
                                 .testTag("detail_notification_bell"),
                             shape = RoundedCornerShape(14.dp),
                             color = colors.surface,
-                            border = BorderStroke(2.dp, colors.border)
+                            border = BorderStroke(2.dp, colors.cardBorder)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
@@ -1496,18 +1446,13 @@ private fun DetailHatchedHeader(
                             }
                         }
                     }
-                    DayNightToggleButton(
-                        isNightMode = isNightMode,
-                        onToggle = onToggleNightMode,
-                        compact = true
-                    )
                     Surface(
                         onClick = onStatusAction,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("detail_status_pill"),
                         shape = RoundedCornerShape(999.dp),
-                        color = Color(0xFF15120F),
+                        color = PrintInk,
                         border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.35f))
                     ) {
                         Row(
@@ -1571,7 +1516,7 @@ private fun DetailHatchedHeader(
                     anime.averageScore?.let { score ->
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = Color(0xFF15120F),
+                            color = PrintInk,
                             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f))
                         ) {
                             Text(
@@ -1583,14 +1528,15 @@ private fun DetailHatchedHeader(
                         }
                     }
 
+                    val titleSize = posterTitleSize(anime.title, HEADER_TITLE_WIDTH)
                     Text(
                         text = anime.title,
-                        fontFamily = SpaceGroteskFontFamily,
+                        fontFamily = DisplayFontFamily,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 28.sp,
-                        lineHeight = 32.sp,
+                        fontSize = titleSize,
+                        lineHeight = titleSize * 1.18f,
                         color = headerInk,
-                        maxLines = 3,
+                        maxLines = 4,
                         overflow = TextOverflow.Ellipsis
                     )
 
@@ -1662,7 +1608,7 @@ private fun HeaderMetaPill(text: String) {
     Surface(
         shape = RoundedCornerShape(999.dp),
         color = colors.surface,
-        border = BorderStroke(1.5.dp, colors.border)
+        border = BorderStroke(1.5.dp, colors.cardBorder)
     ) {
         Text(
             text = text,
@@ -1682,17 +1628,10 @@ private fun DetailMetricCard(
 ) {
     val colors = CanonlyTheme.colors
     Surface(
-        modifier = modifier
-            .padding(end = 4.dp, bottom = 4.dp)
-            .mangaHardShadow(
-                shadowColor = colors.shadow,
-                cornerRadius = 16.dp,
-                offsetX = 4.dp,
-                offsetY = 4.dp
-            ),
+        modifier = modifier,
         shape = RoundedCornerShape(16.dp),
         color = if (inverted) colors.invertedSurface else colors.surface,
-        border = BorderStroke(2.dp, colors.border)
+        border = BorderStroke(2.dp, colors.cardBorder)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
@@ -1700,7 +1639,7 @@ private fun DetailMetricCard(
         ) {
             Text(
                 text = value,
-                fontFamily = SpaceGroteskFontFamily,
+                fontFamily = DisplayFontFamily,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 24.sp,
                 color = if (inverted) colors.onInvertedSurface else colors.text,
@@ -1748,23 +1687,17 @@ private fun EpisodeRowItem(
         onClick = onEpisodeClick,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(end = 4.dp, bottom = 4.dp)
-            .mangaHardShadow(
-                shadowColor = colors.shadow,
-                cornerRadius = 16.dp,
-                offsetX = 4.dp,
-                offsetY = 4.dp
-            )
-            .defaultMinSize(minHeight = 64.dp)
+            .defaultMinSize(minHeight = 60.dp)
             .testTag("episode_row_${episode.number}"),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = colors.surface,
-        border = BorderStroke(2.dp, colors.border)
+        // Only the next episode gets the ink outline, so the eye finds it at once
+        border = if (isUpNext) BorderStroke(2.dp, colors.border) else BorderStroke(1.dp, colors.lines)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -1778,10 +1711,7 @@ private fun EpisodeRowItem(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = titleText,
-                    fontFamily = SpaceGroteskFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp,
+                    style = MaterialTheme.typography.titleMedium,
                     color = colors.text,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -1789,18 +1719,14 @@ private fun EpisodeRowItem(
                 Text(
                     text = subText,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (isUpNext) accentColor else colors.mutedText,
+                    color = colors.mutedText,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
             if (isUpNext) {
-                val quickMarkFg = if (accentColor.luminance() > 0.62f) {
-                    Color(0xFF15120F)
-                } else {
-                    Color.White
-                }
+                val quickMarkFg = accentColor.readableInk()
                 MangaActionButton(
                     text = "Mark watched",
                     onClick = onQuickMark,
@@ -1851,15 +1777,8 @@ private fun FoldedFillerBlockRow(
         onClick = onExpand,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(end = 4.dp, bottom = 4.dp)
-            .mangaHardShadow(
-                shadowColor = colors.shadow,
-                cornerRadius = 16.dp,
-                offsetX = 4.dp,
-                offsetY = 4.dp
-            )
-            .defaultMinSize(minHeight = 64.dp)
-            .mangaDashedBorder(color = colors.border, strokeWidth = 2.dp, cornerRadius = 16.dp)
+            .defaultMinSize(minHeight = 60.dp)
+            .mangaDashedBorder(color = colors.cardBorder, strokeWidth = 1.5.dp, cornerRadius = 14.dp)
             .testTag("folded_filler_${block.startNumber}"),
         shape = RoundedCornerShape(16.dp),
         color = colors.background
@@ -1881,10 +1800,7 @@ private fun FoldedFillerBlockRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = label,
-                    fontFamily = SpaceGroteskFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp,
+                    style = MaterialTheme.typography.titleMedium,
                     color = colors.text
                 )
                 Text(
@@ -1899,7 +1815,7 @@ private fun FoldedFillerBlockRow(
                 modifier = Modifier.defaultMinSize(minWidth = 64.dp, minHeight = 48.dp),
                 shape = RoundedCornerShape(12.dp),
                 color = colors.surface,
-                border = BorderStroke(1.5.dp, colors.border)
+                border = BorderStroke(1.5.dp, colors.cardBorder)
             ) {
                 Box(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),

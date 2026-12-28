@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,6 +61,15 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.NavBackStackEntry
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.navigation.navArgument
 import com.canonly.app.data.CanonlyContainer
 import com.canonly.app.ui.screens.AboutScreen
@@ -109,6 +121,30 @@ private enum class CanonlyTab(
     PROFILE(CanonlyRoutes.PROFILE, "Profile", Icons.Rounded.Person, Icons.Outlined.Person)
 }
 
+private const val SCREEN_FADE_MS = 140
+private const val SCREEN_SLIDE_MS = 220
+
+private val tabRoutes = CanonlyTab.entries.mapTo(HashSet()) { it.route }
+
+/** Tabs fade. Detail screens also slide in from the side, so "back" feels natural. */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.screenEnter(): EnterTransition {
+    val fade = fadeIn(tween(SCREEN_FADE_MS))
+    return if (targetState.destination.route in tabRoutes) {
+        fade
+    } else {
+        fade + slideInHorizontally(tween(SCREEN_SLIDE_MS)) { width -> width / 8 }
+    }
+}
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.screenLeave(): ExitTransition {
+    val fade = fadeOut(tween(SCREEN_FADE_MS))
+    return if (initialState.destination.route in tabRoutes) {
+        fade
+    } else {
+        fade + slideOutHorizontally(tween(SCREEN_SLIDE_MS)) { width -> width / 8 }
+    }
+}
+
 @Composable
 fun CanonlyApp(
     deepLinkAnimeId: String? = null,
@@ -128,7 +164,7 @@ fun CanonlyApp(
         }
     }
 
-    val showBottomBar = currentRoute in CanonlyTab.entries.map { it.route }
+    val showBottomBar = currentRoute in tabRoutes
 
     val navigateToTab: (String) -> Unit = { route ->
         navController.navigate(route) {
@@ -156,9 +192,16 @@ fun CanonlyApp(
         NavHost(
             navController = navController,
             startDestination = CanonlyRoutes.HOME,
+            // The library default is a 0.7 second fade, which makes the whole app feel slow
+            enterTransition = { screenEnter() },
+            exitTransition = { fadeOut(tween(SCREEN_FADE_MS)) },
+            popEnterTransition = { fadeIn(tween(SCREEN_FADE_MS)) },
+            popExitTransition = { screenLeave() },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(bottom = innerPadding.calculateBottomPadding())
+                .consumeWindowInsets(PaddingValues(bottom = innerPadding.calculateBottomPadding()))
+                .imePadding() // Keeps text boxes, such as AnimeBot's, above the keyboard
         ) {
             composable(CanonlyRoutes.HOME) {
                 val vm: HomeViewModel = viewModel(factory = CanonlyContainer.viewModelFactory())
@@ -223,8 +266,7 @@ fun CanonlyApp(
                     onDismissRemoveConfirm = vm::dismissRemoveConfirm,
                     onDismissWatchlistSheet = vm::dismissWatchlistSheet,
                     onSaveQuickRating = vm::saveQuickRating,
-                    onSkipQuickRating = vm::skipQuickRating,
-                    onToggleNightMode = vm::toggleNightMode
+                    onSkipQuickRating = vm::skipQuickRating
                 )
             }
 
@@ -247,7 +289,6 @@ fun CanonlyApp(
                     onDismissWatchlistSheet = vm::dismissWatchlistSheet,
                     onSaveQuickRating = vm::saveQuickRating,
                     onSkipQuickRating = vm::skipQuickRating,
-                    onToggleNightMode = vm::toggleNightMode,
                     modifier = Modifier.statusBarsPadding()
                 )
             }
@@ -271,7 +312,6 @@ fun CanonlyApp(
                     onOpenAnimeDetail = { animeId ->
                         navController.navigate(CanonlyRoutes.animeDetail(animeId))
                     },
-                    onToggleNightMode = vm::toggleNightMode,
                     modifier = Modifier.statusBarsPadding()
                 )
             }
@@ -298,7 +338,6 @@ fun CanonlyApp(
                     onDismissWatchlistSheet = vm::dismissWatchlistSheet,
                     onSaveQuickRating = vm::saveQuickRating,
                     onSkipQuickRating = vm::skipQuickRating,
-                    onToggleNightMode = vm::toggleNightMode,
                     modifier = Modifier.statusBarsPadding()
                 )
             }
@@ -342,21 +381,15 @@ fun CanonlyApp(
             }
 
             composable(CanonlyRoutes.ABOUT) {
-                val prefs by CanonlyContainer.repository.preferences.collectAsStateWithLifecycle()
                 AboutScreen(
-                    isNightMode = prefs.isNightMode,
                     onBack = { navController.popBackStack() },
-                    onOpenLicenses = { navController.navigate(CanonlyRoutes.OPEN_SOURCE_LICENSES) },
-                    onToggleNightMode = { CanonlyContainer.repository.toggleNightMode() }
+                    onOpenLicenses = { navController.navigate(CanonlyRoutes.OPEN_SOURCE_LICENSES) }
                 )
             }
 
             composable(CanonlyRoutes.OPEN_SOURCE_LICENSES) {
-                val prefs by CanonlyContainer.repository.preferences.collectAsStateWithLifecycle()
                 OpenSourceLicensesScreen(
-                    isNightMode = prefs.isNightMode,
-                    onBack = { navController.popBackStack() },
-                    onToggleNightMode = { CanonlyContainer.repository.toggleNightMode() }
+                    onBack = { navController.popBackStack() }
                 )
             }
 
@@ -411,8 +444,7 @@ fun CanonlyApp(
                     onNotifyMessage = vm::notifyMessage,
                     onToggleNotificationBell = vm::toggleNotificationBell,
                     onEnableNotificationBell = vm::enableNotificationBell,
-                    onNotificationPermissionDenied = vm::onNotificationPermissionDenied,
-                    onToggleNightMode = vm::toggleNightMode
+                    onNotificationPermissionDenied = vm::onNotificationPermissionDenied
                 )
             }
 
@@ -442,8 +474,7 @@ fun CanonlyApp(
                     },
                     onRequestAddAllPlanToWatch = vm::requestAddAllMainToPlanToWatch,
                     onConfirmAddAllPlanToWatch = vm::confirmAddAllMainToPlanToWatch,
-                    onDismissAddAllPlanToWatch = vm::dismissAddAllConfirm,
-                    onToggleNightMode = vm::toggleNightMode
+                    onDismissAddAllPlanToWatch = vm::dismissAddAllConfirm
                 )
             }
         }
@@ -463,7 +494,7 @@ private fun CanonlyBottomNavigationBar(
             .background(colors.surface)
             .navigationBarsPadding()
     ) {
-        HorizontalDivider(color = colors.border, thickness = 1.5.dp)
+        HorizontalDivider(color = colors.cardBorder, thickness = 2.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()

@@ -83,9 +83,8 @@ import com.canonly.app.ui.components.ImportProgressBanner
 import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.MangaPanelCard
-import com.canonly.app.ui.components.mangaHardShadow
 import com.canonly.app.ui.theme.CanonlyTheme
-import com.canonly.app.ui.theme.SpaceGroteskFontFamily
+import com.canonly.app.ui.theme.DisplayFontFamily
 import com.canonly.app.ui.viewmodel.ImportSourceTab
 import com.canonly.app.ui.viewmodel.ProfileListTab
 import com.canonly.app.ui.viewmodel.ProfileUiState
@@ -206,9 +205,9 @@ fun ProfileScreen(
                             )
                             Text(
                                 text = if (uiState.authUser != null) {
-                                    "Cloud sync active · ${uiState.authUser.email ?: "Signed in"}"
+                                    "Synced · ${uiState.authUser.email ?: "Signed in"}"
                                 } else {
-                                    "Offline watchlist · Local storage"
+                                    "Saved on this phone only"
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.mutedText,
@@ -291,26 +290,20 @@ fun ProfileScreen(
                     )
                     MangaPanelCard(
                         modifier = Modifier.fillMaxWidth(),
-                        hasShadow = true,
-                        shadowOffset = 4.dp,
                         contentPadding = PaddingValues(0.dp)
                     ) {
                         Column {
                             SettingsSwitchRow(
-                                title = "Night ink theme",
-                                subtitle = if (uiState.preferences.isNightMode) {
-                                    "Night colors active (#15120F)"
-                                } else {
-                                    "Paper day colors active (#F3EEE4)"
-                                },
+                                title = "Night theme",
+                                subtitle = "Dark colours that are easy on the eyes",
                                 checked = uiState.preferences.isNightMode,
                                 onToggle = onToggleNightMode,
                                 testTag = "profile_night_switch"
                             )
                             HorizontalDivider(color = colors.lines, thickness = 1.dp)
                             SettingsSwitchRow(
-                                title = "Skip filler by default",
-                                subtitle = "Fold filler & recap runs away in episode lists",
+                                title = "Skip filler",
+                                subtitle = "Hide filler and recap episodes in every show",
                                 checked = uiState.preferences.skipFillerEnabled,
                                 onToggle = onToggleSkipFiller,
                                 testTag = "profile_skip_filler_switch"
@@ -318,7 +311,7 @@ fun ProfileScreen(
                             HorizontalDivider(color = colors.lines, thickness = 1.dp)
                             SettingsSwitchRow(
                                 title = "Hide episode titles",
-                                subtitle = "Keep episode numbers spoiler-free",
+                                subtitle = "Titles can be spoilers. Show only the numbers",
                                 checked = uiState.preferences.hideEpisodeTitles,
                                 onToggle = onToggleHideTitles,
                                 testTag = "profile_hide_titles_switch"
@@ -513,7 +506,7 @@ fun ProfileScreen(
                                                 color = colors.red
                                             )
                                             Text(
-                                                text = "Erase cloud backup, Firebase account, and local list",
+                                                text = "Erase your account, cloud backup and list on this phone",
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = colors.mutedText
                                             )
@@ -546,7 +539,7 @@ fun ProfileScreen(
                                     .testTag("profile_tab_${tab.name.lowercase()}"),
                                 shape = RoundedCornerShape(999.dp),
                                 color = if (selected) colors.invertedSurface else colors.surface,
-                                border = BorderStroke(2.dp, colors.border)
+                                border = BorderStroke(2.dp, colors.cardBorder)
                             ) {
                                 Box(
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -572,8 +565,6 @@ fun ProfileScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("profile_empty_watchlist_card"),
-                        hasShadow = true,
-                        shadowOffset = 4.dp,
                         contentPadding = PaddingValues(18.dp)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -697,8 +688,6 @@ private fun AccountSyncCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("profile_account_sync_card"),
-        hasShadow = true,
-        shadowOffset = 4.dp,
         contentPadding = PaddingValues(16.dp)
     ) {
         if (authUser == null) {
@@ -719,7 +708,6 @@ private fun AccountSyncCard(
                     enabled = !isBusy,
                     containerColor = colors.invertedSurface,
                     contentColor = colors.onInvertedSurface,
-                    hasShadow = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("profile_continue_google_button"),
@@ -764,7 +752,7 @@ private fun AccountSyncCard(
                             .size(44.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(colors.red.copy(alpha = 0.14f))
-                            .border(1.5.dp, colors.border, RoundedCornerShape(12.dp)),
+                            .border(1.5.dp, colors.cardBorder, RoundedCornerShape(12.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -847,17 +835,10 @@ private fun StatTile(
 ) {
     val colors = CanonlyTheme.colors
     Surface(
-        modifier = modifier
-            .padding(end = 4.dp, bottom = 4.dp)
-            .mangaHardShadow(
-                shadowColor = colors.shadow,
-                cornerRadius = 16.dp,
-                offsetX = 4.dp,
-                offsetY = 4.dp
-            ),
+        modifier = modifier,
         shape = RoundedCornerShape(16.dp),
         color = if (inverted) colors.invertedSurface else colors.surface,
-        border = BorderStroke(2.dp, colors.border)
+        border = BorderStroke(2.dp, colors.cardBorder)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
@@ -865,7 +846,7 @@ private fun StatTile(
         ) {
             Text(
                 text = value,
-                fontFamily = SpaceGroteskFontFamily,
+                fontFamily = DisplayFontFamily,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 22.sp,
                 color = if (inverted) colors.onInvertedSurface else colors.text,
@@ -952,8 +933,6 @@ private fun WatchlistRowCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("profile_watchlist_${anime.id}"),
-        hasShadow = true,
-        shadowOffset = 4.dp,
         onClick = onClick,
         contentPadding = PaddingValues(12.dp)
     ) {
