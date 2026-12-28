@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,12 +26,12 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +52,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -57,6 +61,15 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.NavBackStackEntry
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.navigation.navArgument
 import com.canonly.app.data.CanonlyContainer
 import com.canonly.app.ui.screens.AboutScreen
@@ -65,6 +78,7 @@ import com.canonly.app.ui.screens.AnimeDetailScreen
 import com.canonly.app.ui.screens.CalendarScreen
 import com.canonly.app.ui.screens.ForYouScreen
 import com.canonly.app.ui.screens.HomeScreen
+import com.canonly.app.ui.screens.MyListScreen
 import com.canonly.app.ui.screens.OpenSourceLicensesScreen
 import com.canonly.app.ui.screens.ProfileScreen
 import com.canonly.app.ui.screens.SearchScreen
@@ -75,6 +89,7 @@ import com.canonly.app.ui.viewmodel.BotViewModel
 import com.canonly.app.ui.viewmodel.CalendarViewModel
 import com.canonly.app.ui.viewmodel.ForYouViewModel
 import com.canonly.app.ui.viewmodel.HomeViewModel
+import com.canonly.app.ui.viewmodel.MyListViewModel
 import com.canonly.app.ui.viewmodel.ProfileViewModel
 import com.canonly.app.ui.viewmodel.SearchViewModel
 import com.canonly.app.ui.viewmodel.WatchOrderViewModel
@@ -82,6 +97,7 @@ import com.canonly.app.ui.viewmodel.WatchOrderViewModel
 object CanonlyRoutes {
     const val HOME = "home"
     const val SEARCH = "search"
+    const val MY_LIST = "my_list"
     const val CALENDAR = "calendar"
     const val ANIMEBOT = "animebot"
     const val PROFILE = "profile"
@@ -102,10 +118,34 @@ private enum class CanonlyTab(
     val unselectedIcon: ImageVector
 ) {
     HOME(CanonlyRoutes.HOME, "Home", Icons.Rounded.Home, Icons.Outlined.Home),
-    SEARCH(CanonlyRoutes.SEARCH, "Search", Icons.Rounded.Search, Icons.Outlined.Search),
+    MY_LIST(CanonlyRoutes.MY_LIST, "My list", Icons.Rounded.Bookmark, Icons.Outlined.BookmarkBorder),
     CALENDAR(CanonlyRoutes.CALENDAR, "Calendar", Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth),
     ANIMEBOT(CanonlyRoutes.ANIMEBOT, "AnimeBot", Icons.Rounded.ChatBubble, Icons.Outlined.ChatBubbleOutline),
     PROFILE(CanonlyRoutes.PROFILE, "Profile", Icons.Rounded.Person, Icons.Outlined.Person)
+}
+
+private const val SCREEN_FADE_MS = 140
+private const val SCREEN_SLIDE_MS = 220
+
+private val tabRoutes = CanonlyTab.entries.mapTo(HashSet()) { it.route }
+
+/** Tabs fade. Detail screens also slide in from the side, so "back" feels natural. */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.screenEnter(): EnterTransition {
+    val fade = fadeIn(tween(SCREEN_FADE_MS))
+    return if (targetState.destination.route in tabRoutes) {
+        fade
+    } else {
+        fade + slideInHorizontally(tween(SCREEN_SLIDE_MS)) { width -> width / 8 }
+    }
+}
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.screenLeave(): ExitTransition {
+    val fade = fadeOut(tween(SCREEN_FADE_MS))
+    return if (initialState.destination.route in tabRoutes) {
+        fade
+    } else {
+        fade + slideOutHorizontally(tween(SCREEN_SLIDE_MS)) { width -> width / 8 }
+    }
 }
 
 @Composable
@@ -127,7 +167,7 @@ fun CanonlyApp(
         }
     }
 
-    val showBottomBar = currentRoute in CanonlyTab.entries.map { it.route }
+    val showBottomBar = currentRoute in tabRoutes
 
     val navigateToTab: (String) -> Unit = { route ->
         navController.navigate(route) {
@@ -137,6 +177,10 @@ fun CanonlyApp(
             launchSingleTop = true
             restoreState = true
         }
+    }
+
+    val openSearch: () -> Unit = {
+        navController.navigate(CanonlyRoutes.SEARCH) { launchSingleTop = true }
     }
 
     Scaffold(
@@ -155,17 +199,28 @@ fun CanonlyApp(
         NavHost(
             navController = navController,
             startDestination = CanonlyRoutes.HOME,
+            // The library default is a 0.7 second fade, which makes the whole app feel slow
+            enterTransition = { screenEnter() },
+            exitTransition = { fadeOut(tween(SCREEN_FADE_MS)) },
+            popEnterTransition = { fadeIn(tween(SCREEN_FADE_MS)) },
+            popExitTransition = { screenLeave() },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(bottom = innerPadding.calculateBottomPadding())
+                .consumeWindowInsets(PaddingValues(bottom = innerPadding.calculateBottomPadding()))
+                .imePadding() // Keeps text boxes, such as AnimeBot's, above the keyboard
         ) {
             composable(CanonlyRoutes.HOME) {
                 val vm: HomeViewModel = viewModel(factory = CanonlyContainer.viewModelFactory())
+                LifecycleResumeEffect(vm) {
+                    vm.onScreenShown()
+                    onPauseOrDispose { }
+                }
                 val state by vm.uiState.collectAsStateWithLifecycle()
                 HomeScreen(
                     uiState = state,
                     events = vm.events,
-                    onOpenSearch = { navigateToTab(CanonlyRoutes.SEARCH) },
+                    onOpenSearch = openSearch,
                     onOpenCalendar = { navigateToTab(CanonlyRoutes.CALENDAR) },
                     onOpenAnimeDetail = { animeId ->
                         navController.navigate(CanonlyRoutes.animeDetail(animeId))
@@ -206,7 +261,7 @@ fun CanonlyApp(
                     events = vm.events,
                     onBack = { navController.popBackStack() },
                     onRefresh = vm::refresh,
-                    onOpenSearch = { navigateToTab(CanonlyRoutes.SEARCH) },
+                    onOpenSearch = openSearch,
                     onOpenAnimeDetail = { animeId ->
                         navController.navigate(CanonlyRoutes.animeDetail(animeId))
                     },
@@ -218,8 +273,7 @@ fun CanonlyApp(
                     onDismissRemoveConfirm = vm::dismissRemoveConfirm,
                     onDismissWatchlistSheet = vm::dismissWatchlistSheet,
                     onSaveQuickRating = vm::saveQuickRating,
-                    onSkipQuickRating = vm::skipQuickRating,
-                    onToggleNightMode = vm::toggleNightMode
+                    onSkipQuickRating = vm::skipQuickRating
                 )
             }
 
@@ -228,7 +282,10 @@ fun CanonlyApp(
                 val state by vm.uiState.collectAsStateWithLifecycle()
                 SearchScreen(
                     uiState = state,
+                    onBack = { navController.popBackStack() },
                     onQueryChange = vm::onQueryChange,
+                    onRememberSearch = vm::rememberCurrentSearch,
+                    onClearRecentSearches = vm::clearRecentSearches,
                     onSelectChip = vm::selectChip,
                     onRetry = vm::retry,
                     onOpenAnimeDetail = { animeId ->
@@ -242,13 +299,39 @@ fun CanonlyApp(
                     onDismissWatchlistSheet = vm::dismissWatchlistSheet,
                     onSaveQuickRating = vm::saveQuickRating,
                     onSkipQuickRating = vm::skipQuickRating,
-                    onToggleNightMode = vm::toggleNightMode,
+                    modifier = Modifier.statusBarsPadding()
+                )
+            }
+
+            composable(CanonlyRoutes.MY_LIST) {
+                val vm: MyListViewModel = viewModel(factory = CanonlyContainer.viewModelFactory())
+                val state by vm.uiState.collectAsStateWithLifecycle()
+                MyListScreen(
+                    uiState = state,
+                    events = vm.events,
+                    onSelectTab = vm::selectTab,
+                    onSelectSort = vm::selectSort,
+                    onOpenSearch = openSearch,
+                    onOpenProfile = { navigateToTab(CanonlyRoutes.PROFILE) },
+                    onOpenAnimeDetail = { animeId ->
+                        navController.navigate(CanonlyRoutes.animeDetail(animeId))
+                    },
+                    onMarkNextWatched = vm::markNextEpisodeWatched,
+                    onUndoProgress = vm::undoProgress,
+                    onConfirmMarkCompleted = vm::confirmMarkCompleted,
+                    onDismissMarkCompleted = vm::dismissMarkCompleted,
+                    onSaveQuickRating = vm::saveQuickRating,
+                    onSkipQuickRating = vm::skipQuickRating,
                     modifier = Modifier.statusBarsPadding()
                 )
             }
 
             composable(CanonlyRoutes.CALENDAR) {
                 val vm: CalendarViewModel = viewModel(factory = CanonlyContainer.viewModelFactory())
+                LifecycleResumeEffect(vm) {
+                    vm.retry(force = false)
+                    onPauseOrDispose { }
+                }
                 val state by vm.uiState.collectAsStateWithLifecycle()
                 CalendarScreen(
                     uiState = state,
@@ -256,12 +339,12 @@ fun CanonlyApp(
                     onSelectDay = vm::selectDay,
                     onSelectFilterMode = vm::selectFilterMode,
                     onToggleBell = vm::toggleBellForEntry,
+                    onEnableBell = vm::enableBellForEntry,
                     onPermissionDenied = vm::onNotificationPermissionDenied,
                     onRetry = { vm.retry(force = true) },
                     onOpenAnimeDetail = { animeId ->
                         navController.navigate(CanonlyRoutes.animeDetail(animeId))
                     },
-                    onToggleNightMode = vm::toggleNightMode,
                     modifier = Modifier.statusBarsPadding()
                 )
             }
@@ -288,7 +371,6 @@ fun CanonlyApp(
                     onDismissWatchlistSheet = vm::dismissWatchlistSheet,
                     onSaveQuickRating = vm::saveQuickRating,
                     onSkipQuickRating = vm::skipQuickRating,
-                    onToggleNightMode = vm::toggleNightMode,
                     modifier = Modifier.statusBarsPadding()
                 )
             }
@@ -299,7 +381,6 @@ fun CanonlyApp(
                 ProfileScreen(
                     uiState = state,
                     events = vm.events,
-                    onSelectTab = vm::selectTab,
                     onToggleNightMode = vm::toggleNightMode,
                     onToggleSkipFiller = vm::toggleSkipFiller,
                     onToggleHideTitles = vm::toggleHideEpisodeTitles,
@@ -311,10 +392,6 @@ fun CanonlyApp(
                     onConfirmDeleteAccount = vm::confirmDeleteAccount,
                     onDismissDeleteAccountDialog = vm::dismissDeleteAccountDialog,
                     onRetrySync = vm::retrySyncNow,
-                    onOpenSearch = { navigateToTab(CanonlyRoutes.SEARCH) },
-                    onOpenAnimeDetail = { animeId ->
-                        navController.navigate(CanonlyRoutes.animeDetail(animeId))
-                    },
                     onToggleEpisodeNotifications = vm::setEpisodeNotificationsEnabled,
                     onNotificationPermissionDenied = vm::onNotificationPermissionDenied,
                     onSendDebugTestNotification = vm::sendDebugTestNotification,
@@ -332,21 +409,15 @@ fun CanonlyApp(
             }
 
             composable(CanonlyRoutes.ABOUT) {
-                val prefs by CanonlyContainer.repository.preferences.collectAsStateWithLifecycle()
                 AboutScreen(
-                    isNightMode = prefs.isNightMode,
                     onBack = { navController.popBackStack() },
-                    onOpenLicenses = { navController.navigate(CanonlyRoutes.OPEN_SOURCE_LICENSES) },
-                    onToggleNightMode = { CanonlyContainer.repository.toggleNightMode() }
+                    onOpenLicenses = { navController.navigate(CanonlyRoutes.OPEN_SOURCE_LICENSES) }
                 )
             }
 
             composable(CanonlyRoutes.OPEN_SOURCE_LICENSES) {
-                val prefs by CanonlyContainer.repository.preferences.collectAsStateWithLifecycle()
                 OpenSourceLicensesScreen(
-                    isNightMode = prefs.isNightMode,
-                    onBack = { navController.popBackStack() },
-                    onToggleNightMode = { CanonlyContainer.repository.toggleNightMode() }
+                    onBack = { navController.popBackStack() }
                 )
             }
 
@@ -400,8 +471,8 @@ fun CanonlyApp(
                     onDismissReportMistake = vm::dismissReportMistakeDialog,
                     onNotifyMessage = vm::notifyMessage,
                     onToggleNotificationBell = vm::toggleNotificationBell,
-                    onNotificationPermissionDenied = vm::onNotificationPermissionDenied,
-                    onToggleNightMode = vm::toggleNightMode
+                    onEnableNotificationBell = vm::enableNotificationBell,
+                    onNotificationPermissionDenied = vm::onNotificationPermissionDenied
                 )
             }
 
@@ -431,8 +502,7 @@ fun CanonlyApp(
                     },
                     onRequestAddAllPlanToWatch = vm::requestAddAllMainToPlanToWatch,
                     onConfirmAddAllPlanToWatch = vm::confirmAddAllMainToPlanToWatch,
-                    onDismissAddAllPlanToWatch = vm::dismissAddAllConfirm,
-                    onToggleNightMode = vm::toggleNightMode
+                    onDismissAddAllPlanToWatch = vm::dismissAddAllConfirm
                 )
             }
         }
@@ -452,7 +522,7 @@ private fun CanonlyBottomNavigationBar(
             .background(colors.surface)
             .navigationBarsPadding()
     ) {
-        HorizontalDivider(color = colors.border, thickness = 1.5.dp)
+        HorizontalDivider(color = colors.cardBorder, thickness = 2.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()

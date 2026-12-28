@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,8 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -36,9 +36,7 @@ import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -72,7 +70,6 @@ import com.canonly.app.BuildConfig
 import com.canonly.app.R
 import com.canonly.app.data.sync.AuthUser
 import com.canonly.app.data.sync.SyncState
-import com.canonly.app.model.Anime
 import com.canonly.app.notifications.CanonlyNotifier
 import com.canonly.app.ui.components.CanonlyLogoBadge
 import com.canonly.app.ui.components.ConfirmDeleteAccountDialog
@@ -81,13 +78,10 @@ import com.canonly.app.ui.components.DayNightToggleButton
 import com.canonly.app.ui.components.ImportListBottomSheet
 import com.canonly.app.ui.components.ImportProgressBanner
 import com.canonly.app.ui.components.MangaActionButton
-import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.MangaPanelCard
-import com.canonly.app.ui.components.mangaHardShadow
 import com.canonly.app.ui.theme.CanonlyTheme
-import com.canonly.app.ui.theme.SpaceGroteskFontFamily
+import com.canonly.app.ui.theme.DisplayFontFamily
 import com.canonly.app.ui.viewmodel.ImportSourceTab
-import com.canonly.app.ui.viewmodel.ProfileListTab
 import com.canonly.app.ui.viewmodel.ProfileUiState
 import android.net.Uri
 import kotlinx.coroutines.flow.Flow
@@ -97,7 +91,6 @@ import kotlinx.coroutines.flow.collectLatest
 fun ProfileScreen(
     uiState: ProfileUiState,
     events: Flow<String>,
-    onSelectTab: (ProfileListTab) -> Unit,
     onToggleNightMode: () -> Unit,
     onToggleSkipFiller: () -> Unit,
     onToggleHideTitles: () -> Unit,
@@ -109,8 +102,6 @@ fun ProfileScreen(
     onConfirmDeleteAccount: (Context) -> Unit,
     onDismissDeleteAccountDialog: () -> Unit,
     onRetrySync: () -> Unit,
-    onOpenSearch: () -> Unit,
-    onOpenAnimeDetail: (String) -> Unit,
     onToggleEpisodeNotifications: (Boolean) -> Unit = {},
     onNotificationPermissionDenied: () -> Unit = {},
     onSendDebugTestNotification: () -> Unit = {},
@@ -206,9 +197,9 @@ fun ProfileScreen(
                             )
                             Text(
                                 text = if (uiState.authUser != null) {
-                                    "Cloud sync active · ${uiState.authUser.email ?: "Signed in"}"
+                                    "Synced · ${uiState.authUser.email ?: "Signed in"}"
                                 } else {
-                                    "Offline watchlist · Local storage"
+                                    "Saved on this phone only"
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.mutedText,
@@ -251,7 +242,8 @@ fun ProfileScreen(
             // Watchlist Stats Row (Computed strictly from Room)
             item {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth()
+                        .height(IntrinsicSize.Max),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     StatTile(
@@ -260,6 +252,7 @@ fun ProfileScreen(
                         inverted = false,
                         modifier = Modifier
                             .weight(1f)
+                            .fillMaxHeight()
                             .testTag("profile_stat_watched")
                     )
                     StatTile(
@@ -268,14 +261,16 @@ fun ProfileScreen(
                         inverted = false,
                         modifier = Modifier
                             .weight(1f)
+                            .fillMaxHeight()
                             .testTag("profile_stat_skipped")
                     )
                     StatTile(
-                        value = "${uiState.totalHoursSaved} hrs",
+                        value = "${uiState.totalHoursSaved}h",
                         label = "Time saved",
                         inverted = true,
                         modifier = Modifier
                             .weight(1f)
+                            .fillMaxHeight()
                             .testTag("profile_stat_hours")
                     )
                 }
@@ -291,26 +286,20 @@ fun ProfileScreen(
                     )
                     MangaPanelCard(
                         modifier = Modifier.fillMaxWidth(),
-                        hasShadow = true,
-                        shadowOffset = 4.dp,
                         contentPadding = PaddingValues(0.dp)
                     ) {
                         Column {
                             SettingsSwitchRow(
-                                title = "Night ink theme",
-                                subtitle = if (uiState.preferences.isNightMode) {
-                                    "Night colors active (#15120F)"
-                                } else {
-                                    "Paper day colors active (#F3EEE4)"
-                                },
+                                title = "Night theme",
+                                subtitle = "Dark colours that are easy on the eyes",
                                 checked = uiState.preferences.isNightMode,
                                 onToggle = onToggleNightMode,
                                 testTag = "profile_night_switch"
                             )
                             HorizontalDivider(color = colors.lines, thickness = 1.dp)
                             SettingsSwitchRow(
-                                title = "Skip filler by default",
-                                subtitle = "Fold filler & recap runs away in episode lists",
+                                title = "Skip filler",
+                                subtitle = "Hide filler and recap episodes in every show",
                                 checked = uiState.preferences.skipFillerEnabled,
                                 onToggle = onToggleSkipFiller,
                                 testTag = "profile_skip_filler_switch"
@@ -318,7 +307,7 @@ fun ProfileScreen(
                             HorizontalDivider(color = colors.lines, thickness = 1.dp)
                             SettingsSwitchRow(
                                 title = "Hide episode titles",
-                                subtitle = "Keep episode numbers spoiler-free",
+                                subtitle = "Titles can be spoilers. Show only the numbers",
                                 checked = uiState.preferences.hideEpisodeTitles,
                                 onToggle = onToggleHideTitles,
                                 testTag = "profile_hide_titles_switch"
@@ -513,7 +502,7 @@ fun ProfileScreen(
                                                 color = colors.red
                                             )
                                             Text(
-                                                text = "Erase cloud backup, Firebase account, and local list",
+                                                text = "Erase your account, cloud backup and list on this phone",
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = colors.mutedText
                                             )
@@ -523,105 +512,6 @@ fun ProfileScreen(
                             }
                         }
                     }
-                }
-            }
-
-            // My Watchlist 5 Status Tabs
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "My watchlist",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = colors.text
-                    )
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(ProfileListTab.entries) { tab ->
-                            val selected = tab == uiState.selectedTab
-                            Surface(
-                                onClick = { onSelectTab(tab) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("profile_tab_${tab.name.lowercase()}"),
-                                shape = RoundedCornerShape(999.dp),
-                                color = if (selected) colors.invertedSurface else colors.surface,
-                                border = BorderStroke(2.dp, colors.border)
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = tab.label,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (selected) colors.onInvertedSurface else colors.text,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Watchlist Items or Empty State
-            if (uiState.watchlistAnime.isEmpty()) {
-                item {
-                    MangaPanelCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("profile_empty_watchlist_card"),
-                        hasShadow = true,
-                        shadowOffset = 4.dp,
-                        contentPadding = PaddingValues(18.dp)
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = if (uiState.totalWatchlistCount == 0) {
-                                    stringResource(R.string.your_list_is_empty)
-                                } else {
-                                    "Nothing in ${uiState.selectedTab.label}"
-                                },
-                                style = MaterialTheme.typography.titleLarge,
-                                color = colors.text
-                            )
-                            Text(
-                                text = if (uiState.totalWatchlistCount == 0) {
-                                    "Anime you add from Search or Details will appear here and work offline."
-                                } else {
-                                    "Shows marked as ${uiState.selectedTab.label} will appear in this tab."
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.mutedText
-                            )
-                            if (uiState.totalWatchlistCount == 0) {
-                                MangaActionButton(
-                                    text = stringResource(R.string.find_an_anime),
-                                    onClick = onOpenSearch,
-                                    containerColor = colors.red,
-                                    contentColor = colors.onRed,
-                                    hasShadow = false,
-                                    modifier = Modifier.testTag("profile_find_anime_button"),
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Search,
-                                            contentDescription = null,
-                                            tint = colors.onRed,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            } else {
-                items(uiState.watchlistAnime, key = { it.anilistId ?: it.id }) { anime ->
-                    WatchlistRowCard(
-                        anime = anime,
-                        onClick = { onOpenAnimeDetail(anime.id) }
-                    )
                 }
             }
         }
@@ -697,8 +587,6 @@ private fun AccountSyncCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("profile_account_sync_card"),
-        hasShadow = true,
-        shadowOffset = 4.dp,
         contentPadding = PaddingValues(16.dp)
     ) {
         if (authUser == null) {
@@ -719,7 +607,6 @@ private fun AccountSyncCard(
                     enabled = !isBusy,
                     containerColor = colors.invertedSurface,
                     contentColor = colors.onInvertedSurface,
-                    hasShadow = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("profile_continue_google_button"),
@@ -764,7 +651,7 @@ private fun AccountSyncCard(
                             .size(44.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(colors.red.copy(alpha = 0.14f))
-                            .border(1.5.dp, colors.border, RoundedCornerShape(12.dp)),
+                            .border(1.5.dp, colors.cardBorder, RoundedCornerShape(12.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -847,17 +734,10 @@ private fun StatTile(
 ) {
     val colors = CanonlyTheme.colors
     Surface(
-        modifier = modifier
-            .padding(end = 4.dp, bottom = 4.dp)
-            .mangaHardShadow(
-                shadowColor = colors.shadow,
-                cornerRadius = 16.dp,
-                offsetX = 4.dp,
-                offsetY = 4.dp
-            ),
+        modifier = modifier,
         shape = RoundedCornerShape(16.dp),
         color = if (inverted) colors.invertedSurface else colors.surface,
-        border = BorderStroke(2.dp, colors.border)
+        border = BorderStroke(2.dp, colors.cardBorder)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
@@ -865,7 +745,7 @@ private fun StatTile(
         ) {
             Text(
                 text = value,
-                fontFamily = SpaceGroteskFontFamily,
+                fontFamily = DisplayFontFamily,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 22.sp,
                 color = if (inverted) colors.onInvertedSurface else colors.text,
@@ -932,107 +812,6 @@ private fun SettingsSwitchRow(
                     uncheckedBorderColor = colors.border
                 )
             )
-        }
-    }
-}
-
-@Composable
-private fun WatchlistRowCard(
-    anime: Anime,
-    onClick: () -> Unit
-) {
-    val colors = CanonlyTheme.colors
-    val progress = if (anime.totalEpisodes > 0) {
-        anime.watchedCount.toFloat() / anime.totalEpisodes.toFloat()
-    } else {
-        0f
-    }
-
-    MangaPanelCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("profile_watchlist_${anime.id}"),
-        hasShadow = true,
-        shadowOffset = 4.dp,
-        onClick = onClick,
-        contentPadding = PaddingValues(12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            MangaCoverArtwork(
-                coverImageUrl = anime.coverImageUrl,
-                monogram = anime.monogram,
-                accentColor = anime.accentColor,
-                contentDescription = "${anime.title} cover",
-                monogramSize = 12.sp,
-                modifier = Modifier.size(width = 54.dp, height = 74.dp)
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = anime.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.text,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    anime.userRating?.let { score ->
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Star,
-                                contentDescription = "Rated $score out of 10",
-                                tint = colors.red,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "$score/10",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = colors.text
-                            )
-                        }
-                    }
-                }
-                Text(
-                    text = if (anime.totalEpisodes > 0) {
-                        "${anime.watchedCount} / ${anime.totalEpisodes} eps watched"
-                    } else {
-                        "${anime.watchedCount} eps watched · Ongoing"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.mutedText
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(colors.surfaceMuted)
-                        .border(1.dp, colors.lines, RoundedCornerShape(999.dp))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress.coerceIn(0f, 1f))
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(anime.accentColor)
-                    )
-                }
-            }
         }
     }
 }

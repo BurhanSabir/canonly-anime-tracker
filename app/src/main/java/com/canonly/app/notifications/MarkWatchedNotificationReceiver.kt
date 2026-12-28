@@ -64,7 +64,7 @@ object MarkWatchedActionHandler {
     ): AdvanceResult? {
         val existing = dao.getEntry(anilistId)?.takeIf { !it.isDeleted }
         val guide = episodeGuideRepository?.getMergedGuideEpisodes(anilistId).orEmpty()
-        val effectiveCap = existing?.totalEpisodes ?: notifiedEpisode.takeIf { it > 0 }
+        val effectiveCap = notifiedEpisode.takeIf { it > 0 }
         val target = WatchlistTarget(
             anilistId = anilistId,
             title = existing?.title ?: fallbackTitle.ifBlank { "Anime #$anilistId" },
@@ -76,6 +76,16 @@ object MarkWatchedActionHandler {
             maxAiredEpisode = effectiveCap,
             guideEpisodes = guide
         )
+        // The button names one episode ("Mark Episode 12 watched"), so mark exactly up to that one.
+        if (notifiedEpisode > 0) {
+            val marked = watchlistRepository.markEpisodesUpTo(target, notifiedEpisode, skipFillerEnabled)
+            return AdvanceResult.Success(
+                markedEpisode = marked.markedUpTo,
+                skippedCount = marked.skippedCount,
+                isLastEpisode = marked.isLastEpisode,
+                undoSnapshot = marked.undoSnapshot
+            )
+        }
         return watchlistRepository.advanceOneEpisode(
             target = target,
             skipFillerEnabled = skipFillerEnabled

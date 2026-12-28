@@ -34,12 +34,29 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -50,13 +67,13 @@ import com.canonly.app.R
 import com.canonly.app.model.Anime
 import com.canonly.app.model.WatchStatus
 import com.canonly.app.ui.components.ConfirmRemoveFromListDialog
-import com.canonly.app.ui.components.DayNightToggleButton
 import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.MangaPanelCard
 import com.canonly.app.ui.components.QuickRatingBottomSheet
 import com.canonly.app.ui.components.WatchlistStatusBottomSheet
 import com.canonly.app.ui.theme.CanonlyTheme
+import com.canonly.app.ui.theme.readableInk
 import com.canonly.app.ui.viewmodel.SearchContentState
 import com.canonly.app.ui.viewmodel.SearchFilterChip
 import com.canonly.app.ui.viewmodel.SearchUiState
@@ -64,7 +81,10 @@ import com.canonly.app.ui.viewmodel.SearchUiState
 @Composable
 fun SearchScreen(
     uiState: SearchUiState,
+    onBack: () -> Unit,
     onQueryChange: (String) -> Unit,
+    onRememberSearch: () -> Unit = {},
+    onClearRecentSearches: () -> Unit = {},
     onSelectChip: (SearchFilterChip) -> Unit,
     onRetry: () -> Unit,
     onOpenAnimeDetail: (String) -> Unit,
@@ -76,17 +96,17 @@ fun SearchScreen(
     onDismissWatchlistSheet: () -> Unit,
     onSaveQuickRating: (Int) -> Unit = {},
     onSkipQuickRating: () -> Unit = {},
-    onToggleNightMode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = CanonlyTheme.colors
     val spacing = CanonlyTheme.spacing
 
     val subtitleText = when (val state = uiState.contentState) {
-        is SearchContentState.Success -> if (state.isTrending) {
-            "Trending now · ${state.results.size} titles"
-        } else {
-            "${state.results.size} results"
+        is SearchContentState.Success -> when {
+            state.isRefreshing -> "Searching..."
+            state.isTrending -> "Find a show by any part of its name"
+            state.results.size == 1 -> "1 result"
+            else -> "${state.results.size} results"
         }
         is SearchContentState.Loading -> if (uiState.isTrendingMode) {
             "Loading trending anime..."
@@ -97,6 +117,27 @@ fun SearchScreen(
         is SearchContentState.Error -> state.message
     }
 
+    // The text box keeps its own text, so fast typing never loses a letter
+    var input by rememberSaveable(stateSaver = TextFieldValue.Saver) { 
+        mutableStateOf(TextFieldValue(uiState.query, TextRange(uiState.query.length)))
+    }
+    val changeInput: (TextFieldValue) -> Unit = { value ->
+        val isNewText = value.text != input.text
+        input = value
+        if (isNewText) onQueryChange(value.text)
+    }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusRequester = remember { FocusRequester() }
+    var hasOpened by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (hasOpened) {
+            if (input.text != uiState.query) onQueryChange(input.text)
+        } else {
+            hasOpened = true
+            focusRequester.requestFocus()
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -105,7 +146,7 @@ fun SearchScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = spacing.md)
+                .padding(top = spacing.sm)
         ) {
             // Header
             Row(
@@ -113,8 +154,26 @@ fun SearchScreen(
                     .fillMaxWidth()
                     .padding(horizontal = spacing.screenHorizontal),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Surface(
+                    onClick = onBack,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("search_back_button"),
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.surface,
+                    border = BorderStroke(spacing.borderThick, colors.cardBorder)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = colors.text,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Search",
@@ -129,11 +188,6 @@ fun SearchScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                DayNightToggleButton(
-                    isNightMode = uiState.isNightMode,
-                    onToggle = onToggleNightMode,
-                    compact = true
-                )
             }
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -143,8 +197,6 @@ fun SearchScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = spacing.screenHorizontal),
-                hasShadow = true,
-                shadowOffset = 4.dp,
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
             ) {
                 Row(
@@ -161,7 +213,7 @@ fun SearchScreen(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Box(modifier = Modifier.weight(1f)) {
-                        if (uiState.query.isEmpty()) {
+                        if (input.text.isEmpty()) {
                             Text(
                                 text = "Search anime by name...",
                                 style = MaterialTheme.typography.bodyLarge,
@@ -169,19 +221,27 @@ fun SearchScreen(
                             )
                         }
                         BasicTextField(
-                            value = uiState.query,
-                            onValueChange = onQueryChange,
+                            value = input,
+                            onValueChange = changeInput,
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = {
+                                    onRememberSearch()
+                                    keyboard?.hide()
+                                }
+                            ),
                             textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.text),
                             cursorBrush = SolidColor(colors.red),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .focusRequester(focusRequester)
                                 .testTag("search_input")
                         )
                     }
-                    if (uiState.query.isNotEmpty()) {
+                    if (input.text.isNotEmpty()) {
                         Surface(
-                            onClick = { onQueryChange("") },
+                            onClick = { changeInput(TextFieldValue("")) },
                             modifier = Modifier
                                 .size(48.dp)
                                 .testTag("search_clear_button"),
@@ -216,7 +276,7 @@ fun SearchScreen(
                             .testTag("search_chip_${chip.name.lowercase()}"),
                         shape = RoundedCornerShape(999.dp),
                         color = if (selected) colors.invertedSurface else colors.surface,
-                        border = BorderStroke(spacing.borderThick, colors.border)
+                        border = BorderStroke(spacing.borderThick, colors.cardBorder)
                     ) {
                         Box(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -244,7 +304,6 @@ fun SearchScreen(
                     ) {
                         MangaPanelCard(
                             modifier = Modifier.testTag("search_loading_card"),
-                            hasShadow = true,
                             shadowOffset = 4.dp
                         ) {
                             Column(
@@ -280,7 +339,6 @@ fun SearchScreen(
                     ) {
                         MangaPanelCard(
                             modifier = Modifier.testTag("search_empty_card"),
-                            hasShadow = true,
                             shadowOffset = 4.dp
                         ) {
                             Column(
@@ -334,8 +392,6 @@ fun SearchScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("search_error_card"),
-                            hasShadow = true,
-                            shadowOffset = 4.dp,
                             onClick = onRetry
                         ) {
                             Column(
@@ -380,14 +436,25 @@ fun SearchScreen(
 
                 is SearchContentState.Success -> {
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .alpha(if (content.isRefreshing) 0.55f else 1f),
                         contentPadding = PaddingValues(
                             start = spacing.screenHorizontal,
                             end = spacing.screenHorizontal,
                             bottom = spacing.xxl
                         ),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        if (input.text.isBlank() && uiState.recentSearches.isNotEmpty()) {
+                            item(key = "recent_searches") {
+                                RecentSearches(
+                                    searches = uiState.recentSearches,
+                                    onSelect = { text -> changeInput(TextFieldValue(text, TextRange(text.length))) },
+                                    onClear = onClearRecentSearches
+                                )
+                            }
+                        }
                         if (content.isTrending) {
                             item(key = "trending_header") {
                                 Text(
@@ -403,8 +470,14 @@ fun SearchScreen(
                         items(content.results, key = { it.id }) { anime ->
                             SearchResultCard(
                                 anime = anime,
-                                onOpenDetail = { onOpenAnimeDetail(anime.id) },
-                                onOpenSheet = { onOpenWatchlistSheet(anime) }
+                                onOpenDetail = {
+                                    onRememberSearch()
+                                    onOpenAnimeDetail(anime.id)
+                                },
+                                onOpenSheet = {
+                                    onRememberSearch()
+                                    onOpenWatchlistSheet(anime)
+                                }
                             )
                         }
                     }
@@ -442,6 +515,60 @@ fun SearchScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RecentSearches(
+    searches: List<String>,
+    onSelect: (String) -> Unit,
+    onClear: () -> Unit
+) {
+    val colors = CanonlyTheme.colors
+    Column(modifier = Modifier.testTag("search_recent")) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(text = "Recent searches", style = MaterialTheme.typography.titleLarge, color = colors.text)
+            Surface(
+                onClick = onClear,
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                color = Color.Transparent
+            ) {
+                Box(contentAlignment = Alignment.CenterEnd) {
+                    Text(text = "Clear", style = MaterialTheme.typography.labelLarge, color = colors.red)
+                }
+            }
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            searches.forEach { search ->
+                Surface(
+                    onClick = { onSelect(search) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.surfaceMuted
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = search,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun SearchResultCard(
     anime: Anime,
@@ -465,18 +592,12 @@ private fun SearchResultCard(
     val buttonBg = if (inList) colors.invertedSurface else anime.accentColor
     val buttonFg = if (inList) {
         colors.onInvertedSurface
-    } else if (anime.accentColor.luminance() > 0.62f) {
-        Color(0xFF15120F)
-    } else {
-        Color.White
-    }
+    } else anime.accentColor.readableInk()
 
     MangaPanelCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("search_result_${anime.id}"),
-        hasShadow = true,
-        shadowOffset = 4.dp,
         onClick = onOpenDetail,
         contentPadding = PaddingValues(12.dp)
     ) {
@@ -553,7 +674,7 @@ private fun SearchResultCard(
                     .testTag("search_add_${anime.id}"),
                 shape = RoundedCornerShape(12.dp),
                 color = buttonBg,
-                border = BorderStroke(2.dp, colors.border)
+                border = BorderStroke(2.dp, colors.cardBorder)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),

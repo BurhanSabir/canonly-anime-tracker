@@ -47,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -63,7 +62,8 @@ import com.canonly.app.data.watchlist.ListEntryEntity
 import com.canonly.app.data.watchlist.WatchlistTarget
 import com.canonly.app.model.WatchStatus
 import com.canonly.app.ui.theme.CanonlyTheme
-import com.canonly.app.ui.theme.SpaceGroteskFontFamily
+import com.canonly.app.ui.theme.readableInk
+import com.canonly.app.ui.theme.DisplayFontFamily
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -189,7 +189,7 @@ fun WatchlistStatusBottomSheet(
                         val isSelected = selectedStatus == status
                         val chipBg = if (isSelected) accent else colors.background
                         val chipFg = if (isSelected) {
-                            if (accent.luminance() > 0.62f) Color(0xFF15120F) else Color.White
+                            accent.readableInk()
                         } else {
                             colors.text
                         }
@@ -210,7 +210,7 @@ fun WatchlistStatusBottomSheet(
                                 .testTag("sheet_status_${status.name.lowercase()}"),
                             shape = RoundedCornerShape(12.dp),
                             color = chipBg,
-                            border = BorderStroke(2.dp, colors.border)
+                            border = BorderStroke(2.dp, colors.cardBorder)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -248,7 +248,7 @@ fun WatchlistStatusBottomSheet(
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.text
                     )
-                    if (target.totalEpisodes == null && target.maxAiredEpisode != null) {
+                    if (target.isLimitedByAiring && target.maxAiredEpisode != null) {
                         Text(
                             text = "Max aired: Ep ${target.maxAiredEpisode}",
                             style = MaterialTheme.typography.labelSmall,
@@ -282,7 +282,7 @@ fun WatchlistStatusBottomSheet(
                                 .testTag("sheet_ep_minus"),
                             shape = RoundedCornerShape(12.dp),
                             color = if (canDecrement) colors.surface else colors.surfaceMuted,
-                            border = BorderStroke(2.dp, colors.border)
+                            border = BorderStroke(2.dp, colors.cardBorder)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
@@ -302,7 +302,7 @@ fun WatchlistStatusBottomSheet(
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
                                     color = colors.surface,
-                                    border = BorderStroke(1.5.dp, colors.border),
+                                    border = BorderStroke(1.5.dp, colors.cardBorder),
                                     modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 40.dp)
                                 ) {
                                     Box(
@@ -338,7 +338,7 @@ fun WatchlistStatusBottomSheet(
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                             textStyle = TextStyle(
-                                                fontFamily = SpaceGroteskFontFamily,
+                                                fontFamily = DisplayFontFamily,
                                                 fontWeight = FontWeight.ExtraBold,
                                                 fontSize = 18.sp,
                                                 color = colors.text,
@@ -358,7 +358,7 @@ fun WatchlistStatusBottomSheet(
                                 }
                                 Text(
                                     text = suffixText,
-                                    fontFamily = SpaceGroteskFontFamily,
+                                    fontFamily = DisplayFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 18.sp,
                                     color = colors.mutedText
@@ -380,15 +380,11 @@ fun WatchlistStatusBottomSheet(
                                 .testTag("sheet_ep_plus"),
                             shape = RoundedCornerShape(12.dp),
                             color = if (canIncrement) accent else colors.surfaceMuted,
-                            border = BorderStroke(2.dp, colors.border)
+                            border = BorderStroke(2.dp, colors.cardBorder)
                         ) {
                             val plusFg = if (!canIncrement) {
                                 colors.mutedText
-                            } else if (accent.luminance() > 0.62f) {
-                                Color(0xFF15120F)
-                            } else {
-                                Color.White
-                            }
+                            } else accent.readableInk()
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Rounded.Add,
@@ -462,12 +458,12 @@ fun WatchlistStatusBottomSheet(
                                 .testTag("sheet_rating_$score"),
                             shape = RoundedCornerShape(12.dp),
                             color = if (isRated) colors.invertedSurface else colors.background,
-                            border = BorderStroke(2.dp, colors.border)
+                            border = BorderStroke(2.dp, colors.cardBorder)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     text = score.toString(),
-                                    fontFamily = SpaceGroteskFontFamily,
+                                    fontFamily = DisplayFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 15.sp,
                                     color = if (isRated) colors.onInvertedSurface else colors.text
@@ -990,7 +986,7 @@ fun ReportMistakeDialog(
                                 .testTag("report_mistake_ep_minus"),
                             shape = RoundedCornerShape(12.dp),
                             color = if (canDecrement) colors.surface else colors.surfaceMuted,
-                            border = BorderStroke(2.dp, colors.border)
+                            border = BorderStroke(2.dp, colors.cardBorder)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
@@ -1008,7 +1004,7 @@ fun ReportMistakeDialog(
                         ) {
                             Text(
                                 text = "Ep",
-                                fontFamily = SpaceGroteskFontFamily,
+                                fontFamily = DisplayFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp,
                                 color = colors.mutedText
@@ -1016,7 +1012,7 @@ fun ReportMistakeDialog(
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = colors.surface,
-                                border = BorderStroke(1.5.dp, colors.border),
+                                border = BorderStroke(1.5.dp, colors.cardBorder),
                                 modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 40.dp)
                             ) {
                                 Box(
@@ -1039,7 +1035,7 @@ fun ReportMistakeDialog(
                                         singleLine = true,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                         textStyle = TextStyle(
-                                            fontFamily = SpaceGroteskFontFamily,
+                                            fontFamily = DisplayFontFamily,
                                             fontWeight = FontWeight.ExtraBold,
                                             fontSize = 18.sp,
                                             color = colors.text,
@@ -1062,7 +1058,7 @@ fun ReportMistakeDialog(
                                 .testTag("report_mistake_ep_plus"),
                             shape = RoundedCornerShape(12.dp),
                             color = if (canIncrement) colors.red else colors.surfaceMuted,
-                            border = BorderStroke(2.dp, colors.border)
+                            border = BorderStroke(2.dp, colors.cardBorder)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
@@ -1235,7 +1231,7 @@ fun QuickRatingBottomSheet(
                             .testTag("quick_rating_pill_$score"),
                         shape = RoundedCornerShape(12.dp),
                         color = if (isSelected) colors.red else colors.background,
-                        border = BorderStroke(2.dp, colors.border)
+                        border = BorderStroke(2.dp, colors.cardBorder)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
@@ -1250,7 +1246,7 @@ fun QuickRatingBottomSheet(
                             )
                             Text(
                                 text = score.toString(),
-                                fontFamily = SpaceGroteskFontFamily,
+                                fontFamily = DisplayFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
                                 color = if (isSelected) colors.onRed else colors.text
@@ -1279,7 +1275,6 @@ fun QuickRatingBottomSheet(
                     onClick = { onSaveRating(selectedRating) },
                     containerColor = colors.invertedSurface,
                     contentColor = colors.onInvertedSurface,
-                    hasShadow = true,
                     modifier = Modifier
                         .weight(1.5f)
                         .testTag("quick_rating_save_button")

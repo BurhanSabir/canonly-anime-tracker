@@ -57,15 +57,20 @@ import com.canonly.app.ui.viewmodel.BotViewModel
 import com.canonly.app.ui.viewmodel.CalendarViewModel
 import com.canonly.app.ui.viewmodel.ForYouViewModel
 import com.canonly.app.ui.viewmodel.HomeViewModel
+import com.canonly.app.ui.viewmodel.MyListViewModel
 import com.canonly.app.ui.viewmodel.ProfileViewModel
 import com.canonly.app.ui.viewmodel.SearchViewModel
 import com.canonly.app.ui.viewmodel.WatchOrderViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -75,6 +80,9 @@ import kotlinx.coroutines.launch
  * ContentFilter, AiringScheduleRepository, NotificationPreferencesStore, and Firebase sync services.
  */
 object CanonlyContainer {
+    // Imports and first syncs change the list many times in a row. Wait until it settles.
+    private const val LIST_SETTLE_MS = 2_000L
+
     val contentFilter: ContentFilter = ContentFilter()
     private val containerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -165,6 +173,8 @@ object CanonlyContainer {
 
     private val sharedJikanRateLimiter: JikanRateLimiter by lazy { JikanRateLimiter() }
 
+    private val recentSearchesStore: RecentSearchesStore by lazy { RecentSearchesStore(_appContext) }
+
     private val jikanNameSearch: JikanNameSearch by lazy {
         JikanNameSearch(
             api = JikanRemoteDataSource.createSearchApi(),
@@ -174,6 +184,9 @@ object CanonlyContainer {
 
     val preferencesStore: AppPreferencesStore?
         get() = _preferencesStore
+
+    val arePreferencesLoaded: Boolean
+        get() = _sampleRepository?.arePreferencesLoaded != false
 
     val aniListDataSource: AniListDataSource
         get() = getOrCreateAniListRemoteDataSource()
@@ -365,7 +378,10 @@ object CanonlyContainer {
                     firestoreDataSource = _firestoreDataSource!!,
                     syncCoordinator = _syncCoordinator!!,
                     syncCursorStore = _syncCursorStore!!,
-                    onSessionReset = { animeBotSessionStore.clearSession() }
+                    onSessionReset = {
+                        animeBotSessionStore.clearSession()
+                        recentSearchesStore.clear()
+                    }
                 )
             }
             if (_botUsageStore == null) {
@@ -410,6 +426,15 @@ object CanonlyContainer {
         startWatchlistSignalObserverIfNeeded()
     }
 
+    private suspend fun refreshEpisodeAlerts() {
+        val context = _appContext ?: return
+        val prefs = notificationPreferencesStore.getSnapshot()
+        if (prefs.notificationsEnabled && CanonlyNotifier.hasNotificationPermission(context)) {
+            NotificationScheduler.syncMasterSchedule(context, true)
+        }
+    }
+
+    @OptIn(FlowPreview::class)
     private fun startWatchlistSignalObserverIfNeeded() {
         if (_suggestionObserverStarted) return
         synchronized(this) {
@@ -417,9 +442,21 @@ object CanonlyContainer {
             _suggestionObserverStarted = true
         }
         containerScope.launch {
+            // Ask for new air times only when the watched shows change, not after every episode.
+            watchlistRepository.entries
+                .map { entries ->
+                    entries.filter { !it.isDeleted && it.watchStatus == WatchStatus.WATCHING }
+                        .mapTo(HashSet()) { it.anilistId }
+                }
+                .distinctUntilChanged()
+                .drop(1)
+                .debounce(LIST_SETTLE_MS)
+                .collect { refreshEpisodeAlerts() }
+        }
+        containerScope.launch {
             var initialized = false
             var previousSignals = emptyMap<Int, Pair<WatchStatus, Int?>>()
-            watchlistRepository.entries.collect { entries ->
+            watchlistRepository.entries.debounce(LIST_SETTLE_MS).collect { entries ->
                 val currentSignals = entries
                     .filter { !it.isDeleted }
                     .associate { it.anilistId to (it.watchStatus to it.rating) }
@@ -434,8 +471,8 @@ object CanonlyContainer {
                             currentPair.second != null && prev.second != currentPair.second -> signalChanges++
                         }
                     }
-                    repeat(signalChanges) {
-                        recommendationsRepository.recordWatchlistSignalMutation(entries)
+                    if (signalChanges > 0) {
+                        recommendationsRepository.recordWatchlistSignalMutation(entries, signalChanges)
                     }
                 }
                 previousSignals = currentSignals
@@ -535,14 +572,6 @@ object CanonlyContainer {
                 val ctx = _appContext
                 if (ctx != null) {
                     com.canonly.app.widget.CanonlyWidgetUpdater.refreshAllAsync(ctx)
-                    containerScope.launch {
-                        val notifPrefs = notificationPreferencesStore.getSnapshot()
-                        if (notifPrefs.notificationsEnabled && CanonlyNotifier.hasNotificationPermission(ctx)) {
-                            NotificationScheduler.enqueuePeriodicEpisodeRefresh(ctx)
-                            NotificationScheduler.enqueuePeriodicNewSeasonCheck(ctx)
-                            NotificationScheduler.triggerImmediateEpisodeRefresh(ctx)
-                        }
-                    }
                 }
             },
             onEntryWatchlisted = { target ->
@@ -579,7 +608,17 @@ object CanonlyContainer {
                             repository = repository,
                             watchlistRepository = watchlistRepository,
                             contentFilter = contentFilter,
-                            episodeGuideRepository = episodeGuideRepository
+                            episodeGuideRepository = episodeGuideRepository,
+                            recentSearchesStore = recentSearchesStore,
+                            computeContext = Dispatchers.Default
+                        ) as T
+                    modelClass.isAssignableFrom(MyListViewModel::class.java) ->
+                        MyListViewModel(
+                            repository = repository,
+                            watchlistRepository = watchlistRepository,
+                            contentFilter = contentFilter,
+                            episodeGuideRepository = episodeGuideRepository,
+                            computeContext = Dispatchers.Default
                         ) as T
                     modelClass.isAssignableFrom(CalendarViewModel::class.java) ->
                         CalendarViewModel(

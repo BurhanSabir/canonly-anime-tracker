@@ -87,6 +87,7 @@ class DefaultAccountSyncController(
     }
 
     override fun triggerManualSync() {
+        syncCoordinator.ensureSessionActive() // Reconnects if listening had stopped after an error
         syncCoordinator.scheduleDebouncedUpload(immediate = true)
     }
 }

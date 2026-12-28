@@ -26,6 +26,9 @@ interface AnimeRepository {
     val cachedMaxAiredEpisodes: Flow<Map<Int, Int>>
         get() = kotlinx.coroutines.flow.flowOf(emptyMap())
 
+    /** Checks which episodes have aired for these shows. Throws when offline. */
+    suspend fun refreshAiringInfo(anilistIds: Collection<Int>): List<AniListMediaDto> = emptyList()
+
     fun observeAnime(animeId: String): Flow<Anime?>
 
     fun getCachedMediaDto(anilistId: Int): AniListMediaDto? = null

@@ -5,6 +5,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -38,11 +40,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
@@ -51,6 +56,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -61,7 +67,8 @@ import coil.request.ImageRequest
 import com.canonly.app.model.Episode
 import com.canonly.app.model.EpisodeType
 import com.canonly.app.ui.theme.CanonlyTheme
-import com.canonly.app.ui.theme.SpaceGroteskFontFamily
+import com.canonly.app.ui.theme.readableInk
+import com.canonly.app.ui.theme.DisplayFontFamily
 
 /**
  * Draws a crisp printed-manga hard offset ink shadow behind a rounded rectangle.
@@ -88,7 +95,8 @@ fun Modifier.mangaDashedBorder(
     color: Color,
     strokeWidth: Dp = 1.5.dp,
     cornerRadius: Dp = 16.dp
-): Modifier = drawBehind {
+): Modifier = drawWithContent {
+    drawContent() // First, or the card's own background would hide the dashes
     val strokePx = strokeWidth.toPx()
     val radiusPx = cornerRadius.toPx()
     drawRoundRect(
@@ -110,11 +118,11 @@ fun Modifier.mangaDashedBorder(
 fun MangaPanelCard(
     modifier: Modifier = Modifier,
     backgroundColor: Color = CanonlyTheme.colors.surface,
-    borderColor: Color = CanonlyTheme.colors.border,
+    borderColor: Color = CanonlyTheme.colors.cardBorder,
     shadowColor: Color = CanonlyTheme.colors.shadow,
     cornerRadius: Dp = CanonlyTheme.spacing.cornerMd,
     borderWidth: Dp = CanonlyTheme.spacing.borderThick,
-    hasShadow: Boolean = true,
+    hasShadow: Boolean = false,
     shadowOffset: Dp = CanonlyTheme.spacing.shadowOffset,
     onClick: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(CanonlyTheme.spacing.cardPadding),
@@ -165,7 +173,7 @@ fun MangaActionButton(
     containerColor: Color = CanonlyTheme.colors.red,
     contentColor: Color = CanonlyTheme.colors.onRed,
     borderColor: Color = CanonlyTheme.colors.border,
-    hasShadow: Boolean = true,
+    hasShadow: Boolean = false,
     cornerRadius: Dp = 14.dp,
     enabled: Boolean = true,
     leadingIcon: (@Composable () -> Unit)? = null
@@ -183,12 +191,21 @@ fun MangaActionButton(
     } else {
         Modifier
     }
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
 
     Surface(
         onClick = onClick,
         enabled = enabled,
+        interactionSource = interactionSource,
         modifier = modifier
             .then(shadowModifier)
+            .graphicsLayer {
+                // The button is pushed down onto its shadow while the finger is on it
+                val push = if (isPressed && hasShadow) shadowOffset.toPx() else 0f
+                translationX = push
+                translationY = push
+            }
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
         shape = RoundedCornerShape(cornerRadius),
         color = containerColor,
@@ -208,6 +225,7 @@ fun MangaActionButton(
                 text = text,
                 style = MaterialTheme.typography.labelLarge,
                 color = contentColor,
+                textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -229,7 +247,7 @@ fun HatchedCoverBlock(
     monogramSize: TextUnit = 18.sp,
     borderColor: Color = CanonlyTheme.colors.border,
     borderWidth: Dp = 2.dp,
-    contentOnLight: Color = Color.White,
+    contentOnLight: Color = accentColor.readableInk(),
     overlayTopEnd: (@Composable BoxScope.() -> Unit)? = null
 ) {
     val shape = RoundedCornerShape(cornerRadius)
@@ -242,7 +260,7 @@ fun HatchedCoverBlock(
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val stripeStep = 10.dp.toPx()
-            val stripeColor = Color.White.copy(alpha = 0.13f)
+            val stripeColor = contentOnLight.copy(alpha = 0.13f)
             clipRect {
                 var x = -size.height
                 while (x < size.width + size.height) {
@@ -279,7 +297,7 @@ fun HatchedCoverBlock(
         if (safeMonogram.isNotEmpty()) {
             Text(
                 text = safeMonogram,
-                fontFamily = SpaceGroteskFontFamily,
+                fontFamily = DisplayFontFamily,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = monogramSize,
                 color = contentOnLight,
@@ -325,7 +343,7 @@ fun MangaCoverArtwork(
     contentDescription: String,
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 12.dp,
-    borderColor: Color = CanonlyTheme.colors.border,
+    borderColor: Color = CanonlyTheme.colors.cardBorder,
     borderWidth: Dp = 2.dp,
     monogramSize: TextUnit = 14.sp,
     displayWidth: Dp = 64.dp
@@ -482,10 +500,10 @@ fun EpisodeTypeBadgeIcon(
     val shape = RoundedCornerShape(10.dp)
 
     val (bgColor, fgColor, borderColor) = when {
-        type != EpisodeType.CANON -> Triple(colors.fillerBadgeBg, colors.fillerBadgeFg, colors.border)
-        isUpNext -> Triple(accentColor, Color.White, colors.border)
+        type != EpisodeType.CANON -> Triple(colors.fillerBadgeBg, colors.fillerBadgeFg, colors.cardBorder)
+        isUpNext -> Triple(accentColor, accentColor.readableInk(), colors.border)
         isWatched -> Triple(colors.canonBadgeBg, colors.canonBadgeFg, colors.border)
-        else -> Triple(colors.surface, colors.text, colors.border)
+        else -> Triple(colors.surface, colors.text, colors.cardBorder)
     }
 
     Box(
@@ -532,7 +550,7 @@ fun DayNightToggleButton(
             .testTag("day_night_toggle"),
         shape = RoundedCornerShape(14.dp),
         color = colors.surface,
-        border = BorderStroke(CanonlyTheme.spacing.borderThick, colors.border)
+        border = BorderStroke(CanonlyTheme.spacing.borderThick, colors.cardBorder)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = if (compact) 12.dp else 14.dp, vertical = 10.dp),
@@ -559,6 +577,27 @@ fun DayNightToggleButton(
     }
 }
 
+/** Logo and AnimeBot tiles sit slightly crooked, like a stamp on paper. */
+const val LOGO_TILT_DEGREES = -5f
+
+/**
+ * Largest poster size at which a title fits: long titles get smaller, and no word is cut in half.
+ */
+internal fun posterTitleSize(title: String, availableWidth: Dp): TextUnit {
+    val longestWord = title.split(' ').maxOf { it.length }.coerceAtLeast(1)
+    val byWord = availableWidth.value / (longestWord * POSTER_LETTER_WIDTH)
+    val byLength = when {
+        title.length <= 16 -> 32f
+        title.length <= 30 -> 25f
+        title.length <= 50 -> 20f
+        else -> 17f
+    }
+    return minOf(byWord, byLength).coerceIn(15f, 32f).sp
+}
+
+// Average letter width of the display font, as a part of its size
+private const val POSTER_LETTER_WIDTH = 0.72f
+
 /**
  * Printed-manga Canonly logo mark (red square with bold C).
  */
@@ -567,17 +606,18 @@ fun CanonlyLogoBadge(modifier: Modifier = Modifier) {
     val colors = CanonlyTheme.colors
     Box(
         modifier = modifier
-            .size(34.dp)
+            .size(36.dp)
+            .rotate(LOGO_TILT_DEGREES)
             .clip(RoundedCornerShape(10.dp))
             .background(colors.red)
-            .border(1.5.dp, colors.border, RoundedCornerShape(10.dp)),
+            .border(2.dp, colors.border, RoundedCornerShape(10.dp)),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = "C",
-            fontFamily = SpaceGroteskFontFamily,
+            fontFamily = DisplayFontFamily,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = 20.sp,
+            fontSize = 18.sp,
             color = colors.onRed
         )
     }

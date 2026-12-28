@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,7 +54,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -77,8 +78,11 @@ import com.canonly.app.ui.components.MangaPanelCard
 import com.canonly.app.ui.components.QuickRatingBottomSheet
 import com.canonly.app.ui.components.WatchlistStatusBottomSheet
 import com.canonly.app.ui.components.mangaHardShadow
+import com.canonly.app.ui.theme.AnimeAccentColors
 import com.canonly.app.ui.theme.CanonlyTheme
-import com.canonly.app.ui.theme.SpaceGroteskFontFamily
+import com.canonly.app.ui.theme.PrintInk
+import com.canonly.app.ui.theme.readableInk
+import com.canonly.app.ui.theme.DisplayFontFamily
 import com.canonly.app.ui.viewmodel.HomeUiState
 import com.canonly.app.ui.viewmodel.ProgressSnackbarEvent
 import kotlinx.coroutines.flow.Flow
@@ -182,24 +186,37 @@ fun HomeScreen(
                             onToggle = onToggleNightMode,
                             compact = true
                         )
-                        Surface(
-                            onClick = onOpenSearch,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("home_search_button"),
-                            shape = RoundedCornerShape(14.dp),
-                            color = colors.surface,
-                            border = BorderStroke(spacing.borderThick, colors.border)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = "Open Search",
-                                    tint = colors.text,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        }
+                    }
+                }
+            }
+
+            item {
+                Surface(
+                    onClick = onOpenSearch,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("home_search_button"),
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.surface,
+                    border = BorderStroke(spacing.borderThick, colors.cardBorder)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = colors.text,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Text(
+                            text = "Search any anime",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colors.mutedText
+                        )
                     }
                 }
             }
@@ -249,7 +266,9 @@ fun HomeScreen(
                 item {
                     if (uiState.secondaryWatching.size <= 2) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Max),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             uiState.secondaryWatching.forEach { anime ->
@@ -257,7 +276,9 @@ fun HomeScreen(
                                     anime = anime,
                                     skipFillerEnabled = uiState.preferences.skipFillerEnabled,
                                     onClick = { onOpenAnimeDetail(anime.id) },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
                                 )
                             }
                         }
@@ -284,8 +305,6 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("skip_filler_card"),
-                    hasShadow = true,
-                    shadowOffset = 4.dp,
                     onClick = onToggleSkipFiller
                 ) {
                     Row(
@@ -301,14 +320,14 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .size(44.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xFFEB7824))
-                                    .border(1.5.dp, colors.border, RoundedCornerShape(12.dp)),
+                                    .background(AnimeAccentColors.Naruto)
+                                    .border(1.5.dp, colors.cardBorder, RoundedCornerShape(12.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.FastForward,
                                     contentDescription = "Skip filler icon",
-                                    tint = Color.White,
+                                    tint = PrintInk,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -735,8 +754,6 @@ private fun HomeEmptyListCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("home_empty_list_card"),
-        hasShadow = true,
-        shadowOffset = 4.dp,
         contentPadding = PaddingValues(18.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -746,7 +763,7 @@ private fun HomeEmptyListCard(
                 } else {
                     "Nothing watching right now"
                 },
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineSmall,
                 color = colors.text
             )
             Text(
@@ -790,8 +807,6 @@ private fun HomeSyncBanner(
             .fillMaxWidth()
             .testTag("home_sync_banner"),
         backgroundColor = colors.surface,
-        hasShadow = true,
-        shadowOffset = 4.dp,
         contentPadding = PaddingValues(start = 14.dp, top = 10.dp, end = 6.dp, bottom = 10.dp)
     ) {
         Row(
@@ -804,7 +819,7 @@ private fun HomeSyncBanner(
                     .size(40.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(colors.red.copy(alpha = 0.14f))
-                    .border(1.5.dp, colors.border, RoundedCornerShape(10.dp)),
+                    .border(1.5.dp, colors.cardBorder, RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -875,23 +890,13 @@ private fun HeroUpNextCard(
     onSecondaryAction: () -> Unit
 ) {
     val colors = CanonlyTheme.colors
-    val cardInk = if (anime.accentColor.luminance() > 0.62f) Color(0xFF15120F) else Color.White
+    val cardInk = anime.accentColor.readableInk()
 
-    val nextEpisodeNum: Int? = if (anime.hasFillerGuide) {
-        if (skipFillerEnabled) {
-            (anime.nextCanonEpisode ?: anime.nextAnyEpisode)?.number
-        } else {
-            anime.nextAnyEpisode?.number
-        }
-    } else {
-        val candidate = anime.currentEpisode + 1
-        val cap = anime.maxAiredEpisode
-        if (cap != null && candidate > cap) null else candidate
-    }
+    val nextEpisodeNum: Int? = anime.nextEpisodeNumber(skipFillerEnabled)
 
     val epLabel = if (nextEpisodeNum != null) {
         "Episode $nextEpisodeNum"
-    } else if (anime.knownTotalEpisodes == null && anime.maxAiredEpisode != null) {
+    } else if (anime.hasUnairedEpisodes || anime.knownTotalEpisodes == null) {
         "Up to date"
     } else {
         "Completed!"
@@ -907,14 +912,14 @@ private fun HeroUpNextCard(
         anime.hasFillerGuide && anime.isLongShowWithNoMalFillerMarked -> stringResource(R.string.no_filler_marked_mal)
         anime.hasFillerGuide && anime.hasNoFillerAhead -> "Canon · no filler ahead"
         anime.hasFillerGuide -> "Canon · filler skipped"
-        anime.knownTotalEpisodes == null && anime.maxAiredEpisode != null ->
+        anime.hasUnairedEpisodes ->
             "Aired up to Ep ${anime.maxAiredEpisode}"
         else -> "Watching · My List"
     }
 
     val progressText = if (anime.totalEpisodes > 0) {
         val hoursLeft = anime.hoursLeftCanon
-        val timePart = if (hoursLeft > 0) " · about $hoursLeft hrs left" else ""
+        val timePart = if (hoursLeft > 0) " · ${hoursLeft}h left" else ""
         "${anime.watchedCount} of ${anime.totalEpisodes} watched$timePart"
     } else {
         "${anime.watchedCount} eps watched · Ongoing"
@@ -961,10 +966,10 @@ private fun HeroUpNextCard(
                     )
                     Text(
                         text = epLabel,
-                        fontFamily = SpaceGroteskFontFamily,
+                        fontFamily = DisplayFontFamily,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 30.sp,
-                        lineHeight = 32.sp,
+                        fontSize = 24.sp,
+                        lineHeight = 28.sp,
                         color = cardInk,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -972,7 +977,7 @@ private fun HeroUpNextCard(
                     Surface(
                         shape = RoundedCornerShape(999.dp),
                         color = Color.White,
-                        border = BorderStroke(1.dp, colors.border)
+                        border = BorderStroke(1.dp, colors.cardBorder)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -988,7 +993,7 @@ private fun HeroUpNextCard(
                             Text(
                                 text = badgeLabel,
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = Color(0xFF15120F),
+                                color = PrintInk,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1027,11 +1032,11 @@ private fun HeroUpNextCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 MangaActionButton(
-                    text = if (nextEpisodeNum != null) "Mark Ep $nextEpisodeNum watched" else "View episodes",
+                    text = if (nextEpisodeNum != null) "Mark watched" else "View episodes",
                     onClick = if (nextEpisodeNum != null) onMarkWatched else onCardClick,
                     containerColor = Color.White,
-                    contentColor = Color(0xFF15120F),
-                    borderColor = Color(0xFF15120F),
+                    contentColor = PrintInk,
+                    borderColor = PrintInk,
                     hasShadow = false,
                     modifier = Modifier
                         .weight(1.4f)
@@ -1061,28 +1066,19 @@ private fun SecondaryWatchingCard(
     modifier: Modifier = Modifier
 ) {
     val colors = CanonlyTheme.colors
-    val nextEpNum = if (anime.hasFillerGuide) {
-        if (skipFillerEnabled) anime.nextCanonEpisode?.number else anime.nextAnyEpisode?.number
-    } else {
-        val candidate = anime.currentEpisode + 1
-        val cap = anime.maxAiredEpisode
-        if (cap != null && candidate > cap) null else candidate
-    }
+    val nextEpNum = anime.nextEpisodeNumber(skipFillerEnabled)
     val subLine = when {
-        nextEpNum != null && anime.hasFillerGuide && anime.skippableCount > 0 -> "Ep $nextEpNum · filler skipped"
-        nextEpNum != null && anime.hasFillerGuide -> "Ep $nextEpNum · canon"
-        nextEpNum != null -> "Ep $nextEpNum up next"
+        nextEpNum != null -> "Next: Ep $nextEpNum"
         else -> "Up to date"
     }
 
     MangaPanelCard(
         modifier = modifier.testTag("secondary_anime_${anime.id}"),
-        hasShadow = true,
-        shadowOffset = 4.dp,
         onClick = onClick,
         contentPadding = PaddingValues(10.dp)
     ) {
         Row(
+            modifier = Modifier.align(Alignment.CenterStart),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -1142,7 +1138,7 @@ private fun AiringPreviewTile(
             .width(172.dp)
             .padding(end = 4.dp, bottom = 4.dp)
             .mangaHardShadow(
-                shadowColor = if (isHighlighted) colors.red else colors.shadow,
+                shadowColor = if (isHighlighted) colors.red else Color.Transparent,
                 cornerRadius = 14.dp,
                 offsetX = 4.dp,
                 offsetY = 4.dp
@@ -1151,7 +1147,7 @@ private fun AiringPreviewTile(
             .testTag("home_airing_day_${day.id}"),
         shape = RoundedCornerShape(14.dp),
         color = if (isHighlighted) colors.invertedSurface else colors.surface,
-        border = BorderStroke(2.dp, colors.border)
+        border = BorderStroke(2.dp, colors.cardBorder)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -1163,7 +1159,7 @@ private fun AiringPreviewTile(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${day.shortDay} ${day.dateNumber}",
+                    text = "${day.shortDay.lowercase().replaceFirstChar { it.uppercase() }} ${day.dateNumber}",
                     style = MaterialTheme.typography.labelLarge,
                     color = cardTextColor
                 )
@@ -1241,13 +1237,6 @@ private fun RecommendedCoverTile(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(end = 4.dp, bottom = 4.dp)
-                .mangaHardShadow(
-                    shadowColor = colors.shadow,
-                    cornerRadius = 14.dp,
-                    offsetX = 4.dp,
-                    offsetY = 4.dp
-                )
                 .height(182.dp)
         ) {
             MangaCoverArtwork(
@@ -1275,7 +1264,7 @@ private fun RecommendedCoverTile(
                     modifier = Modifier
                         .size(28.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF15120F).copy(alpha = 0.85f))
+                        .background(PrintInk.copy(alpha = 0.85f))
                         .border(1.5.dp, Color.White.copy(alpha = 0.7f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1303,13 +1292,13 @@ private fun RecommendedCoverTile(
                             .size(30.dp)
                             .clip(CircleShape)
                             .background(if (inList) colors.invertedSurface else Color.White)
-                            .border(1.5.dp, Color(0xFF15120F), CircleShape),
+                            .border(1.5.dp, PrintInk, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = if (inList) Icons.Rounded.Check else Icons.Rounded.Add,
                             contentDescription = if (inList) "In watchlist" else "Add to watchlist",
-                            tint = if (inList) colors.onInvertedSurface else Color(0xFF15120F),
+                            tint = if (inList) colors.onInvertedSurface else PrintInk,
                             modifier = Modifier.size(17.dp)
                         )
                     }
@@ -1355,8 +1344,6 @@ private fun HomeSuggestionsLoadingTile(
     val colors = CanonlyTheme.colors
     MangaPanelCard(
         modifier = modifier.fillMaxWidth(),
-        hasShadow = true,
-        shadowOffset = 4.dp,
         contentPadding = PaddingValues(14.dp)
     ) {
         Row(
@@ -1386,8 +1373,6 @@ private fun HomeSuggestionsErrorTile(
     val colors = CanonlyTheme.colors
     MangaPanelCard(
         modifier = modifier.fillMaxWidth(),
-        hasShadow = true,
-        shadowOffset = 4.dp,
         onClick = onRetry,
         contentPadding = PaddingValues(14.dp)
     ) {

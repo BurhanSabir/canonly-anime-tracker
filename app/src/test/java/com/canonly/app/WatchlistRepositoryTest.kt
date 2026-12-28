@@ -8,7 +8,8 @@ import com.canonly.app.data.watchlist.WatchlistTarget
 import com.canonly.app.data.watchlist.toWatchlistTarget
 import com.canonly.app.model.WatchStatus
 import com.canonly.app.ui.viewmodel.HomeViewModel
-import com.canonly.app.ui.viewmodel.ProfileListTab
+import com.canonly.app.ui.viewmodel.MyListTab
+import com.canonly.app.ui.viewmodel.MyListViewModel
 import com.canonly.app.ui.viewmodel.ProfileViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -59,9 +60,11 @@ class WatchlistRepositoryTest {
                 val (sampleRepo, _, watchlistRepo) = createEnv()
                 val homeVm = HomeViewModel(sampleRepo, watchlistRepo, ContentFilter())
                 val profileVm = ProfileViewModel(sampleRepo, watchlistRepo, ContentFilter())
+                val listVm = MyListViewModel(sampleRepo, watchlistRepo, ContentFilter())
 
                 val homeJob = launch { homeVm.uiState.collect {} }
                 val profileJob = launch { profileVm.uiState.collect {} }
+                val listJob = launch { listVm.uiState.collect {} }
                 advanceUntilIdle()
 
                 assertTrue(homeVm.uiState.value.isListEmpty)
@@ -72,14 +75,15 @@ class WatchlistRepositoryTest {
                 assertEquals(0, profileVm.uiState.value.totalEpisodesWatched)
                 assertEquals(0, profileVm.uiState.value.totalFillerSkipped)
                 assertEquals(0, profileVm.uiState.value.totalHoursSaved)
-                ProfileListTab.entries.forEach { tab ->
-                    profileVm.selectTab(tab)
+                MyListTab.entries.forEach { tab ->
+                    listVm.selectTab(tab)
                     advanceUntilIdle()
-                    assertTrue(profileVm.uiState.value.watchlistAnime.isEmpty())
+                    assertTrue(listVm.uiState.value.shows.isEmpty())
                 }
 
                 homeJob.cancel()
                 profileJob.cancel()
+                listJob.cancel()
             }
         } finally {
             Dispatchers.resetMain()
@@ -255,9 +259,11 @@ class WatchlistRepositoryTest {
                 val (sampleRepo, _, watchlistRepo) = createEnv()
                 val homeVm = HomeViewModel(sampleRepo, watchlistRepo, ContentFilter())
                 val profileVm = ProfileViewModel(sampleRepo, watchlistRepo, ContentFilter())
+                val listVm = MyListViewModel(sampleRepo, watchlistRepo, ContentFilter())
 
                 val homeJob = launch { homeVm.uiState.collect {} }
                 val profileJob = launch { profileVm.uiState.collect {} }
+                val listJob = launch { listVm.uiState.collect {} }
 
                 val frieren = sampleRepo.animeCatalog.value.first { it.id == "frieren" }.toWatchlistTarget()!!
                 val haikyuu = sampleRepo.animeCatalog.value.first { it.id == "haikyuu" }.toWatchlistTarget()!!
@@ -274,18 +280,19 @@ class WatchlistRepositoryTest {
                 assertEquals(listOf(frieren.anilistId), homeVm.uiState.value.secondaryWatching.map { it.anilistId })
 
                 // Profile shows 2 under Watching tab and 1 under Plan to Watch tab
-                profileVm.selectTab(ProfileListTab.WATCHING)
+                listVm.selectTab(MyListTab.WATCHING)
                 advanceUntilIdle()
-                assertEquals(2, profileVm.uiState.value.watchlistAnime.size)
+                assertEquals(2, listVm.uiState.value.shows.size)
                 assertEquals(8, profileVm.uiState.value.totalEpisodesWatched)
 
-                profileVm.selectTab(ProfileListTab.PLAN_TO_WATCH)
+                listVm.selectTab(MyListTab.PLAN_TO_WATCH)
                 advanceUntilIdle()
-                assertEquals(1, profileVm.uiState.value.watchlistAnime.size)
-                assertEquals(aot.anilistId, profileVm.uiState.value.watchlistAnime.first().anilistId)
+                assertEquals(1, listVm.uiState.value.shows.size)
+                assertEquals(aot.anilistId, listVm.uiState.value.shows.first().anilistId)
 
                 homeJob.cancel()
                 profileJob.cancel()
+                listJob.cancel()
             }
         } finally {
             Dispatchers.resetMain()

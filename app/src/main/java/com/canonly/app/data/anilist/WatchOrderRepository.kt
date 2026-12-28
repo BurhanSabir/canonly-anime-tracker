@@ -1,5 +1,6 @@
 package com.canonly.app.data.anilist
 
+import kotlinx.coroutines.CancellationException
 import com.canonly.app.data.AniListRepository
 import com.canonly.app.data.AnimeBlockedException
 import com.canonly.app.data.AnimeRepository
@@ -68,6 +69,8 @@ class WatchOrderRepository(
             }
             franchiseCache[rootAniId] = built
             Result.success(built)
+        } catch (e: CancellationException) {
+            throw e // The user left the screen: not an error
         } catch (e: Throwable) {
             Result.failure(e)
         }
@@ -75,6 +78,27 @@ class WatchOrderRepository(
 
     fun clearMemoryCache() {
         franchiseCache.clear()
+    }
+
+    /**
+     * A hand-made guide does not know seasons announced after it was written.
+     * AniList links them as sequels, so add those that start after everything in the guide.
+     */
+    private fun findSeasonsNewerThanGuide(
+        allowedById: Map<Int, AniListMediaDto>,
+        guideIds: Set<Int>
+    ): List<AniListMediaDto> {
+        val order = compareBy<AniListMediaDto>({ dateSortKey(it).first }, { dateSortKey(it).second }, { dateSortKey(it).third })
+        val guideEntries = guideIds.mapNotNull { allowedById[it] }
+        val newest = guideEntries.maxWithOrNull(order) ?: return emptyList()
+        return guideEntries
+            .flatMap { it.relations?.edges.orEmpty() }
+            .filter { it.relationType.equals("SEQUEL", ignoreCase = true) }
+            .mapNotNull { it.node }
+            .filter { it.id !in guideIds && isAnimeType(it) && contentFilter.isAllowed(it) }
+            .filter { order.compare(it, newest) > 0 }
+            .distinctBy { it.id }
+            .sortedWith(order)
     }
 
     private suspend fun buildFromGuide(
@@ -97,6 +121,8 @@ class WatchOrderRepository(
         }
 
         val guideNodeIds = guide.allAniListIds.toSet()
+        val newSeasons = findSeasonsNewerThanGuide(allowedById, guideNodeIds)
+            .map { it.toNodeItem(kind = WatchOrderKind.MAIN) }
         val altIds = rootDto.relations?.edges.orEmpty()
             .filter { it.relationType.equals("ALTERNATIVE", ignoreCase = true) }
             .mapNotNull { edge ->
@@ -120,8 +146,8 @@ class WatchOrderRepository(
             rootAnilistId = rootAniId,
             rootTitle = rootTitle,
             rootAccentColor = rootAccent,
-            releaseTimeline = releaseNodes,
-            storyTimeline = storyNodes,
+            releaseTimeline = releaseNodes + newSeasons,
+            storyTimeline = storyNodes + newSeasons,
             alternatives = altNodes,
             isFromGuide = true
         )

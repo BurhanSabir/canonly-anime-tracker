@@ -16,12 +16,20 @@ import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-enum class AniListSearchFilter {
+enum class AniListSearchFilter(val format: String? = null, val genre: String? = null) {
     ALL,
-    TV,
-    MOVIE,
-    ACTION,
-    ADVENTURE
+    TV(format = "TV"),
+    MOVIE(format = "MOVIE"),
+    ACTION(genre = "Action"),
+    ADVENTURE(genre = "Adventure"),
+    COMEDY(genre = "Comedy"),
+    DRAMA(genre = "Drama"),
+    FANTASY(genre = "Fantasy"),
+    MYSTERY(genre = "Mystery"),
+    ROMANCE(genre = "Romance"),
+    SCI_FI(genre = "Sci-Fi"),
+    SLICE_OF_LIFE(genre = "Slice of Life"),
+    SPORTS(genre = "Sports")
 }
 
 open class AniListNetworkException(
@@ -381,18 +389,9 @@ class AniListRemoteDataSource(
         } else {
             put("sort", buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive("TRENDING_DESC")) })
         }
-        when (filter) {
-            AniListSearchFilter.ALL -> Unit
-            AniListSearchFilter.TV -> put("format", "TV")
-            AniListSearchFilter.MOVIE -> put("format", "MOVIE")
-            AniListSearchFilter.ACTION -> put(
-                "genreIn",
-                buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive("Action")) }
-            )
-            AniListSearchFilter.ADVENTURE -> put(
-                "genreIn",
-                buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive("Adventure")) }
-            )
+        filter.format?.let { put("format", it) }
+        filter.genre?.let { genre ->
+            put("genreIn", buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(genre)) })
         }
     }
 

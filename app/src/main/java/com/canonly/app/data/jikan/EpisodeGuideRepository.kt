@@ -14,6 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
@@ -58,7 +59,7 @@ class EpisodeGuideRepository(
                 }
             }
             result
-        }
+        }.flowOn(ioDispatcher)
 
     fun observeGuideSnapshot(anilistId: Int): Flow<EpisodeGuideSnapshot> {
         return combine(
@@ -166,9 +167,11 @@ class EpisodeGuideRepository(
         }
 
         val now = clock()
+        // An ongoing show gets a new episode every week, so check its guide more often.
+        val maxAge = if (knownTotalEpisodes == null) ONGOING_CACHE_TTL_MS else CACHE_TTL_MS
         val roomRows = dao.getEpisodeGuides(anilistId)
         val roomFetchedAt = roomRows.maxOfOrNull { it.fetchedAt } ?: 0L
-        val isRoomFresh = roomRows.isNotEmpty() && (now - roomFetchedAt) < CACHE_TTL_MS
+        val isRoomFresh = roomRows.isNotEmpty() && (now - roomFetchedAt) < maxAge
         if (isRoomFresh && !forceRefresh) {
             val eps = overridesStore.applyOverrides(
                 anilistId,
@@ -191,7 +194,7 @@ class EpisodeGuideRepository(
         val isMemoryFresh = mem != null &&
             mem.episodes.isNotEmpty() &&
             !mem.isLoadingMore &&
-            (now - mem.fetchedAt) < CACHE_TTL_MS
+            (now - mem.fetchedAt) < maxAge
         if (isMemoryFresh && !forceRefresh) {
             // If just added to watchlist, persist existing fresh in-memory guide to Room
             val persistedEps = overridesStore.applyOverrides(anilistId, mem!!.episodes)
@@ -276,7 +279,10 @@ class EpisodeGuideRepository(
                     ))
                 }
 
-                if (overriddenEpisodes.isNotEmpty()) {
+                // Save once, when every page has arrived. A half-loaded guide on the phone would
+                // look complete for a week.
+                val isLastPage = !morePages || currentPage == MAX_PAGES_LIMIT
+                if (isLastPage && overriddenEpisodes.isNotEmpty()) {
                     dao.saveEpisodeGuidesIfWatchlisted(
                         anilistId = anilistId,
                         episodes = overriddenEpisodes.toEntities(malId, anilistId, now)
@@ -295,7 +301,8 @@ class EpisodeGuideRepository(
                 current + (anilistId to prev.copy(
                     isInitialLoading = false,
                     isLoadingMore = false,
-                    hasAttemptedFetch = true
+                    hasAttemptedFetch = true,
+                    fetchedAt = 0L // Not complete: load again next time
                 ))
             }
         }
@@ -334,6 +341,7 @@ class EpisodeGuideRepository(
 
     companion object {
         const val CACHE_TTL_MS: Long = 7L * 24L * 60L * 60L * 1_000L
+        private const val ONGOING_CACHE_TTL_MS: Long = 24L * 60L * 60L * 1_000L
         private const val MAX_PAGES_LIMIT = 50
 
         fun isEligible(malId: Int?, format: String?, knownTotalEpisodes: Int?): Boolean {

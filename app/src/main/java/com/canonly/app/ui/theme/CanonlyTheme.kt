@@ -1,6 +1,8 @@
 package com.canonly.app.ui.theme
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -11,9 +13,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -23,12 +26,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
 import com.canonly.app.R
 
 // ============================================================================
 // COLOR TOKENS — Light (Paper) & Night (Inked Charcoal)
 // ============================================================================
+
+/** The black of the printed page. Same in both themes, for text on light or bright areas. */
+val PrintInk = Color(0xFF1A1714)
 
 @Immutable
 data class CanonlyColors(
@@ -41,6 +46,8 @@ data class CanonlyColors(
     val onRed: Color,
     val lines: Color,
     val border: Color,
+    /** Outline of ordinary cards. Softer than [border] at night, so lists do not glare. */
+    val cardBorder: Color,
     val shadow: Color,
     val invertedSurface: Color,
     val onInvertedSurface: Color,
@@ -52,50 +59,57 @@ data class CanonlyColors(
 )
 
 val LightCanonlyColors = CanonlyColors(
-    background = Color(0xFFF3EEE4),
-    surface = Color(0xFFFAF7F1),
-    surfaceMuted = Color(0xFFE7E0D3),
-    text = Color(0xFF15120F),
-    mutedText = Color(0xFF5A5249),
-    red = Color(0xFFD2231B),
+    background = Color(0xFFF6F2EA),
+    surface = Color(0xFFFFFDF8),
+    surfaceMuted = Color(0xFFEAE3D6),
+    text = PrintInk,
+    mutedText = Color(0xFF5E574E),
+    red = Color(0xFFD9302A),
     onRed = Color(0xFFFFFFFF),
-    lines = Color(0xFFD3CBBE),
-    border = Color(0xFF15120F),
-    shadow = Color(0xFF15120F),
-    invertedSurface = Color(0xFF15120F),
-    onInvertedSurface = Color(0xFFF3EEE4),
-    canonBadgeBg = Color(0xFF15120F),
-    canonBadgeFg = Color(0xFFF3EEE4),
-    fillerBadgeBg = Color(0xFFF3EEE4),
-    fillerBadgeFg = Color(0xFF15120F),
+    lines = Color(0xFFE0D8C9),
+    border = PrintInk,
+    cardBorder = PrintInk,
+    shadow = PrintInk,
+    invertedSurface = PrintInk,
+    onInvertedSurface = Color(0xFFFFFDF8),
+    canonBadgeBg = PrintInk,
+    canonBadgeFg = Color(0xFFFFFDF8),
+    fillerBadgeBg = Color(0xFFF6F2EA),
+    fillerBadgeFg = PrintInk,
     isNight = false
 )
 
 val NightCanonlyColors = CanonlyColors(
-    background = Color(0xFF15120F),
-    surface = Color(0xFF201C18),
-    surfaceMuted = Color(0xFF2B2621),
+    background = Color(0xFF16130F),
+    surface = Color(0xFF221E19),
+    surfaceMuted = Color(0xFF312B24),
     text = Color(0xFFF1EBE0),
-    mutedText = Color(0xFFB9B0A4),
+    mutedText = Color(0xFFBDB4A8),
     red = Color(0xFFFF5B4D),
-    onRed = Color(0xFF15120F),
-    lines = Color(0xFF3E3832),
+    onRed = Color(0xFF16130F),
+    lines = Color(0xFF3B342C),
     border = Color(0xFFF1EBE0),
-    shadow = Color(0xFF090807),
+    cardBorder = Color(0xFF6B6156),
+    shadow = Color(0xFF060504),
     invertedSurface = Color(0xFFF1EBE0),
-    onInvertedSurface = Color(0xFF15120F),
+    onInvertedSurface = Color(0xFF16130F),
     canonBadgeBg = Color(0xFFF1EBE0),
-    canonBadgeFg = Color(0xFF15120F),
-    fillerBadgeBg = Color(0xFF201C18),
+    canonBadgeFg = Color(0xFF16130F),
+    fillerBadgeBg = Color(0xFF221E19),
     fillerBadgeFg = Color(0xFFF1EBE0),
     isNight = true
 )
 
+/** Black or white text, whichever is easier to read on an anime's own colour. */
+fun Color.readableInk(): Color = if (luminance() > READABLE_INK_LUMINANCE) PrintInk else Color.White
+
+private const val READABLE_INK_LUMINANCE = 0.22f
+
 // Per-anime editorial block accent colors
 object AnimeAccentColors {
-    val HunterXHunter = Color(0xFF2A7A49)
-    val Naruto = Color(0xFFEB7824)
-    val AttackOnTitan = Color(0xFF8B3227)
+    val HunterXHunter = Color(0xFF1F7A45)
+    val Naruto = Color(0xFFF47A20)
+    val AttackOnTitan = Color(0xFF8E3426)
     val OnePiece = Color(0xFF1E5FA8)
     val FullmetalAlchemist = Color(0xFFC89224)
     val JujutsuKaisen = Color(0xFF4B3D8F)
@@ -138,85 +152,91 @@ val CanonlySpacing = CanonlySpacingTokens()
 // FONTS & TYPOGRAPHY
 // ============================================================================
 
-val SpaceGroteskFontFamily = FontFamily(
-    Font(R.font.space_grotesk, FontWeight.Normal),
-    Font(R.font.space_grotesk, FontWeight.Medium),
-    Font(R.font.space_grotesk, FontWeight.SemiBold),
-    Font(R.font.space_grotesk, FontWeight.Bold),
-    Font(R.font.space_grotesk, FontWeight.ExtraBold)
+/** Heavy poster lettering: screen titles, episode numbers and monograms only. */
+val DisplayFontFamily = FontFamily(
+    Font(R.font.canonly_display, FontWeight.Normal),
+    Font(R.font.canonly_display, FontWeight.Bold),
+    Font(R.font.canonly_display, FontWeight.ExtraBold)
 )
 
-val PlusJakartaSansFontFamily = FontFamily(
-    Font(R.font.plus_jakarta_sans, FontWeight.Normal),
-    Font(R.font.plus_jakarta_sans, FontWeight.Medium),
-    Font(R.font.plus_jakarta_sans, FontWeight.SemiBold),
-    Font(R.font.plus_jakarta_sans, FontWeight.Bold)
+/** Everything else. One real file per weight, so bold text is truly bold. */
+val TextFontFamily = FontFamily(
+    Font(R.font.canonly_text_regular, FontWeight.Normal),
+    Font(R.font.canonly_text_medium, FontWeight.Medium),
+    Font(R.font.canonly_text_semibold, FontWeight.SemiBold),
+    Font(R.font.canonly_text_bold, FontWeight.Bold)
 )
 
 val CanonlyTypography = Typography(
     displayLarge = TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
-        fontWeight = FontWeight.ExtraBold,
-        fontSize = 36.sp,
-        lineHeight = 40.sp,
-        letterSpacing = (-0.8).sp
+        fontFamily = DisplayFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 32.sp,
+        lineHeight = 37.sp,
+        letterSpacing = (-0.4).sp
     ),
     headlineLarge = TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 28.sp,
-        lineHeight = 32.sp,
-        letterSpacing = (-0.5).sp
-    ),
-    headlineMedium = TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 22.sp,
-        lineHeight = 26.sp,
-        letterSpacing = (-0.3).sp
-    ),
-    titleLarge = TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 18.sp,
-        lineHeight = 23.sp,
+        fontFamily = DisplayFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 26.sp,
+        lineHeight = 31.sp,
         letterSpacing = (-0.2).sp
     ),
+    headlineMedium = TextStyle(
+        fontFamily = TextFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 21.sp,
+        lineHeight = 27.sp,
+        letterSpacing = (-0.2).sp
+    ),
+    headlineSmall = TextStyle(
+        fontFamily = DisplayFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 20.sp,
+        lineHeight = 25.sp
+    ),
+    titleLarge = TextStyle(
+        fontFamily = TextFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
+        letterSpacing = (-0.1).sp
+    ),
     titleMedium = TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
+        fontFamily = TextFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 15.sp,
         lineHeight = 20.sp
     ),
     bodyLarge = TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
+        fontFamily = TextFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 15.sp,
-        lineHeight = 21.sp
+        lineHeight = 22.sp
     ),
     bodyMedium = TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
+        fontFamily = TextFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 13.sp,
         lineHeight = 18.sp
     ),
     labelLarge = TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
+        fontFamily = TextFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 13.sp,
-        lineHeight = 16.sp
+        fontSize = 14.sp,
+        lineHeight = 18.sp
     ),
     labelMedium = TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 11.sp,
-        lineHeight = 14.sp
+        fontFamily = TextFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 12.sp,
+        lineHeight = 16.sp
     ),
     labelSmall = TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
+        fontFamily = TextFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 14.sp
+        fontSize = 12.sp,
+        lineHeight = 16.sp
     )
 )
 
@@ -286,14 +306,12 @@ fun CanonlyTheme(
 
     val view = LocalView.current
     if (!view.isInEditMode) {
-        SideEffect {
-            val window = (view.context as? Activity)?.window
-            if (window != null) {
-                WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !isNightMode
-                WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !isNightMode
-                @Suppress("DEPRECATION")
-                window.statusBarColor = Color.Transparent.toArgb()
-            }
+        // Follow the app's own theme, not the phone's, or the system bars get a grey tint.
+        DisposableEffect(isNightMode) {
+            val clear = Color.Transparent.toArgb()
+            val style = if (isNightMode) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
+            (view.context as? ComponentActivity)?.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            onDispose { }
         }
     }
 

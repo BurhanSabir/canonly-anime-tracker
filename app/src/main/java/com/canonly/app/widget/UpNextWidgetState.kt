@@ -1,7 +1,7 @@
 package com.canonly.app.widget
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import com.canonly.app.ui.theme.readableInk
 import androidx.compose.ui.graphics.toArgb
 import com.canonly.app.data.AniListRepository
 import com.canonly.app.data.anilist.AniListTextUtils
@@ -15,6 +15,8 @@ import com.canonly.app.data.watchlist.WatchlistTarget
 import com.canonly.app.model.Episode
 import com.canonly.app.model.EpisodeType
 import com.canonly.app.model.WatchStatus
+import com.canonly.app.model.findNextEpisodeNumber
+import com.canonly.app.data.watchlist.upToTotal
 
 data class WidgetWatchingItem(
     val anilistId: Int,
@@ -75,19 +77,19 @@ object UpNextWidgetStateBuilder {
         skipFillerEnabled: Boolean
     ): WidgetWatchingItem {
         val accentColor = Color(entry.accentColor.toInt())
-        val inkColor = if (accentColor.luminance() > 0.62f) Color(0xFF15120F) else Color.White
+        val inkColor = accentColor.readableInk()
 
         val nextEp: Episode?
         val nextNum: Int?
         if (guide.isNotEmpty()) {
-            val chosen = if (skipFillerEnabled) {
-                guide.firstOrNull { ep -> ep.type == EpisodeType.CANON && ep.number !in watchedSet }
-                    ?: guide.firstOrNull { ep -> ep.number !in watchedSet }
-            } else {
-                guide.firstOrNull { ep -> ep.number !in watchedSet }
-            }
-            nextEp = chosen
-            nextNum = chosen?.number
+            nextNum = findNextEpisodeNumber(
+                guide = guide.upToTotal(entry.totalEpisodes),
+                isWatched = { it.number in watchedSet },
+                currentEpisode = entry.currentEpisode,
+                limit = entry.totalEpisodes?.takeIf { it > 0 },
+                skipFiller = skipFillerEnabled
+            )
+            nextEp = guide.firstOrNull { it.number == nextNum }
         } else {
             nextEp = null
             val candidate = entry.currentEpisode + 1
@@ -100,7 +102,7 @@ object UpNextWidgetStateBuilder {
             nextEp?.type == EpisodeType.FILLER -> "Filler"
             nextEp?.type == EpisodeType.RECAP -> "Recap"
             nextEp?.type == EpisodeType.CANON -> "Canon"
-            else -> "Canon"
+            else -> "Up next" // No filler guide for this show, so do not claim it is canon
         }
 
         return WidgetWatchingItem(

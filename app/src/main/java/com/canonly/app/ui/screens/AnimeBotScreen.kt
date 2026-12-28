@@ -52,9 +52,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -70,16 +70,16 @@ import com.canonly.app.model.BotMessage
 import com.canonly.app.model.BotSender
 import com.canonly.app.model.WatchStatus
 import com.canonly.app.ui.components.ConfirmRemoveFromListDialog
-import com.canonly.app.ui.components.DayNightToggleButton
 import com.canonly.app.ui.components.FillerMapBar
 import com.canonly.app.ui.components.HatchedCoverBlock
+import com.canonly.app.ui.components.LOGO_TILT_DEGREES
 import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.MangaPanelCard
 import com.canonly.app.ui.components.QuickRatingBottomSheet
 import com.canonly.app.ui.components.WatchlistStatusBottomSheet
-import com.canonly.app.ui.components.mangaHardShadow
 import com.canonly.app.ui.theme.CanonlyTheme
+import com.canonly.app.ui.theme.readableInk
 import com.canonly.app.ui.viewmodel.BotUiState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
@@ -104,7 +104,6 @@ fun AnimeBotScreen(
     onDismissWatchlistSheet: () -> Unit,
     onSaveQuickRating: (Int) -> Unit,
     onSkipQuickRating: () -> Unit,
-    onToggleNightMode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = CanonlyTheme.colors
@@ -155,9 +154,10 @@ fun AnimeBotScreen(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
+                            .rotate(LOGO_TILT_DEGREES)
                             .clip(RoundedCornerShape(12.dp))
                             .background(colors.red)
-                            .border(spacing.borderThick, colors.border, RoundedCornerShape(12.dp)),
+                            .border(spacing.borderThick, colors.cardBorder, RoundedCornerShape(12.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -171,7 +171,7 @@ fun AnimeBotScreen(
                     Column {
                         Text(
                             text = "AnimeBot",
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = MaterialTheme.typography.headlineSmall,
                             color = colors.text,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -218,7 +218,7 @@ fun AnimeBotScreen(
                                     }
                                 }
                                 Text(
-                                    text = "${uiState.questionsRemaining} of ${uiState.dailyLimit} left today",
+                                    text = "${uiState.questionsRemaining} of ${uiState.dailyLimit} left",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = colors.text,
                                     maxLines = 1,
@@ -227,12 +227,6 @@ fun AnimeBotScreen(
                             }
                         }
                     }
-
-                    DayNightToggleButton(
-                        isNightMode = uiState.isNightMode,
-                        onToggle = onToggleNightMode,
-                        compact = true
-                    )
                 }
             }
 
@@ -250,8 +244,6 @@ fun AnimeBotScreen(
                             .fillMaxWidth()
                             .widthIn(max = 520.dp)
                             .testTag("bot_sign_in_card"),
-                        hasShadow = true,
-                        shadowOffset = 4.dp,
                         contentPadding = PaddingValues(20.dp)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -275,7 +267,6 @@ fun AnimeBotScreen(
                                 enabled = !uiState.isAuthBusy,
                                 containerColor = colors.invertedSurface,
                                 contentColor = colors.onInvertedSurface,
-                                hasShadow = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("bot_sign_in_button"),
@@ -313,8 +304,6 @@ fun AnimeBotScreen(
                             .fillMaxWidth()
                             .widthIn(max = 520.dp)
                             .testTag("bot_resting_card"),
-                        hasShadow = true,
-                        shadowOffset = 4.dp,
                         contentPadding = PaddingValues(20.dp)
                     ) {
                         Row(
@@ -326,7 +315,7 @@ fun AnimeBotScreen(
                                     .size(44.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(colors.surfaceMuted)
-                                    .border(1.5.dp, colors.border, RoundedCornerShape(12.dp)),
+                                    .border(1.5.dp, colors.cardBorder, RoundedCornerShape(12.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -396,7 +385,7 @@ fun AnimeBotScreen(
                             .testTag("bot_limit_banner"),
                         shape = RoundedCornerShape(14.dp),
                         color = colors.surfaceMuted,
-                        border = BorderStroke(1.5.dp, colors.border)
+                        border = BorderStroke(1.5.dp, colors.cardBorder)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -442,7 +431,7 @@ fun AnimeBotScreen(
                             color = if (canInteract) colors.surface else colors.surfaceMuted,
                             border = BorderStroke(
                                 1.5.dp,
-                                if (canInteract) colors.border else colors.lines
+                                if (canInteract) colors.cardBorder else colors.lines
                             )
                         ) {
                             Box(
@@ -480,7 +469,7 @@ fun AnimeBotScreen(
                         color = if (!isLimitReached) colors.surface else colors.surfaceMuted,
                         border = BorderStroke(
                             spacing.borderThick,
-                            if (!isLimitReached) colors.border else colors.lines
+                            if (!isLimitReached) colors.cardBorder else colors.lines
                         )
                     ) {
                         Box(
@@ -680,8 +669,7 @@ private fun BotMessageBubble(
         MangaPanelCard(
             modifier = Modifier.fillMaxWidth(),
             borderColor = if (message.isError) colors.red else colors.border,
-            hasShadow = true,
-            shadowOffset = 4.dp,
+            hasShadow = !message.isError,
             contentPadding = PaddingValues(14.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -727,11 +715,7 @@ private fun BotMessageBubble(
                 message.fillerEmbed?.let { embed ->
                     val sampleAnime = SampleAnimeRepository.buildSeedCatalog()
                         .firstOrNull { it.id == embed.animeId }
-                    val embedInk = if (embed.accentColor.luminance() > 0.62f) {
-                        Color(0xFF15120F)
-                    } else {
-                        Color.White
-                    }
+                    val embedInk = embed.accentColor.readableInk()
 
                     Surface(
                         onClick = { onOpenDetail(embed.animeId) },
@@ -741,7 +725,7 @@ private fun BotMessageBubble(
                             .testTag("bot_embed_${embed.animeId}"),
                         shape = RoundedCornerShape(14.dp),
                         color = embed.accentColor,
-                        border = BorderStroke(1.5.dp, colors.border)
+                        border = BorderStroke(1.5.dp, colors.cardBorder)
                     ) {
                         Column(
                             modifier = Modifier.padding(10.dp),
@@ -798,17 +782,10 @@ private fun BotMessageBubble(
                             Surface(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .padding(end = 4.dp, bottom = 4.dp)
-                                    .mangaHardShadow(
-                                        shadowColor = colors.shadow,
-                                        cornerRadius = 14.dp,
-                                        offsetX = 4.dp,
-                                        offsetY = 4.dp
-                                    )
                                     .clickable { onOpenDetail(rec.animeId) },
                                 shape = RoundedCornerShape(14.dp),
                                 color = colors.background,
-                                border = BorderStroke(2.dp, colors.border)
+                                border = BorderStroke(2.dp, colors.cardBorder)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(8.dp),
@@ -839,7 +816,7 @@ private fun BotMessageBubble(
                                                 .defaultMinSize(minHeight = 48.dp),
                                             shape = RoundedCornerShape(10.dp),
                                             color = if (isAdded) colors.surfaceMuted else colors.invertedSurface,
-                                            border = BorderStroke(1.dp, colors.border)
+                                            border = BorderStroke(1.dp, colors.cardBorder)
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
@@ -895,17 +872,10 @@ private fun BotToolAnimeCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(end = 3.dp, bottom = 3.dp)
-            .mangaHardShadow(
-                shadowColor = colors.shadow,
-                cornerRadius = 14.dp,
-                offsetX = 3.dp,
-                offsetY = 3.dp
-            )
             .testTag("bot_tool_card_${card.anilistId}"),
         shape = RoundedCornerShape(14.dp),
         color = colors.background,
-        border = BorderStroke(1.5.dp, colors.border)
+        border = BorderStroke(1.5.dp, colors.cardBorder)
     ) {
         Column(
             modifier = Modifier.padding(10.dp),
@@ -958,7 +928,7 @@ private fun BotToolAnimeCard(
                         .testTag("bot_card_open_${card.anilistId}"),
                     shape = RoundedCornerShape(10.dp),
                     color = colors.surface,
-                    border = BorderStroke(1.5.dp, colors.border)
+                    border = BorderStroke(1.5.dp, colors.cardBorder)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
@@ -988,7 +958,7 @@ private fun BotToolAnimeCard(
                         .testTag("bot_card_add_${card.anilistId}"),
                     shape = RoundedCornerShape(10.dp),
                     color = if (isAdded) colors.surfaceMuted else colors.invertedSurface,
-                    border = BorderStroke(1.5.dp, colors.border)
+                    border = BorderStroke(1.5.dp, colors.cardBorder)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
@@ -1006,7 +976,7 @@ private fun BotToolAnimeCard(
                             text = if (isAdded) {
                                 stringResource(R.string.bot_added_card)
                             } else {
-                                "+ ${stringResource(R.string.bot_add_card)}"
+                                stringResource(R.string.bot_add_card)
                             },
                             style = MaterialTheme.typography.labelLarge,
                             color = if (isAdded) colors.text else colors.onInvertedSurface

@@ -39,16 +39,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.canonly.app.R
-import com.canonly.app.ui.components.DayNightToggleButton
 import com.canonly.app.ui.components.MangaPanelCard
 import com.canonly.app.ui.theme.CanonlyTheme
 import kotlinx.coroutines.launch
 
 @Composable
 fun OpenSourceLicensesScreen(
-    isNightMode: Boolean,
     onBack: () -> Unit,
-    onToggleNightMode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = CanonlyTheme.colors
@@ -109,16 +106,11 @@ fun OpenSourceLicensesScreen(
                         }
                         Text(
                             text = stringResource(R.string.about_open_source_licenses),
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = MaterialTheme.typography.headlineSmall,
                             color = colors.text
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    DayNightToggleButton(
-                        isNightMode = isNightMode,
-                        onToggle = onToggleNightMode,
-                        compact = true
-                    )
                 }
             }
 
@@ -127,8 +119,6 @@ fun OpenSourceLicensesScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("license_card_${lib.name.take(16)}"),
-                    hasShadow = true,
-                    shadowOffset = 4.dp,
                     contentPadding = PaddingValues(14.dp),
                     onClick = {
                         if (!AboutSupportHelpers.openExternalUrl(context, lib.url)) {
