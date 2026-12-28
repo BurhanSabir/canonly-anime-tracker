@@ -192,6 +192,7 @@ class HomeViewModel(
     private val notificationPreferencesStore: NotificationPreferencesStore? = null,
     private val recommendationsRepository: RecommendationsRepository? = null,
     // The app passes a background dispatcher so list building never blocks scrolling.
+    // Do not do this in a ViewModel that feeds a text field: typing would lag.
     private val computeContext: CoroutineContext = EmptyCoroutineContext
 ) : ViewModel() {
 
@@ -638,9 +639,7 @@ class SearchViewModel(
     private val watchlistRepository: WatchlistRepository,
     private val contentFilter: ContentFilter,
     private val debounceMillis: Long = 400L,
-    private val episodeGuideRepository: EpisodeGuideRepository? = null,
-    // The app passes a background dispatcher so list building never blocks scrolling.
-    private val computeContext: CoroutineContext = EmptyCoroutineContext
+    private val episodeGuideRepository: EpisodeGuideRepository? = null
 ) : ViewModel() {
 
     private val queryFlow = MutableStateFlow("")
@@ -757,8 +756,7 @@ class SearchViewModel(
             sheetState = activeSheet,
             pendingRatingPrompt = ratingPrompt
         )
-    }.flowOn(computeContext)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())
 
     private val currentPreferences: AppPreferences
         get() = repository.preferences.value
@@ -1380,9 +1378,7 @@ class ProfileViewModel(
     private val accountSyncController: AccountSyncController = NoOpAccountSyncController,
     private val episodeGuideRepository: EpisodeGuideRepository? = null,
     private val notificationPreferencesStore: NotificationPreferencesStore? = null,
-    private val appContext: Context? = null,
-    // The app passes a background dispatcher so list building never blocks scrolling.
-    private val computeContext: CoroutineContext = EmptyCoroutineContext
+    private val appContext: Context? = null
 ) : ViewModel() {
 
     private val tabFlow = MutableStateFlow(ProfileListTab.WATCHING)
@@ -1467,8 +1463,7 @@ class ProfileViewModel(
             showDeleteAccountDialog = showDelete,
             importState = importState
         )
-    }.flowOn(computeContext)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileUiState())
 
     init {
         observeListImportWork()
@@ -1863,6 +1858,7 @@ class AnimeDetailViewModel(
     private val botSessionStore: AnimeBotSessionStore? = null,
     private val appContext: Context? = null,
     // The app passes a background dispatcher so list building never blocks scrolling.
+    // Do not do this in a ViewModel that feeds a text field: typing would lag.
     private val computeContext: CoroutineContext = EmptyCoroutineContext
 ) : ViewModel() {
 

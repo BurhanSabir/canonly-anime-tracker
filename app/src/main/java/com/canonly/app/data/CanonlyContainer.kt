@@ -579,8 +579,7 @@ object CanonlyContainer {
                             repository = repository,
                             watchlistRepository = watchlistRepository,
                             contentFilter = contentFilter,
-                            episodeGuideRepository = episodeGuideRepository,
-                            computeContext = Dispatchers.Default
+                            episodeGuideRepository = episodeGuideRepository
                         ) as T
                     modelClass.isAssignableFrom(CalendarViewModel::class.java) ->
                         CalendarViewModel(
@@ -608,8 +607,7 @@ object CanonlyContainer {
                             accountSyncController = accountSyncController,
                             episodeGuideRepository = episodeGuideRepository,
                             notificationPreferencesStore = notificationPreferencesStore,
-                            appContext = _appContext,
-                            computeContext = Dispatchers.Default
+                            appContext = _appContext
                         ) as T
                     modelClass.isAssignableFrom(AnimeDetailViewModel::class.java) ->
                         AnimeDetailViewModel(
