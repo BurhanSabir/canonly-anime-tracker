@@ -8,6 +8,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
 import com.canonly.app.R
 import com.canonly.app.util.CanonlyLogger
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -36,6 +37,16 @@ sealed interface DeleteAccountResult {
     data object Success : DeleteAccountResult
     data object Cancelled : DeleteAccountResult
     data class Error(val message: String) : DeleteAccountResult
+}
+
+/**
+ * Google reports some setup problems (such as a missing app fingerprint) as if the user had
+ * cancelled, with a code like "[16] Account reauth failed". Those must not fail silently.
+ * Returns null when the user really closed the sign-in window.
+ */
+internal fun signInSetupErrorMessage(rawMessage: String?): String? {
+    val code = Regex("""\[(\d+)]""").find(rawMessage.orEmpty())?.groupValues?.get(1) ?: return null
+    return "Google sign-in is not set up correctly for this build (code $code)."
 }
 
 private tailrec fun Context?.findActivity(): Activity? = when (this) {
@@ -212,12 +223,16 @@ class AuthRepository(
             }
         } catch (e: GetCredentialCancellationException) {
             CanonlyLogger.w(TAG, "Google Sign-In cancelled or dismissed: ${e.message}", e)
-            TokenResult.Cancelled
+            val setupError = signInSetupErrorMessage(e.message)
+            if (setupError != null) TokenResult.Error(setupError) else TokenResult.Cancelled
+        } catch (e: NoCredentialException) {
+            CanonlyLogger.w(TAG, "No Google account available: ${e.message}", e)
+            TokenResult.Error("No Google account found. Add one in your phone's Settings, then try again.")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             CanonlyLogger.e(TAG, "Google Sign-In failed", e)
-            TokenResult.Error(e.localizedMessage ?: "Google Sign-In failed")
+            TokenResult.Error("Google sign-in failed: ${e.localizedMessage ?: e.javaClass.simpleName}")
         }
     }
 
