@@ -1177,7 +1177,7 @@ class BotViewModel(
 
     fun sendCurrentDraft() {
         val text = draftFlow.value.trim()
-        if (text.isNotEmpty()) {
+        if (text.isNotEmpty() && !isSendingFlow.value) {
             draftFlow.value = ""
             sendQuestion(text)
         }
@@ -1194,72 +1194,69 @@ class BotViewModel(
         val currentUser = accountSyncController.authUser.value ?: return
         botUsageRepository.refreshDayBoundary()
 
+        // Set before any network call, so a double tap cannot send the question twice.
+        isSendingFlow.value = true
         viewModelScope.launch {
-            if (isSendingFlow.value) return@launch
-            val remoteCfg = remoteConfigProvider.refresh()
-            if (!remoteCfg.botEnabled) {
-                return@launch
-            }
-            val usedToday = botUsageRepository.getUsedToday(currentUser.uid)
-            val remaining = (remoteCfg.dailyLimit - usedToday).coerceAtLeast(0)
-            if (remaining <= 0) {
-                _events.tryEmit("Daily limit reached — resets at midnight")
-                return@launch
-            }
-
-            val historyForModel = sessionStore.getHistoryForModel()
-            val userMsg = BotMessage(
-                id = "user_${System.nanoTime()}",
-                sender = BotSender.USER,
-                text = trimmed
-            )
-            sessionStore.appendMessage(userMsg)
-            CanonlyAnalytics.logBotMessage()
-            isSendingFlow.value = true
-
             try {
-                val entries = watchlistRepository.entries.first()
-                val contextNote = buildUserContextNote(entries)
-                val hideTitles = repository.preferences.value.hideEpisodeTitles
-                val reply = botGateway.ask(
-                    userMessage = trimmed,
-                    recentHistory = historyForModel,
-                    hideEpisodeTitles = hideTitles,
-                    userContextNote = contextNote,
-                    remoteConfig = remoteCfg
-                )
-                sessionStore.appendMessage(
-                    BotMessage(
-                        id = "bot_${System.nanoTime()}",
-                        sender = BotSender.BOT,
-                        text = reply.text,
-                        animeCards = reply.animeCards
-                    )
-                )
-                botUsageRepository.recordSuccessfulReply(currentUser.uid)
-            } catch (e: TimeoutCancellationException) {
-                sessionStore.appendMessage(
-                    BotMessage(
-                        id = "bot_err_${System.nanoTime()}",
-                        sender = BotSender.BOT,
-                        text = FirebaseAnimeBotGateway.toFriendlyErrorMessage(e),
-                        isError = true
-                    )
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                sessionStore.appendMessage(
-                    BotMessage(
-                        id = "bot_err_${System.nanoTime()}",
-                        sender = BotSender.BOT,
-                        text = FirebaseAnimeBotGateway.toFriendlyErrorMessage(e),
-                        isError = true
-                    )
-                )
+                val remoteCfg = remoteConfigProvider.refresh()
+                val usedToday = if (remoteCfg.botEnabled) botUsageRepository.getUsedToday(currentUser.uid) else 0
+                when {
+                    !remoteCfg.botEnabled -> _events.tryEmit("AnimeBot is resting, back soon")
+                    usedToday >= remoteCfg.dailyLimit -> _events.tryEmit("Daily limit reached — resets at midnight")
+                    else -> askGateway(trimmed, currentUser.uid, remoteCfg)
+                }
             } finally {
                 isSendingFlow.value = false
             }
+        }
+    }
+
+    private suspend fun askGateway(question: String, uid: String, remoteCfg: BotRemoteConfig) {
+        val historyForModel = sessionStore.getHistoryForModel()
+        sessionStore.appendMessage(
+            BotMessage(id = "user_${System.nanoTime()}", sender = BotSender.USER, text = question)
+        )
+        CanonlyAnalytics.logBotMessage()
+        try {
+            val entries = watchlistRepository.entries.first()
+            val contextNote = buildUserContextNote(entries)
+            val hideTitles = repository.preferences.value.hideEpisodeTitles
+            val reply = botGateway.ask(
+                userMessage = question,
+                recentHistory = historyForModel,
+                hideEpisodeTitles = hideTitles,
+                userContextNote = contextNote,
+                remoteConfig = remoteCfg
+            )
+            sessionStore.appendMessage(
+                BotMessage(
+                    id = "bot_${System.nanoTime()}",
+                    sender = BotSender.BOT,
+                    text = reply.text,
+                    animeCards = reply.animeCards
+                )
+            )
+            botUsageRepository.recordSuccessfulReply(uid)
+        } catch (e: TimeoutCancellationException) {
+            sessionStore.appendMessage(
+                BotMessage(
+                    id = "bot_err_${System.nanoTime()}",
+                    sender = BotSender.BOT,
+                    text = FirebaseAnimeBotGateway.toFriendlyErrorMessage(e),
+                    isError = true
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            sessionStore.appendMessage(
+                BotMessage(
+                    id = "bot_err_${System.nanoTime()}",
+                    sender = BotSender.BOT,
+                    text = FirebaseAnimeBotGateway.toFriendlyErrorMessage(e),
+                    isError = true
+                )
+            )
         }
     }
 
