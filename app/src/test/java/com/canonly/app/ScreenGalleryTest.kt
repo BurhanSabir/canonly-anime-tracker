@@ -8,8 +8,7 @@ import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
@@ -128,7 +127,10 @@ class ScreenGalleryTest {
         listOf(false, true).forEach { isNight ->
             night.value = isNight
             compose.waitForIdle()
-            val image = compose.onRoot().captureToImage().asAndroidBitmap()
+            val view = (compose.onRoot().fetchSemanticsNode().root as ViewRootForTest).view
+            val image = compose.runOnIdle {
+                Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+            }
             val dir = File("build/ui-screens").apply { mkdirs() }
             File(dir, "${name}_${if (isNight) "night" else "day"}.png").outputStream().use {
                 image.compress(Bitmap.CompressFormat.PNG, 100, it)
