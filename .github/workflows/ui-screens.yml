@@ -1,0 +1,47 @@
+name: UI screens
+
+# Draws the main screens and saves the pictures on the "ui-screens" branch, so the design can be
+# checked without a phone. Runs on every branch except main and the picture branch itself.
+on:
+  push:
+    branches-ignore: [main, ui-screens]
+
+concurrency:
+  group: ui-screens-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.m2/repository
+          key: gradle-v2-${{ hashFiles('gradle/**', '**/*.gradle.kts') }}
+          restore-keys: gradle-v2-
+      - name: Draw screens
+        run: |
+          cp .github/ci/google-services.placeholder.json app/google-services.json
+          ./gradlew :app:testDebugUnitTest --tests '*ScreenGalleryTest'
+      - name: Save pictures
+        env:
+          FOLDER: ${{ github.ref_name }}
+        run: |
+          mkdir /tmp/pictures && cp app/build/ui-screens/*.png /tmp/pictures/
+          git config user.name "github-actions" && git config user.email "actions@github.com"
+          if git fetch origin ui-screens --depth 1; then git checkout -f -B ui-screens FETCH_HEAD
+          else git checkout --orphan ui-screens && git rm -rfq --cached . && git clean -fdxq; fi
+          rm -rf "$FOLDER" && mkdir -p "$FOLDER" && cp /tmp/pictures/*.png "$FOLDER"/
+          git add "$FOLDER" && (git diff --cached --quiet || git commit -qm "Screens for $FOLDER")
+          for i in 1 2 3; do git push origin ui-screens && break; git pull --rebase origin ui-screens; done
