@@ -85,6 +85,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import com.canonly.app.data.anilist.AniListTextUtils
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -205,7 +207,15 @@ class HomeViewModel(
     private val _events = MutableSharedFlow<ProgressSnackbarEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<ProgressSnackbarEvent> = _events.asSharedFlow()
 
+    private var watchingCheckedAt = 0L
+
     init {
+        viewModelScope.launch {
+            watchlistRepository.entries
+                .map { entries -> watchingIds(entries) }
+                .distinctUntilChanged()
+                .collectLatest { ids -> refreshWatchingShows(ids) }
+        }
         if (airingScheduleRepository != null) {
             viewModelScope.launch {
                 airingScheduleRepository.refreshWeek()
@@ -391,6 +401,42 @@ class HomeViewModel(
         )
     }.flowOn(computeContext)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
+
+    /** Called each time Home comes back on screen, so a day-old Home never shows old episodes. */
+    fun onScreenShown() {
+        viewModelScope.launch { airingScheduleRepository?.refreshWeek() }
+        if (System.currentTimeMillis() - watchingCheckedAt > WATCHING_CHECK_INTERVAL_MS) {
+            viewModelScope.launch {
+                refreshWatchingShows(watchingIds(watchlistRepository.entries.first()))
+            }
+        }
+    }
+
+    private fun watchingIds(entries: List<ListEntryEntity>): List<Int> = entries
+        .filter { !it.isDeleted && it.watchStatus == WatchStatus.WATCHING }
+        .map { it.anilistId }
+        .sorted()
+
+    /** Learns which episodes have aired, and loads filler guides that are missing on this phone. */
+    private suspend fun refreshWatchingShows(ids: List<Int>) {
+        if (ids.isEmpty()) return
+        watchingCheckedAt = System.currentTimeMillis()
+        try {
+            repository.refreshAiringInfo(ids).take(MAX_GUIDES_TO_LOAD).forEach { media ->
+                episodeGuideRepository?.ensureGuideLoaded(
+                    anilistId = media.id,
+                    malId = media.idMal,
+                    format = AniListTextUtils.formatMediaFormat(media.format),
+                    knownTotalEpisodes = media.episodes,
+                    durationMinutes = media.duration
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            watchingCheckedAt = 0L // Offline: try again next time Home is opened
+        }
+    }
 
     fun markNextEpisodeWatched(anime: Anime) {
         val target = anime.toWatchlistTarget() ?: return
@@ -595,6 +641,11 @@ class HomeViewModel(
         val completion: PendingCompletionPrompt?,
         val ratingPrompt: PendingRatingPrompt?
     )
+
+    private companion object {
+        const val WATCHING_CHECK_INTERVAL_MS = 30L * 60L * 1_000L
+        const val MAX_GUIDES_TO_LOAD = 20
+    }
 }
 
 // ============================================================================
@@ -2274,7 +2325,7 @@ class AnimeDetailViewModel(
         val desired = (current + delta).coerceAtLeast(0)
         val cap = target.effectiveMaxEpisode
         if (cap != null && desired > cap && delta > 0) {
-            val msg = if (target.totalEpisodes == null) {
+            val msg = if (target.isLimitedByAiring) {
                 "Aired up to Ep $cap"
             } else {
                 "All $cap episodes watched"

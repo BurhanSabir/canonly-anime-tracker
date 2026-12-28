@@ -248,7 +248,7 @@ fun WatchlistStatusBottomSheet(
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.text
                     )
-                    if (target.totalEpisodes == null && target.maxAiredEpisode != null) {
+                    if (target.isLimitedByAiring && target.maxAiredEpisode != null) {
                         Text(
                             text = "Max aired: Ep ${target.maxAiredEpisode}",
                             style = MaterialTheme.typography.labelSmall,

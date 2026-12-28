@@ -446,7 +446,7 @@ fun AnimeDetailScreen(
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Episode ${nextAir.episode} airing ${AniListTextUtils.formatTimeUntilAiring(nextAir.timeUntilAiringSeconds)}",
+                                        text = "Episode ${nextAir.episode} airing ${AniListTextUtils.formatTimeUntilAiring(nextAir.secondsFromNow())}",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = colors.onInvertedSurface
                                     )
@@ -1290,7 +1290,7 @@ private fun EpisodeStepperCard(
                     style = MaterialTheme.typography.titleLarge,
                     color = colors.text
                 )
-                if (anime.knownTotalEpisodes == null && anime.maxAiredEpisode != null) {
+                if (anime.hasUnairedEpisodes) {
                     Text(
                         text = "Aired up to Ep ${anime.maxAiredEpisode}",
                         style = MaterialTheme.typography.labelLarge,
@@ -1367,7 +1367,7 @@ private fun EpisodeStepperCard(
 
             val markButtonText = when {
                 canIncrement -> "Mark Ep $nextEp watched"
-                anime.knownTotalEpisodes == null && anime.maxAiredEpisode != null ->
+                anime.hasUnairedEpisodes ->
                     "Aired up to Ep ${anime.maxAiredEpisode}"
                 else -> "All episodes watched"
             }

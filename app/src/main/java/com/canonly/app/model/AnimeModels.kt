@@ -122,11 +122,44 @@ data class FranchiseWatchOrder(
             alternatives.isEmpty()
 }
 
+fun lowerEpisodeLimit(first: Int?, second: Int?): Int? = when {
+    first == null -> second
+    second == null -> first
+    else -> minOf(first, second)
+}
+
+/**
+ * Finds the next episode to watch. The guide can be shorter than what has aired (it is refreshed
+ * weekly), so episodes after the end of the guide still count.
+ */
+fun findNextEpisodeNumber(
+    guide: List<Episode>,
+    isWatched: (Episode) -> Boolean,
+    currentEpisode: Int,
+    limit: Int?,
+    skipFiller: Boolean
+): Int? {
+    fun withinLimit(number: Int) = limit == null || number <= limit
+    if (guide.isEmpty()) return (currentEpisode + 1).takeIf(::withinLimit)
+
+    guide.firstOrNull { ep ->
+        withinLimit(ep.number) && !isWatched(ep) && (!skipFiller || ep.type == EpisodeType.CANON)
+    }?.let { return it.number }
+
+    val lastInGuide = guide.maxOf { it.number }
+    if (limit == null || limit <= lastInGuide) return null
+    return (maxOf(currentEpisode, lastInGuide) + 1).takeIf(::withinLimit)
+}
+
 data class NextAiringInfo(
     val episode: Int,
     val airingAtSeconds: Long? = null,
     val timeUntilAiringSeconds: Int? = null
-)
+) {
+    /** Uses the real air time, because [timeUntilAiringSeconds] gets old while the app is open. */
+    fun secondsFromNow(nowMillis: Long = System.currentTimeMillis()): Int? =
+        airingAtSeconds?.let { (it - nowMillis / 1_000L).toInt() } ?: timeUntilAiringSeconds
+}
 
 data class Anime(
     val id: String,
@@ -214,8 +247,26 @@ data class Anime(
             return (remainingCanon * dur) / 60
         }
 
+    /** The last episode that can be watched now: never more than what has aired. */
     val maxAiredEpisode: Int?
-        get() = knownTotalEpisodes ?: nextAiringEpisode?.let { (it.episode - 1).coerceAtLeast(0) }
+        get() = lowerEpisodeLimit(
+            knownTotalEpisodes,
+            nextAiringEpisode?.let { (it.episode - 1).coerceAtLeast(0) }
+        )
+
+    /** True while the show still has episodes that have not aired yet. */
+    val hasUnairedEpisodes: Boolean
+        get() = maxAiredEpisode.let { aired ->
+            aired != null && (knownTotalEpisodes == null || aired < knownTotalEpisodes)
+        }
+
+    fun nextEpisodeNumber(skipFiller: Boolean): Int? = findNextEpisodeNumber(
+        guide = episodes,
+        isWatched = { it.isWatched },
+        currentEpisode = currentEpisode,
+        limit = maxAiredEpisode,
+        skipFiller = skipFiller
+    )
 
     val nextCanonEpisode: Episode?
         get() = episodes.firstOrNull { it.type == EpisodeType.CANON && !it.isWatched }

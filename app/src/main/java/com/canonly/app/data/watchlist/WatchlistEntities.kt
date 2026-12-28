@@ -7,6 +7,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.canonly.app.model.Episode
 import com.canonly.app.model.WatchStatus
+import com.canonly.app.model.lowerEpisodeLimit
 
 @Entity(tableName = "ListEntry")
 data class ListEntryEntity(
@@ -101,7 +102,11 @@ data class WatchlistTarget(
     val format: String? = null
 ) {
     val effectiveMaxEpisode: Int?
-        get() = totalEpisodes ?: maxAiredEpisode
+        get() = lowerEpisodeLimit(totalEpisodes, maxAiredEpisode)
+
+    /** True when the limit comes from what has aired, not from the length of the show. */
+    val isLimitedByAiring: Boolean
+        get() = totalEpisodes == null || (maxAiredEpisode != null && maxAiredEpisode < totalEpisodes)
 }
 
 data class WatchlistUndoSnapshot(

@@ -4,6 +4,7 @@ import com.canonly.app.analytics.CanonlyAnalytics
 import com.canonly.app.model.Episode
 import com.canonly.app.model.EpisodeType
 import com.canonly.app.model.WatchStatus
+import com.canonly.app.model.findNextEpisodeNumber
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -60,7 +61,7 @@ class WatchlistRepository(
             if (cap != null) ep.coerceAtMost(cap) else ep
         }
 
-        val guide = target.guideEpisodes.ifEmpty { episodeGuideProvider(target.anilistId) }
+        val guide = guideFor(target)
         val guideByNum = guide.associateBy { it.number }
 
         val oldEpisode = activeExisting?.currentEpisode ?: 0
@@ -226,6 +227,27 @@ class WatchlistRepository(
         onLocalMutation()
     }
 
+    private suspend fun guideFor(target: WatchlistTarget): List<Episode> =
+        target.guideEpisodes.ifEmpty { episodeGuideProvider(target.anilistId) }
+            .upToTotal(target.totalEpisodes)
+
+    /** An ongoing show is never finished, and a guide that is still incomplete proves nothing. */
+    private fun finishesShow(
+        target: WatchlistTarget,
+        guide: List<Episode>,
+        watched: Set<Int>,
+        markedEpisode: Int,
+        skipFiller: Boolean
+    ): Boolean {
+        val total = target.totalEpisodes ?: return false
+        if (target.isLimitedByAiring) return false
+        if (markedEpisode >= total) return true
+        val guideIsComplete = guide.isNotEmpty() && guide.maxOf { it.number } >= total
+        return guideIsComplete && guide.none { ep ->
+            ep.number !in watched && (!skipFiller || ep.type == EpisodeType.CANON)
+        }
+    }
+
     suspend fun advanceOneEpisode(
         target: WatchlistTarget,
         skipFillerEnabled: Boolean
@@ -237,67 +259,33 @@ class WatchlistRepository(
         val watchedSet = existingWatched.mapTo(HashSet()) { it.episodeNumber }
         val currentEp = existing?.currentEpisode ?: 0
         val cap = target.effectiveMaxEpisode
-        val guide = target.guideEpisodes.ifEmpty { episodeGuideProvider(target.anilistId) }
+        val guide = guideFor(target)
 
         val nextEpisodeNumber: Int
         val skippedCount: Int
         val isLastEpisode: Boolean
 
-        if (guide.isNotEmpty()) {
-            val nextGuideEp = if (skipFillerEnabled) {
-                guide.firstOrNull { ep ->
-                    ep.type == EpisodeType.CANON &&
-                        ep.number !in watchedSet &&
-                        (cap == null || ep.number <= cap)
-                }
-            } else {
-                guide.firstOrNull { ep ->
-                    ep.number !in watchedSet &&
-                        (cap == null || ep.number <= cap)
-                }
+        nextEpisodeNumber = findNextEpisodeNumber(
+            guide = guide,
+            isWatched = { it.number in watchedSet },
+            currentEpisode = currentEp,
+            limit = cap,
+            skipFiller = skipFillerEnabled
+        ) ?: return AdvanceResult.ReachedCap(
+            capEpisode = cap ?: guide.maxOfOrNull { it.number } ?: currentEp,
+            isAiringCap = target.isLimitedByAiring
+        )
+        skippedCount = if (skipFillerEnabled) {
+            guide.count { ep ->
+                ep.number in (currentEp + 1) until nextEpisodeNumber &&
+                    ep.type != EpisodeType.CANON &&
+                    ep.number !in watchedSet
             }
-
-            if (nextGuideEp == null) {
-                val maxNum = cap ?: guide.maxOfOrNull { it.number } ?: currentEp
-                return AdvanceResult.ReachedCap(
-                    capEpisode = maxNum,
-                    isAiringCap = target.totalEpisodes == null
-                )
-            }
-
-            nextEpisodeNumber = nextGuideEp.number
-            skippedCount = if (skipFillerEnabled) {
-                guide.count { ep ->
-                    ep.number in (currentEp + 1) until nextEpisodeNumber &&
-                        ep.type != EpisodeType.CANON &&
-                        ep.number !in watchedSet
-                }
-            } else {
-                0
-            }
-
-            val updatedWatched = watchedSet + nextEpisodeNumber
-            isLastEpisode = target.totalEpisodes != null &&
-                existing?.watchStatus != WatchStatus.COMPLETED &&
-                if (skipFillerEnabled) {
-                    guide.none { it.type == EpisodeType.CANON && it.number !in updatedWatched }
-                } else {
-                    guide.none { it.number !in updatedWatched }
-                }
         } else {
-            val candidate = currentEp + 1
-            if (cap != null && candidate > cap) {
-                return AdvanceResult.ReachedCap(
-                    capEpisode = cap,
-                    isAiringCap = target.totalEpisodes == null
-                )
-            }
-            nextEpisodeNumber = candidate
-            skippedCount = 0
-            isLastEpisode = target.totalEpisodes != null &&
-                existing?.watchStatus != WatchStatus.COMPLETED &&
-                nextEpisodeNumber >= target.totalEpisodes
+            0
         }
+        isLastEpisode = existing?.watchStatus != WatchStatus.COMPLETED &&
+            finishesShow(target, guide, watchedSet + nextEpisodeNumber, nextEpisodeNumber, skipFillerEnabled)
 
         val undoSnapshot = WatchlistUndoSnapshot(
             anilistId = target.anilistId,
@@ -368,7 +356,7 @@ class WatchlistRepository(
             if (cap != null) ep.coerceAtMost(cap) else ep
         }
 
-        val guide = target.guideEpisodes.ifEmpty { episodeGuideProvider(target.anilistId) }
+        val guide = guideFor(target)
         val guideByNum = guide.associateBy { it.number }
 
         val toInsert = mutableListOf<WatchedEpisodeEntity>()
@@ -394,17 +382,8 @@ class WatchlistRepository(
         }
 
         val updatedWatched = watchedSet + toInsert.map { it.episodeNumber }
-        val isLastEpisode = target.totalEpisodes != null &&
-            existing?.watchStatus != WatchStatus.COMPLETED &&
-            if (guide.isNotEmpty()) {
-                if (skipFillerEnabled) {
-                    guide.none { it.type == EpisodeType.CANON && it.number !in updatedWatched }
-                } else {
-                    guide.none { it.number !in updatedWatched }
-                }
-            } else {
-                clampedTarget >= target.totalEpisodes
-            }
+        val isLastEpisode = existing?.watchStatus != WatchStatus.COMPLETED &&
+            finishesShow(target, guide, updatedWatched, clampedTarget, skipFillerEnabled)
 
         val undoSnapshot = WatchlistUndoSnapshot(
             anilistId = target.anilistId,
@@ -524,7 +503,7 @@ class WatchlistRepository(
             previousWatchedEpisodes = existingWatched
         )
 
-        val guide = target.guideEpisodes.ifEmpty { episodeGuideProvider(target.anilistId) }
+        val guide = guideFor(target)
         val guideByNum = guide.associateBy { it.number }
 
         val maxExistingEp = maxOf(existing?.currentEpisode ?: 0, watchedSet.maxOrNull() ?: 0)

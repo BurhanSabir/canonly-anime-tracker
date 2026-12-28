@@ -4,6 +4,7 @@ import com.canonly.app.data.anilist.AniListDataSource
 import com.canonly.app.data.anilist.AniListMediaDto
 import com.canonly.app.data.anilist.AniListSearchFilter
 import com.canonly.app.data.anilist.AniListTextUtils
+import com.canonly.app.data.watchlist.upToTotal
 import com.canonly.app.data.anilist.ContentWarningsExtractor
 import com.canonly.app.model.AiringDay
 import com.canonly.app.model.Anime
@@ -29,13 +30,16 @@ class AniListRepository(
     private val sampleRepository: SampleAnimeRepository,
     private val remoteDataSource: AniListDataSource,
     private val contentFilter: ContentFilter = ContentFilter(),
-    private val partialNameSearch: (suspend (String) -> List<Int>)? = null
+    private val partialNameSearch: (suspend (String) -> List<Int>)? = null,
+    private val clock: () -> Long = { System.currentTimeMillis() }
 ) : AnimeRepository {
 
     // In-memory only API caches
     private val searchDtoCache = ConcurrentHashMap<Pair<String, AniListSearchFilter>, List<AniListMediaDto>>()
     private val summaryDtoCache = MutableStateFlow<Map<Int, AniListMediaDto>>(emptyMap())
     private val detailDtoCache = MutableStateFlow<Map<Int, AniListMediaDto>>(emptyMap())
+    private val airingDtoCache = MutableStateFlow<Map<Int, AniListMediaDto>>(emptyMap())
+    private val detailFetchedAt = ConcurrentHashMap<Int, Long>()
 
     override val animeCatalog: StateFlow<List<Anime>> = sampleRepository.animeCatalog
     override val airingWeek: StateFlow<List<AiringDay>> = sampleRepository.airingWeek
@@ -45,24 +49,31 @@ class AniListRepository(
 
     override val cachedMaxAiredEpisodes: Flow<Map<Int, Int>> = combine(
         summaryDtoCache,
-        detailDtoCache
-    ) { summaries, details ->
+        detailDtoCache,
+        airingDtoCache
+    ) { summaries, details, airing ->
         buildMap {
-            summaries.forEach { (id, dto) ->
-                if (dto.episodes == null) {
-                    dto.nextAiringEpisode?.episode?.let { nextEp ->
-                        put(id, (nextEp - 1).coerceAtLeast(0))
-                    }
-                }
-            }
-            details.forEach { (id, dto) ->
-                if (dto.episodes == null) {
-                    dto.nextAiringEpisode?.episode?.let { nextEp ->
-                        put(id, (nextEp - 1).coerceAtLeast(0))
-                    }
+            // Later maps win: the airing check is the newest information.
+            listOf(summaries, details, airing).forEach { cache ->
+                cache.forEach { (id, dto) ->
+                    lastAiredEpisode(dto)?.let { put(id, it) }
                 }
             }
         }
+    }
+
+    private fun lastAiredEpisode(dto: AniListMediaDto): Int? {
+        val next = dto.nextAiringEpisode ?: return null
+        val hasAiredSince = next.airingAt != null && next.airingAt * 1_000L <= clock()
+        return if (hasAiredSince) next.episode else (next.episode - 1).coerceAtLeast(0)
+    }
+
+    override suspend fun refreshAiringInfo(anilistIds: Collection<Int>): List<AniListMediaDto> {
+        if (anilistIds.isEmpty()) return emptyList()
+        val fetched = remoteDataSource.fetchNextAiringBatch(anilistIds.toList())
+            .filter { contentFilter.isAllowed(it) }
+        airingDtoCache.update { current -> current + fetched.associateBy { it.id } }
+        return fetched
     }
 
     override fun getCachedMediaDto(anilistId: Int): AniListMediaDto? =
@@ -189,6 +200,7 @@ class AniListRepository(
         }
 
         val cached = detailDtoCache.value[anilistId]
+            ?.takeIf { clock() - (detailFetchedAt[anilistId] ?: 0L) < DETAIL_MAX_AGE_MS }
         if (cached != null) {
             val merged = buildMergedAnime(cached)
             return if (contentFilter.isAllowed(merged)) {
@@ -216,6 +228,7 @@ class AniListRepository(
                         summaryDtoCache.update { it - dto.id }
                         Result.failure(AnimeBlockedException())
                     } else {
+                        detailFetchedAt[dto.id] = clock()
                         detailDtoCache.update { it + (dto.id to dto) }
                         summaryDtoCache.update { it + (dto.id to dto) }
                         Result.success(merged)
@@ -270,7 +283,9 @@ class AniListRepository(
             isAdult = sample.isAdult || (dto.isAdult == true),
             accentColor = accent,
             totalEpisodes = dto.episodes ?: sample.totalEpisodes,
-            knownTotalEpisodes = dto.episodes ?: sample.knownTotalEpisodes,
+            // No total means the show is still running (One Piece), so the sample total must not be used.
+            knownTotalEpisodes = dto.episodes,
+            episodes = sample.episodes.upToTotal(dto.episodes),
             anilistId = dto.id,
             malId = dto.idMal ?: sample.malId,
             coverImageUrl = coverUrl ?: sample.coverImageUrl,
@@ -387,6 +402,7 @@ class AniListRepository(
     companion object {
         private const val ANILIST_ID_PREFIX = "anilist_"
         private const val MIN_PARTIAL_QUERY_LENGTH = 3
+        private const val DETAIL_MAX_AGE_MS = 30L * 60L * 1_000L
 
         val coreSampleToAniListId: Map<String, Int> = mapOf(
             "naruto" to 20,

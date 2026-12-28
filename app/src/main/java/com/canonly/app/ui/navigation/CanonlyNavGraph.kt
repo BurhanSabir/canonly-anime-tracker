@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -161,6 +162,10 @@ fun CanonlyApp(
         ) {
             composable(CanonlyRoutes.HOME) {
                 val vm: HomeViewModel = viewModel(factory = CanonlyContainer.viewModelFactory())
+                LifecycleResumeEffect(vm) {
+                    vm.onScreenShown()
+                    onPauseOrDispose { }
+                }
                 val state by vm.uiState.collectAsStateWithLifecycle()
                 HomeScreen(
                     uiState = state,
@@ -249,6 +254,10 @@ fun CanonlyApp(
 
             composable(CanonlyRoutes.CALENDAR) {
                 val vm: CalendarViewModel = viewModel(factory = CanonlyContainer.viewModelFactory())
+                LifecycleResumeEffect(vm) {
+                    vm.retry(force = false)
+                    onPauseOrDispose { }
+                }
                 val state by vm.uiState.collectAsStateWithLifecycle()
                 CalendarScreen(
                     uiState = state,

@@ -15,18 +15,14 @@ fun Anime.resolveAniListIdOrNull(): Int? {
 
 fun Anime.toWatchlistTarget(): WatchlistTarget? {
     val resolvedId = resolveAniListIdOrNull() ?: return null
-    val knownTotal = if (hasFillerGuide && totalEpisodes > 0) totalEpisodes else knownTotalEpisodes
-    val maxAired = if (knownTotal == null) {
-        nextAiringEpisode?.let { (it.episode - 1).coerceAtLeast(0) }
-    } else {
-        null
-    }
+    // An ongoing show has no known total. The length of its guide is not a total.
+    val maxAired = nextAiringEpisode?.let { (it.episode - 1).coerceAtLeast(0) }
     return WatchlistTarget(
         anilistId = resolvedId,
         title = title,
         coverImageUrl = coverImageUrl,
         accentColor = (accentColor.toArgb().toLong() and 0xFFFFFFFFL),
-        totalEpisodes = knownTotal,
+        totalEpisodes = knownTotalEpisodes,
         maxAiredEpisode = maxAired,
         guideEpisodes = episodes,
         durationMinutes = episodeDurationMinutes ?: 23,
@@ -54,6 +50,10 @@ fun ListEntryEntity.toWatchlistTarget(
     )
 }
 
+/** Drops guide episodes that belong to later seasons listed under the same name. */
+fun List<Episode>.upToTotal(totalEpisodes: Int?): List<Episode> =
+    if (totalEpisodes == null || totalEpisodes <= 0) this else filter { it.number <= totalEpisodes }
+
 fun ListEntryEntity.toAccentColor(): Color = Color(accentColor.toInt())
 
 fun ListEntryEntity.toWatchlistAnime(
@@ -67,7 +67,7 @@ fun ListEntryEntity.toWatchlistAnime(
         guideEpisodes.isNotEmpty() -> guideEpisodes
         sampleBase != null && sampleBase.hasFillerGuide -> sampleBase.episodes
         else -> emptyList()
-    }
+    }.upToTotal(totalEpisodes)
     val resolvedEpisodes = baseEpisodes.map { ep ->
         ep.copy(isWatched = ep.number in watchedEpisodeNumbers)
     }
@@ -102,7 +102,7 @@ fun ListEntryEntity.toWatchlistAnime(
         },
         hasSampleFillerGuide = sampleBase?.hasSampleFillerGuide == true,
         isMalGuideSource = isMalGuideSource || guideEpisodes.isNotEmpty(),
-        knownTotalEpisodes = totalEpisodes ?: resolvedEpisodes.size.takeIf { it > 0 },
+        knownTotalEpisodes = totalEpisodes,
         currentEpisode = currentEpisode,
         userRating = rating
     )

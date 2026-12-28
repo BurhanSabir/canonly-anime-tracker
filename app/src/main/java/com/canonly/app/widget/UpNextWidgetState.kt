@@ -15,6 +15,8 @@ import com.canonly.app.data.watchlist.WatchlistTarget
 import com.canonly.app.model.Episode
 import com.canonly.app.model.EpisodeType
 import com.canonly.app.model.WatchStatus
+import com.canonly.app.model.findNextEpisodeNumber
+import com.canonly.app.data.watchlist.upToTotal
 
 data class WidgetWatchingItem(
     val anilistId: Int,
@@ -80,14 +82,14 @@ object UpNextWidgetStateBuilder {
         val nextEp: Episode?
         val nextNum: Int?
         if (guide.isNotEmpty()) {
-            val chosen = if (skipFillerEnabled) {
-                guide.firstOrNull { ep -> ep.type == EpisodeType.CANON && ep.number !in watchedSet }
-                    ?: guide.firstOrNull { ep -> ep.number !in watchedSet }
-            } else {
-                guide.firstOrNull { ep -> ep.number !in watchedSet }
-            }
-            nextEp = chosen
-            nextNum = chosen?.number
+            nextNum = findNextEpisodeNumber(
+                guide = guide.upToTotal(entry.totalEpisodes),
+                isWatched = { it.number in watchedSet },
+                currentEpisode = entry.currentEpisode,
+                limit = entry.totalEpisodes?.takeIf { it > 0 },
+                skipFiller = skipFillerEnabled
+            )
+            nextEp = guide.firstOrNull { it.number == nextNum }
         } else {
             nextEp = null
             val candidate = entry.currentEpisode + 1

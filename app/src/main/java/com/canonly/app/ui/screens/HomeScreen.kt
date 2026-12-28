@@ -877,21 +877,11 @@ private fun HeroUpNextCard(
     val colors = CanonlyTheme.colors
     val cardInk = if (anime.accentColor.luminance() > 0.62f) Color(0xFF15120F) else Color.White
 
-    val nextEpisodeNum: Int? = if (anime.hasFillerGuide) {
-        if (skipFillerEnabled) {
-            (anime.nextCanonEpisode ?: anime.nextAnyEpisode)?.number
-        } else {
-            anime.nextAnyEpisode?.number
-        }
-    } else {
-        val candidate = anime.currentEpisode + 1
-        val cap = anime.maxAiredEpisode
-        if (cap != null && candidate > cap) null else candidate
-    }
+    val nextEpisodeNum: Int? = anime.nextEpisodeNumber(skipFillerEnabled)
 
     val epLabel = if (nextEpisodeNum != null) {
         "Episode $nextEpisodeNum"
-    } else if (anime.knownTotalEpisodes == null && anime.maxAiredEpisode != null) {
+    } else if (anime.hasUnairedEpisodes || anime.knownTotalEpisodes == null) {
         "Up to date"
     } else {
         "Completed!"
@@ -907,7 +897,7 @@ private fun HeroUpNextCard(
         anime.hasFillerGuide && anime.isLongShowWithNoMalFillerMarked -> stringResource(R.string.no_filler_marked_mal)
         anime.hasFillerGuide && anime.hasNoFillerAhead -> "Canon · no filler ahead"
         anime.hasFillerGuide -> "Canon · filler skipped"
-        anime.knownTotalEpisodes == null && anime.maxAiredEpisode != null ->
+        anime.hasUnairedEpisodes ->
             "Aired up to Ep ${anime.maxAiredEpisode}"
         else -> "Watching · My List"
     }
@@ -1061,13 +1051,7 @@ private fun SecondaryWatchingCard(
     modifier: Modifier = Modifier
 ) {
     val colors = CanonlyTheme.colors
-    val nextEpNum = if (anime.hasFillerGuide) {
-        if (skipFillerEnabled) anime.nextCanonEpisode?.number else anime.nextAnyEpisode?.number
-    } else {
-        val candidate = anime.currentEpisode + 1
-        val cap = anime.maxAiredEpisode
-        if (cap != null && candidate > cap) null else candidate
-    }
+    val nextEpNum = anime.nextEpisodeNumber(skipFillerEnabled)
     val subLine = when {
         nextEpNum != null && anime.hasFillerGuide && anime.skippableCount > 0 -> "Ep $nextEpNum · filler skipped"
         nextEpNum != null && anime.hasFillerGuide -> "Ep $nextEpNum · canon"
