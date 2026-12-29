@@ -216,6 +216,7 @@ class AiringScheduleRepository(
                         monogram = item.monogram,
                         accentColor = item.accentColor,
                         episodeNote = "Ep ${item.episodeNumber} · Airs in Japan $timeLabel",
+                        airTimeLabel = timeLabel,
                         reminderEnabled = notificationsEnabled && isWatching && !isMuted,
                         anilistId = item.anilistId,
                         episodeNumber = item.episodeNumber,

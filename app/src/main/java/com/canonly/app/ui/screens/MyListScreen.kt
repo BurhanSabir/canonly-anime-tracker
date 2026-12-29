@@ -2,21 +2,26 @@ package com.canonly.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -44,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -58,8 +64,13 @@ import com.canonly.app.ui.components.ConfirmMarkCompletedDialog
 import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.MangaPanelCard
+import com.canonly.app.ui.components.ProgressLine
 import com.canonly.app.ui.components.QuickRatingBottomSheet
+import com.canonly.app.ui.components.RollingEpisodeNumber
+import com.canonly.app.ui.components.watchPosition
 import com.canonly.app.ui.theme.CanonlyTheme
+import com.canonly.app.ui.theme.readableInk
+import com.canonly.app.ui.theme.vividOn
 import com.canonly.app.ui.viewmodel.MyListSort
 import com.canonly.app.ui.viewmodel.MyListTab
 import com.canonly.app.ui.viewmodel.MyListUiState
@@ -87,7 +98,9 @@ fun MyListScreen(
     val colors = CanonlyTheme.colors
     val spacing = CanonlyTheme.spacing
     val snackbarHostState = remember { SnackbarHostState() }
-    val listState = rememberLazyListState()
+    val listState = rememberLazyGridState()
+    // Shows being watched are big, because that is where the work is. The rest is a library.
+    val columns = if (uiState.selectedTab == MyListTab.WATCHING) 156.dp else 100.dp
 
     LaunchedEffect(events) {
         events.collectLatest { event ->
@@ -122,7 +135,8 @@ fun MyListScreen(
             MyListHeader(totalCount = uiState.totalCount, onOpenSearch = onOpenSearch)
             MyListTabs(uiState = uiState, onSelectTab = onSelectTab)
 
-            LazyColumn(
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(columns),
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
@@ -132,10 +146,11 @@ fun MyListScreen(
                     end = spacing.screenHorizontal,
                     bottom = spacing.xxl
                 ),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 when {
-                    uiState.isLoading -> item(key = "loading") {
+                    uiState.isLoading -> item(key = "loading", span = { GridItemSpan(maxLineSpan) }) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -145,7 +160,7 @@ fun MyListScreen(
                             CircularProgressIndicator(color = colors.primary, strokeWidth = 3.dp)
                         }
                     }
-                    uiState.shows.isEmpty() -> item(key = "empty") {
+                    uiState.shows.isEmpty() -> item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                         MyListEmptyCard(
                             isWholeListEmpty = uiState.totalCount == 0,
                             tab = uiState.selectedTab,
@@ -154,12 +169,13 @@ fun MyListScreen(
                         )
                     }
                     else -> {
-                        item(key = "sort") {
+                        item(key = "sort", span = { GridItemSpan(maxLineSpan) }) {
                             MyListSortRow(tab = uiState.selectedTab, sort = uiState.sort, onSelectSort = onSelectSort)
                         }
                         items(uiState.shows, key = { it.anilistId ?: it.id }) { anime ->
-                            MyListShowCard(
+                            MyListShowTile(
                                 anime = anime,
+                                isLarge = uiState.selectedTab == MyListTab.WATCHING,
                                 skipFillerEnabled = uiState.skipFillerEnabled,
                                 onClick = { onOpenAnimeDetail(anime.id) },
                                 onMarkNextWatched = { onMarkNextWatched(anime) },
@@ -291,7 +307,7 @@ private fun MyListSortRow(tab: MyListTab, sort: MyListSort, onSelectSort: (MyLis
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
-            text = if (tab == MyListTab.WATCHING) "Tap the tick after each episode" else "",
+            text = if (tab == MyListTab.WATCHING) "Tap a tick after each episode" else "",
             style = MaterialTheme.typography.bodyMedium,
             color = colors.mutedText,
             modifier = Modifier.weight(1f)
@@ -391,117 +407,123 @@ private fun MyListEmptyCard(
 }
 
 @Composable
-private fun MyListShowCard(
+private fun MyListShowTile(
     anime: Anime,
+    isLarge: Boolean,
     skipFillerEnabled: Boolean,
     onClick: () -> Unit,
     onMarkNextWatched: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = CanonlyTheme.colors
-    val nextEpisode = if (anime.watchStatus == WatchStatus.WATCHING) anime.nextEpisodeNumber(skipFillerEnabled) else null
-    val total = anime.totalEpisodes
+    val isWatching = anime.watchStatus == WatchStatus.WATCHING
+    val nextEpisode = if (isWatching) anime.nextEpisodeNumber(skipFillerEnabled) else null
+    val onArtwork = remember(anime.accentColor) { anime.accentColor.vividOn(isNight = true) }
+    val shape = RoundedCornerShape(if (isLarge) 18.dp else 14.dp)
 
-    MangaPanelCard(
+    Column(
         modifier = modifier
-            .fillMaxWidth()
-            .testTag("my_list_show_${anime.id}"),
-        onClick = onClick,
-        contentPadding = PaddingValues(10.dp)
+            .clip(shape)
+            .clickable(onClick = onClick)
+            .testTag("my_list_show_${anime.id}")
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.7f)
+                .clip(shape)
         ) {
             MangaCoverArtwork(
                 coverImageUrl = anime.coverImageUrl,
                 monogram = anime.monogram,
                 accentColor = anime.accentColor,
                 contentDescription = "${anime.title} cover",
-                monogramSize = 12.sp,
-                modifier = Modifier.size(width = 56.dp, height = 78.dp)
+                cornerRadius = 0.dp,
+                monogramSize = 22.sp,
+                displayWidth = if (isLarge) 170.dp else 112.dp,
+                modifier = Modifier.fillMaxSize()
             )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = anime.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.text,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = myListProgressText(anime.watchStatus, anime.watchedCount, total, nextEpisode),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.mutedText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    anime.userRating?.let { rating ->
-                        Icon(
-                            imageVector = Icons.Rounded.Star,
-                            contentDescription = "Your rating",
-                            tint = colors.primary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(text = "$rating", style = MaterialTheme.typography.labelMedium, color = colors.text)
-                    }
-                }
-                if (anime.watchedCount > 0 && total > 0 && anime.watchStatus != WatchStatus.COMPLETED) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(colors.surfaceMuted)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth((anime.watchedCount.toFloat() / total).coerceIn(0.02f, 1f))
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(colors.text)
-                        )
-                    }
-                }
-            }
             if (nextEpisode != null) {
+                Box(modifier = Modifier.matchParentSize().background(TILE_SHADE))
+                RollingEpisodeNumber(
+                    show = anime.id,
+                    number = nextEpisode,
+                    size = if (nextEpisode > 999) 40.dp else 52.dp,
+                    color = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 12.dp, bottom = 8.dp)
+                )
                 Surface(
                     onClick = onMarkNextWatched,
                     modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp)
                         .size(48.dp)
                         .testTag("my_list_mark_${anime.id}"),
-                    shape = RoundedCornerShape(14.dp),
-                    color = colors.surfaceMuted,
-                    border = BorderStroke(2.dp, colors.cardBorder)
+                    shape = CircleShape,
+                    color = onArtwork
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Rounded.Check,
                             contentDescription = "Mark episode $nextEpisode watched",
-                            tint = colors.text,
-                            modifier = Modifier.size(22.dp)
+                            tint = onArtwork.readableInk(),
+                            modifier = Modifier.size(24.dp)
                         )
                     }
+                }
+            }
+        }
+        Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (isWatching) {
+                ProgressLine(
+                    progress = anime.watchPosition(skipFillerEnabled),
+                    color = remember(anime.accentColor, colors.isNight) { anime.accentColor.vividOn(colors.isNight) },
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
+            }
+            Text(
+                text = anime.title,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = if (isLarge) 15.sp else 13.sp),
+                color = colors.text,
+                maxLines = if (isLarge) 1 else 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = myListProgressText(anime.watchStatus, anime.watchedCount, anime.totalEpisodes, nextEpisode),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.mutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                anime.userRating?.let { rating ->
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = "Your rating",
+                        tint = colors.text,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(text = "$rating", style = MaterialTheme.typography.labelMedium, color = colors.text)
                 }
             }
         }
     }
 }
 
+// Darkens the lower part of a cover, so the number is readable on any artwork
+private val TILE_SHADE = Brush.verticalGradient(
+    0.45f to Color.Transparent,
+    1f to Color.Black.copy(alpha = 0.82f)
+)
+
 internal fun myListProgressText(status: WatchStatus, watched: Int, total: Int, nextEpisode: Int?): String = when {
-    nextEpisode != null && total > 0 -> "Next: Ep $nextEpisode of $total"
-    nextEpisode != null -> "Next: Ep $nextEpisode"
-    status == WatchStatus.WATCHING -> "Up to date · Ep $watched"
-    status == WatchStatus.COMPLETED && total > 0 -> "All $total episodes watched"
+    nextEpisode != null && total > 0 -> "Episode $nextEpisode of $total"
+    nextEpisode != null -> "Episode $nextEpisode"
+    status == WatchStatus.WATCHING -> "Up to date"
+    status == WatchStatus.COMPLETED && total > 0 -> if (total == 1) "Watched" else "$total episodes"
     watched > 0 && total > 0 -> "$watched of $total watched"
     watched > 0 -> "$watched watched"
     total > 0 -> "$total episodes"

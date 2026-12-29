@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -41,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -430,7 +432,19 @@ fun SearchScreen(
                 }
 
                 is SearchContentState.Success -> {
+                    val listState = rememberLazyListState()
+                    val resultIds = remember(content.results) { content.results.joinToString(",") { it.id } }
+                    var shownIds by rememberSaveable { mutableStateOf(resultIds) }
+                    // The list holds on to the row it shows, so better results that arrive above
+                    // that row would stay out of sight. Other results always start from the top.
+                    SideEffect {
+                        if (shownIds != resultIds) {
+                            shownIds = resultIds
+                            listState.requestScrollToItem(0)
+                        }
+                    }
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier
                             .fillMaxSize()
                             .alpha(if (content.isRefreshing) 0.55f else 1f),

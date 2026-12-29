@@ -1286,7 +1286,7 @@ private fun MapLegend(text: String, isStory: Boolean) {
             modifier = Modifier
                 .size(width = if (isStory) 8.dp else 16.dp, height = if (isStory) 18.dp else 6.dp)
                 .clip(RoundedCornerShape(3.dp))
-                .background(if (isStory) colors.text else colors.border)
+                .background(if (isStory) colors.primary else colors.border)
         )
         Text(text = text, style = MaterialTheme.typography.bodyLarge, color = if (isStory) colors.text else colors.mutedText)
     }

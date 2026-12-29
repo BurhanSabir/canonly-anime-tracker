@@ -57,7 +57,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,25 +67,17 @@ import com.canonly.app.model.AiringDay
 import com.canonly.app.model.Anime
 import com.canonly.app.model.RecommendedAnimeItem
 import com.canonly.app.model.WatchStatus
-import com.canonly.app.ui.components.ArtworkHero
 import com.canonly.app.ui.components.ConfirmMarkCompletedDialog
 import com.canonly.app.ui.components.ConfirmRemoveFromListDialog
 import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.MangaPanelCard
-import com.canonly.app.ui.components.PosterTile
-import com.canonly.app.ui.components.ProgressLine
 import com.canonly.app.ui.components.QuickRatingBottomSheet
-import com.canonly.app.ui.components.RoundArtworkButton
 import com.canonly.app.ui.components.SectionHeader
 import com.canonly.app.ui.components.StatusBarBackdrop
 import com.canonly.app.ui.components.WatchlistStatusBottomSheet
 import com.canonly.app.ui.components.artworkHeight
 import com.canonly.app.ui.components.canonlySwitchColors
-import com.canonly.app.ui.components.posterTitleSize
-import com.canonly.app.ui.components.upNextNote
-import com.canonly.app.ui.components.watchPosition
-import com.canonly.app.ui.theme.AnimeTint
 import com.canonly.app.ui.theme.CanonlyTheme
 import com.canonly.app.ui.theme.PrintInk
 import com.canonly.app.ui.theme.StatusBarOverArtwork
@@ -122,63 +113,6 @@ fun HomeScreen(
     onDismissSyncBanner: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    AnimeTint(uiState.heroAnime?.accentColor) {
-        HomeContent(
-            uiState = uiState,
-            events = events,
-            onOpenSearch = onOpenSearch,
-            onOpenCalendar = onOpenCalendar,
-            onOpenAnimeDetail = onOpenAnimeDetail,
-            onOpenForYou = onOpenForYou,
-            onMarkNextWatched = onMarkNextWatched,
-            onUndoProgress = onUndoProgress,
-            onConfirmMarkCompleted = onConfirmMarkCompleted,
-            onDismissMarkCompleted = onDismissMarkCompleted,
-            onToggleSkipFiller = onToggleSkipFiller,
-            onOpenWatchlistSheet = onOpenWatchlistSheet,
-            onSaveWatchlistSheet = onSaveWatchlistSheet,
-            onRequestRemoveFromSheet = onRequestRemoveFromSheet,
-            onConfirmRemoveFromSheet = onConfirmRemoveFromSheet,
-            onDismissRemoveConfirm = onDismissRemoveConfirm,
-            onDismissWatchlistSheet = onDismissWatchlistSheet,
-            onDismissRecommendation = onDismissRecommendation,
-            onRetrySuggestions = onRetrySuggestions,
-            onSaveQuickRating = onSaveQuickRating,
-            onSkipQuickRating = onSkipQuickRating,
-            onSignInWithGoogle = onSignInWithGoogle,
-            onDismissSyncBanner = onDismissSyncBanner,
-            modifier = modifier
-        )
-    }
-}
-
-@Composable
-private fun HomeContent(
-    uiState: HomeUiState,
-    events: Flow<ProgressSnackbarEvent>,
-    onOpenSearch: () -> Unit,
-    onOpenCalendar: () -> Unit,
-    onOpenAnimeDetail: (String) -> Unit,
-    onOpenForYou: () -> Unit,
-    onMarkNextWatched: (Anime) -> Unit,
-    onUndoProgress: (WatchlistUndoSnapshot) -> Unit,
-    onConfirmMarkCompleted: () -> Unit,
-    onDismissMarkCompleted: () -> Unit,
-    onToggleSkipFiller: () -> Unit,
-    onOpenWatchlistSheet: (Anime) -> Unit,
-    onSaveWatchlistSheet: (WatchStatus, Int?, Int) -> Unit,
-    onRequestRemoveFromSheet: () -> Unit,
-    onConfirmRemoveFromSheet: () -> Unit,
-    onDismissRemoveConfirm: () -> Unit,
-    onDismissWatchlistSheet: () -> Unit,
-    onDismissRecommendation: (Int) -> Unit,
-    onRetrySuggestions: () -> Unit,
-    onSaveQuickRating: (Int) -> Unit,
-    onSkipQuickRating: () -> Unit,
-    onSignInWithGoogle: (Context) -> Unit,
-    onDismissSyncBanner: () -> Unit,
-    modifier: Modifier
-) {
     val colors = CanonlyTheme.colors
     val spacing = CanonlyTheme.spacing
     val context = LocalContext.current
@@ -209,6 +143,7 @@ private fun HomeContent(
     }
 
     val hero = uiState.heroAnime
+    val watching = remember(hero, uiState.secondaryWatching) { listOfNotNull(hero) + uiState.secondaryWatching }
     val listState = rememberLazyListState()
     val artworkHeight = artworkHeight(HERO_HEIGHT)
     val heroHeightPx = with(LocalDensity.current) { artworkHeight.toPx() }
@@ -236,12 +171,13 @@ private fun HomeContent(
             // The show to watch next, or a friendly start for an empty list
             if (hero != null) {
                 item(key = "hero") {
-                    HomeHero(
-                        anime = hero,
-                        skipFillerEnabled = uiState.preferences.skipFillerEnabled,
+                    HomeDeck(
+                        shows = watching,
+                        skipFiller = uiState.preferences.skipFillerEnabled,
+                        height = artworkHeight,
                         onOpenSearch = onOpenSearch,
-                        onOpenDetail = { onOpenAnimeDetail(hero.id) },
-                        onMarkWatched = { onMarkNextWatched(hero) }
+                        onOpenDetail = { onOpenAnimeDetail(it.id) },
+                        onMarkWatched = onMarkNextWatched
                     )
                 }
             } else {
@@ -281,44 +217,6 @@ private fun HomeContent(
                             isListCompletelyEmpty = uiState.isListEmpty,
                             onFindAnime = onOpenSearch
                         )
-                    }
-                }
-            }
-
-            if (uiState.showSyncBanner) {
-                item {
-                    HomeSyncBanner(
-                        isBusy = uiState.isAuthBusy,
-                        onSignInClick = { onSignInWithGoogle(context) },
-                        onDismissClick = onDismissSyncBanner,
-                        modifier = side
-                    )
-                }
-            }
-
-            if (uiState.secondaryWatching.isNotEmpty()) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SectionHeader(title = "Continue watching", modifier = side)
-                        LazyRow(
-                            contentPadding = rowPadding,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(uiState.secondaryWatching, key = { it.id }) { anime ->
-                                val skipFiller = uiState.preferences.skipFillerEnabled
-                                val next = anime.nextEpisodeNumber(skipFiller)
-                                PosterTile(
-                                    title = anime.title,
-                                    subtitle = if (next != null) "Episode $next" else "Up to date",
-                                    coverImageUrl = anime.coverImageUrl,
-                                    monogram = anime.monogram,
-                                    accentColor = anime.accentColor,
-                                    progress = anime.watchPosition(skipFiller),
-                                    onClick = { onOpenAnimeDetail(anime.id) },
-                                    modifier = Modifier.testTag("secondary_anime_${anime.id}")
-                                )
-                            }
-                        }
                     }
                 }
             }
@@ -392,6 +290,17 @@ private fun HomeContent(
                             }
                         }
                     }
+                }
+            }
+
+            if (uiState.showSyncBanner) {
+                item {
+                    HomeSyncBanner(
+                        isBusy = uiState.isAuthBusy,
+                        onSignInClick = { onSignInWithGoogle(context) },
+                        onDismissClick = onDismissSyncBanner,
+                        modifier = side
+                    )
                 }
             }
 
@@ -733,122 +642,8 @@ private fun HomeSyncBanner(
     }
 }
 
-private val HERO_HEIGHT = 430.dp
+private val HERO_HEIGHT = 500.dp
 private val HOME_SECTION_GAP = 28.dp
-
-@Composable
-private fun HomeHero(
-    anime: Anime,
-    skipFillerEnabled: Boolean,
-    onOpenSearch: () -> Unit,
-    onOpenDetail: () -> Unit,
-    onMarkWatched: () -> Unit
-) {
-    val colors = CanonlyTheme.colors
-    val next = anime.nextEpisodeNumber(skipFillerEnabled)
-    val nextLine = when {
-        next != null -> "Next is episode $next"
-        anime.hasUnairedEpisodes || anime.knownTotalEpisodes == null -> "Up to date"
-        else -> "Finished"
-    }
-
-    Column(modifier = Modifier.testTag("hero_anime_card")) {
-        ArtworkHero(
-            coverImageUrl = anime.coverImageUrl,
-            accentColor = anime.accentColor,
-            contentDescription = "${anime.title} cover",
-            height = artworkHeight(HERO_HEIGHT),
-            modifier = Modifier.clickable(onClickLabel = "Open details", onClick = onOpenDetail)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(start = 20.dp, end = 16.dp, top = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Canonly",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = Color.White,
-                    modifier = Modifier.weight(1f)
-                )
-                RoundArtworkButton(
-                    icon = Icons.Rounded.Search,
-                    contentDescription = "Search",
-                    onClick = onOpenSearch,
-                    modifier = Modifier.testTag("home_search_button")
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 20.dp, end = 20.dp, top = 130.dp, bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                val titleSize = posterTitleSize(anime.title, HERO_TITLE_WIDTH, largest = 46f, LocalDensity.current.fontScale)
-                Text(
-                    text = anime.title,
-                    style = MaterialTheme.typography.displayLarge.copy(lineBreak = LineBreak.Heading),
-                    fontSize = titleSize,
-                    letterSpacing = titleSize * -0.03f,
-                    lineHeight = titleSize * 1.06f,
-                    color = Color.White,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = nextLine,
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 22.sp),
-                    color = Color.White
-                )
-            }
-        }
-        Column(
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = if (colors.isNight) 4.dp else 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            ProgressLine(progress = anime.watchPosition(skipFillerEnabled))
-            Text(
-                text = anime.upNextNote(skipFillerEnabled),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
-                color = colors.mutedText
-            )
-            Row(
-                modifier = Modifier.padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (next != null) {
-                    MangaActionButton(
-                        text = "Mark watched",
-                        onClick = onMarkWatched,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("hero_mark_watched_button"),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                tint = colors.onPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    )
-                }
-                MangaActionButton(
-                    text = "Details",
-                    onClick = onOpenDetail,
-                    containerColor = colors.surfaceMuted,
-                    contentColor = colors.text,
-                    modifier = (if (next == null) Modifier.weight(1f) else Modifier).testTag("hero_details_button")
-                )
-            }
-        }
-    }
-}
-
-// The narrowest phone we design for is 360dp, less the side margins
-private val HERO_TITLE_WIDTH = 320.dp
 
 @Composable
 private fun RecommendedRow(

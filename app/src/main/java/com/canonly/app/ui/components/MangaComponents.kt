@@ -296,15 +296,16 @@ fun FillerMapBar(
     episodes: List<Episode>,
     modifier: Modifier = Modifier,
     height: Dp = 20.dp,
-    nextEpisode: Int? = null
+    nextEpisode: Int? = null,
+    showLabel: Boolean = true
 ) {
     val colors = CanonlyTheme.colors
     val parts = remember(episodes) { storyMapParts(episodes) }
     val nextIndex = remember(episodes, nextEpisode) { episodes.indexOfFirst { it.number == nextEpisode } }
     val textMeasurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelMedium.copy(color = colors.text)
-    val label = remember(nextIndex, nextEpisode, labelStyle) {
-        if (nextIndex < 0) null else textMeasurer.measure("Episode $nextEpisode", labelStyle)
+    val label = remember(nextIndex, nextEpisode, labelStyle, showLabel) {
+        if (nextIndex < 0 || !showLabel) null else textMeasurer.measure("Episode $nextEpisode", labelStyle)
     }
     val labelSpace = if (label == null) 0.dp else with(LocalDensity.current) { label.size.height.toDp() + 6.dp }
     val storyCount = episodes.count { it.type == EpisodeType.CANON }
@@ -320,7 +321,7 @@ fun FillerMapBar(
         if (episodes.isEmpty()) return@Canvas
         val top = labelSpace.toPx()
         val barHeight = height.toPx()
-        val thin = 6.dp.toPx()
+        val thin = barHeight * 0.3f
         val gap = 2.dp.toPx()
         val smallest = 3.dp.toPx()
         val step = size.width / episodes.size
@@ -343,8 +344,8 @@ fun FillerMapBar(
         parts.filter { it.isStory }.forEach { part ->
             // Bright up to the next episode, softer after it
             val split = if (nextIndex < 0) part.last + 1 else (nextIndex + 1).coerceIn(part.first, part.last + 1)
-            if (split > part.first) block(part.first, split, true, colors.text)
-            if (split <= part.last) block(split, part.last + 1, true, colors.mutedText)
+            if (split > part.first) block(part.first, split, true, colors.primary)
+            if (split <= part.last) block(split, part.last + 1, true, colors.mutedText.copy(alpha = 0.62f))
         }
 
         if (label != null) {

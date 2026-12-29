@@ -124,6 +124,40 @@ fun CanonlyColors.tintedBy(accent: Color): CanonlyColors {
     )
 }
 
+/** The same colours, with the main action in the anime's own colour. */
+fun CanonlyColors.withAccent(accent: Color): CanonlyColors {
+    val vivid = accent.vividOn(isNight)
+    return copy(primary = vivid, onPrimary = vivid.readableInk())
+}
+
+/**
+ * An anime's cover colour, strong enough for big numbers and buttons: bright on dark pages and
+ * deep on white ones. Covers with almost no colour give plain white or black.
+ */
+fun Color.vividOn(isNight: Boolean): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(toArgb(), hsv)
+    val hue = hsv[0]
+    if (hsv[1] < 0.15f) return if (isNight) Color.White else PrintInk
+    if (isNight) {
+        var saturation = hsv[1].coerceIn(0.45f, 0.82f)
+        var vivid = Color.hsv(hue, saturation, 1f)
+        while (vivid.luminance() < 0.32f && saturation > 0.1f) {
+            saturation -= 0.05f
+            vivid = Color.hsv(hue, saturation.coerceAtLeast(0f), 1f)
+        }
+        return vivid
+    }
+    var value = hsv[2].coerceIn(0.4f, 0.85f)
+    val saturation = hsv[1].coerceAtLeast(0.65f)
+    var deep = Color.hsv(hue, saturation, value)
+    while (deep.luminance() > 0.18f && value > 0.1f) {
+        value -= 0.04f
+        deep = Color.hsv(hue, saturation, value.coerceAtLeast(0f))
+    }
+    return deep
+}
+
 /** Black or white text, whichever is easier to read on an anime's own colour. */
 fun Color.readableInk(): Color = if (luminance() > READABLE_INK_LUMINANCE) PrintInk else Color.White
 
@@ -363,11 +397,20 @@ fun CanonlyTheme(
     }
 }
 
-/** Gives everything inside the soft night tint of one anime's cover. */
+/**
+ * Gives everything inside the anime's own colour for its main action. With [tintPage] the page also
+ * gets a soft night tint of it.
+ */
 @Composable
-fun AnimeTint(accent: Color?, content: @Composable () -> Unit) {
+fun AnimeTint(accent: Color?, tintPage: Boolean = true, content: @Composable () -> Unit) {
     val base = CanonlyTheme.colors
-    val tinted = remember(base, accent) { if (accent == null) base else base.tintedBy(accent) }
+    val tinted = remember(base, accent, tintPage) {
+        when {
+            accent == null -> base
+            tintPage -> base.tintedBy(accent).withAccent(accent)
+            else -> base.withAccent(accent)
+        }
+    }
     CompositionLocalProvider(LocalCanonlyColors provides tinted, content = content)
 }
 

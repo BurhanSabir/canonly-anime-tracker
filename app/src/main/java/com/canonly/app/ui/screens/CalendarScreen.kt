@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +53,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,11 +63,17 @@ import com.canonly.app.model.AiringDay
 import com.canonly.app.model.AiringEntry
 import com.canonly.app.model.CalendarFilterMode
 import com.canonly.app.notifications.CanonlyNotifier
+import com.canonly.app.ui.components.ArtworkHero
+import com.canonly.app.ui.components.BigText
 import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.MangaPanelCard
+import com.canonly.app.ui.components.RoundArtworkButton
+import com.canonly.app.ui.components.bigTextSize
+import com.canonly.app.ui.components.shortCountdown
 import com.canonly.app.ui.theme.CanonlyTheme
 import com.canonly.app.ui.theme.DisplayFontFamily
+import com.canonly.app.ui.theme.vividOn
 import com.canonly.app.ui.viewmodel.CalendarUiState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
@@ -150,7 +158,7 @@ fun CalendarScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Airing",
+                            text = "Calendar",
                             style = MaterialTheme.typography.displayLarge,
                             color = colors.text
                         )
@@ -162,7 +170,7 @@ fun CalendarScreen(
                         }
                         val rangePart = uiState.dateRangeLabel.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
                         Text(
-                            text = "$subtitlePrefix$rangePart · Local time",
+                            text = "$subtitlePrefix$rangePart",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.mutedText
                         )
@@ -174,7 +182,7 @@ fun CalendarScreen(
             item {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = colors.surfaceMuted
+                    color = colors.surface
                 ) {
                     Row(
                         modifier = Modifier
@@ -191,8 +199,11 @@ fun CalendarScreen(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("calendar_filter_${mode.name.lowercase()}"),
                                 shape = RoundedCornerShape(10.dp),
-                                color = if (selected) colors.surface else Color.Transparent,
-                                border = null
+                                color = when {
+                                    !selected -> Color.Transparent
+                                    colors.isNight -> colors.border
+                                    else -> colors.background
+                                }
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
@@ -416,7 +427,20 @@ fun CalendarScreen(
                             }
                         }
                     } else {
-                        items(selectedDay.entries, key = { it.id }) { entry ->
+                        // The next show to air is the big one. The rest follow by time.
+                        val nowSeconds = System.currentTimeMillis() / 1_000L
+                        val upNext = selectedDay.entries.firstOrNull { (it.airingAtSeconds ?: 0L) > nowSeconds }
+                        if (upNext != null) {
+                            item(key = "next_${upNext.id}") {
+                                NextToAirCard(
+                                    entry = upNext,
+                                    secondsLeft = ((upNext.airingAtSeconds ?: nowSeconds) - nowSeconds).toInt(),
+                                    onOpenDetail = { onOpenAnimeDetail(upNext.animeId) },
+                                    onToggleBell = { handleBellTap(upNext) }
+                                )
+                            }
+                        }
+                        items(selectedDay.entries.filter { it !== upNext }, key = { it.id }) { entry ->
                             AiringEntryCard(
                                 entry = entry,
                                 onOpenDetail = { onOpenAnimeDetail(entry.animeId) },
@@ -469,8 +493,7 @@ private fun WeekDayChip(
     val colors = CanonlyTheme.colors
     val shape = RoundedCornerShape(12.dp)
     val borderColor = when {
-        isSelected -> colors.border
-        day.isToday -> colors.primary
+        day.isToday && !isSelected -> colors.border
         else -> colors.cardBorder
     }
 
@@ -524,6 +547,69 @@ private fun WeekDayChip(
 }
 
 @Composable
+private fun NextToAirCard(
+    entry: AiringEntry,
+    secondsLeft: Int,
+    onOpenDetail: () -> Unit,
+    onToggleBell: () -> Unit
+) {
+    val accent = remember(entry.accentColor) { entry.accentColor.vividOn(isNight = true) }
+    Box(modifier = Modifier.clip(RoundedCornerShape(22.dp))) {
+        ArtworkHero(
+            coverImageUrl = entry.coverImageUrl,
+            accentColor = entry.accentColor,
+            contentDescription = "${entry.title} cover",
+            height = 270.dp,
+            modifier = Modifier
+                .clickable(onClickLabel = "Open details", onClick = onOpenDetail)
+                .testTag("calendar_next_card")
+        ) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 18.dp, end = 76.dp, top = 90.dp, bottom = 14.dp)
+            ) {
+                Text(
+                    text = entry.title,
+                    style = MaterialTheme.typography.titleLarge.copy(lineBreak = LineBreak.Heading),
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = entry.episodeNumber?.let { "Episode $it airs in Japan in" } ?: "Airs in Japan in",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Color.White.copy(alpha = 0.88f)
+                )
+                val countdown = shortCountdown(secondsLeft)
+                BigText(text = countdown, size = bigTextSize(countdown, largest = 84f).dp, color = accent)
+                if (entry.airTimeLabel.isNotBlank()) {
+                    Text(
+                        text = "At ${entry.airTimeLabel} on your clock",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.88f)
+                    )
+                }
+            }
+            if (entry.showBell) {
+                RoundArtworkButton(
+                    icon = if (entry.reminderEnabled) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsOff,
+                    contentDescription = bellDescription(entry),
+                    onClick = onToggleBell,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(12.dp)
+                        .testTag("reminder_bell_${entry.id}")
+                )
+            }
+        }
+    }
+}
+
+private fun bellDescription(entry: AiringEntry): String =
+    if (entry.reminderEnabled) "Notifications active for ${entry.title}" else "Notifications muted for ${entry.title}"
+
+@Composable
 private fun AiringEntryCard(
     entry: AiringEntry,
     onOpenDetail: () -> Unit,
@@ -556,6 +642,9 @@ private fun AiringEntryCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                if (entry.airTimeLabel.isNotBlank()) {
+                    Text(text = entry.airTimeLabel, style = MaterialTheme.typography.titleLarge, color = colors.text)
+                }
                 Text(
                     text = entry.title,
                     style = MaterialTheme.typography.titleMedium,
@@ -564,7 +653,11 @@ private fun AiringEntryCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = entry.episodeNote,
+                    text = if (entry.airTimeLabel.isNotBlank() && entry.episodeNumber != null) {
+                        "Episode ${entry.episodeNumber}"
+                    } else {
+                        entry.episodeNote
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.mutedText
                 )

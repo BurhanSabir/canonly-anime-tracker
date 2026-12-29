@@ -181,14 +181,15 @@ for query, blocked in (("high school dxd", "dxd"), ("to love ru", "love ru"), ("
     type_search(query)
     names = results()
     print(f"     {query}: {names}", flush=True)
+    shot(f"blocked_{query.replace(' ', '_')}")
     if any(blocked in name.lower() for name in names):
         problem(f"a blocked title is shown for '{query}'")
 back()
-if find("Continue watching", wait=6) is None:
+if find("Mark watched", wait=6) is None:
     back()
 
 # Home with shows
-see("Continue watching", where="(Home)")
+see("Next episode", where="(Home)")
 see("Mark watched", where="(Home)")
 time.sleep(4)
 shot("home_night")
@@ -205,7 +206,7 @@ shot("home_marked")
 time.sleep(5)
 tap("Mark watched")
 if tap("UNDO", wait=3):
-    see("Next is episode 2", where="(after UNDO)")
+    see("Episode 2", where="(after UNDO)")
 
 # Show page of Naruto, with the real filler guide
 tap("Profile", exact=True)
@@ -251,8 +252,41 @@ see("Ask AnimeBot", where="(back from Watch order)")
 tap("Ask AnimeBot")
 shot("animebot_from_show")
 back()
-if find("Ask AnimeBot", wait=3):
+if find("Ask AnimeBot", wait=3) is not None:
     back()
+
+# The big jump over filler: Naruto from 142 to 220
+tap("My list", exact=True)
+tap("Naruto", exact=True)
+if tap("Watching", exact=True):
+    field = next((n for n in nodes() if n.get("class") == "android.widget.EditText"), None)
+    if field is not None:
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", field.get("bounds")))
+        sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+        sh("input keyevent --longpress 67 67 67 67")
+        sh("input text 141")
+        sh("input keyevent 111")
+        time.sleep(1)
+    tap("Save", exact=True)
+    time.sleep(2)
+back()
+tap("Home", exact=True)
+time.sleep(2)
+shot("deck_at_142")
+sh("input swipe 900 900 150 900 250")
+time.sleep(2)
+shot("deck_second_show")
+sh("input swipe 150 900 900 900 250")
+time.sleep(1.5)
+see("Episode 142", where="(big number)")
+node = find("Mark watched")
+if node is not None:
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+    sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+    shot("jump_rolling")
+    time.sleep(1.5)
+    see("Episode 220", where="(after the jump)")
+    shot("jump_landed")
 
 # A tab opens its own first screen, even when a show page was left open in it
 tap("My list", exact=True)
@@ -298,7 +332,7 @@ if type_search("erased"):
     tap("Watching", exact=True)
     tap("Add to list", exact=True)
     time.sleep(2)
-    tap("ERASED")
+    tap("ERASED", exact=True)
     see("Mark episode 1", where="(show page of a new show)")
     for number in range(1, 13):
         if not tap("Mark episode", wait=8):
@@ -315,7 +349,7 @@ if type_search("erased"):
     time.sleep(1)
     shot("after_finish")
 for _ in range(3):
-    if find("Profile", exact=True, wait=2):
+    if find("Profile", exact=True, wait=2) is not None:
         break
     back()
 
@@ -344,7 +378,7 @@ sh(f"am force-stop {APP}")
 launch()
 tap("My list", exact=True)
 see("Naruto", where="(My list after a restart)")
-see("of 220", where="(progress after a restart)")
+see("Episode 2 of 220", where="(progress after a restart)")
 tap("Home", exact=True)
 
 # Sideways
@@ -384,7 +418,7 @@ sh("svc wifi disable")
 sh("svc data disable")
 sh(f"am force-stop {APP}")
 launch()
-see("Continue watching", where="(offline)")
+see("Mark watched", where="(offline)")
 shot("home_offline")
 tap("Details")
 time.sleep(4)

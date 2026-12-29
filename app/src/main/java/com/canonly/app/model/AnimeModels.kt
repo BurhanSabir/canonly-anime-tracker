@@ -294,6 +294,8 @@ data class AiringEntry(
     val monogram: String,
     val accentColor: Color,
     val episodeNote: String,
+    /** "7:15 PM" on the phone's clock, or blank when not known. */
+    val airTimeLabel: String = "",
     val reminderEnabled: Boolean = false,
     val anilistId: Int? = null,
     val episodeNumber: Int? = null,

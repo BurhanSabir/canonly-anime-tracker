@@ -1,7 +1,6 @@
 package com.canonly.app.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -36,6 +35,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -44,7 +44,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.canonly.app.ui.theme.CanonlyTheme
@@ -63,6 +62,7 @@ fun ArtworkHero(
     contentDescription: String,
     height: Dp,
     modifier: Modifier = Modifier,
+    artworkShift: () -> Float = { 0f },
     content: @Composable BoxScope.() -> Unit
 ) {
     val colors = CanonlyTheme.colors
@@ -108,7 +108,9 @@ fun ArtworkHero(
                 contentScale = ContentScale.Crop,
                 alignment = COVER_FOCUS,
                 filterQuality = FilterQuality.High,
-                modifier = Modifier.matchParentSize()
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer { translationX = size.width * artworkShift() }
             )
         }
         Box(modifier = Modifier.matchParentSize().background(fade))
@@ -212,7 +214,8 @@ fun RoundArtworkButton(
 fun ProgressLine(
     progress: Float,
     modifier: Modifier = Modifier,
-    height: Dp = 4.dp
+    height: Dp = 4.dp,
+    color: Color = CanonlyTheme.colors.primary
 ) {
     val colors = CanonlyTheme.colors
     val shape = RoundedCornerShape(999.dp)
@@ -228,51 +231,7 @@ fun ProgressLine(
                 .fillMaxWidth(progress.coerceIn(0f, 1f))
                 .height(height)
                 .clip(shape)
-                .background(colors.text)
-        )
-    }
-}
-
-/** A cover with a thin progress line, the title and one line about what is next. */
-@Composable
-fun PosterTile(
-    title: String,
-    subtitle: String,
-    coverImageUrl: String?,
-    monogram: String,
-    accentColor: Color,
-    progress: Float,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    width: Dp = 122.dp
-) {
-    val colors = CanonlyTheme.colors
-    Column(modifier = modifier.width(width).clickable(onClick = onClick)) {
-        MangaCoverArtwork(
-            coverImageUrl = coverImageUrl,
-            monogram = monogram,
-            accentColor = accentColor,
-            contentDescription = "$title cover",
-            displayWidth = width,
-            monogramSize = 22.sp,
-            modifier = Modifier.size(width = width, height = width * 1.42f)
-        )
-        Spacer(modifier = Modifier.height(9.dp))
-        ProgressLine(progress = progress, height = 3.dp)
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            color = colors.text,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.mutedText,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+                .background(color)
         )
     }
 }
