@@ -76,7 +76,14 @@ data class AniListMediaDto(
     val nextAiringEpisode: AniListNextAiringEpisodeDto? = null,
     val relations: AniListMediaConnectionDto? = null,
     val recommendations: AniListRecommendationConnectionDto? = null,
-    val tags: List<AniListTagDto> = emptyList()
+    val tags: List<AniListTagDto> = emptyList(),
+    val streamingEpisodes: List<AniListStreamingEpisodeDto>? = null
+)
+
+/** "Episode 5 - First Battle", as a streaming site names it. Only the text is used, never the link. */
+@Serializable
+data class AniListStreamingEpisodeDto(
+    val title: String? = null
 )
 
 @Serializable

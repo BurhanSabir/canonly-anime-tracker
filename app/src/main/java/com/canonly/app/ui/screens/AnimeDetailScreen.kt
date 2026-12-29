@@ -73,6 +73,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -100,6 +102,7 @@ import com.canonly.app.ui.components.ConfirmMarkCompletedDialog
 import com.canonly.app.ui.components.ConfirmMarkRangeDialog
 import com.canonly.app.ui.components.ConfirmRemoveFromListDialog
 import com.canonly.app.ui.components.ConfirmUnmarkFromDialog
+import com.canonly.app.ui.components.EpisodeListSkeleton
 import com.canonly.app.ui.components.EpisodeTypeBadgeIcon
 import com.canonly.app.ui.components.FillerMapBar
 import com.canonly.app.ui.components.MangaActionButton
@@ -147,6 +150,7 @@ fun AnimeDetailScreen(
     onSaveQuickRating: (Int) -> Unit = {},
     onSkipQuickRating: () -> Unit = {},
     onSetStoryOnly: (Boolean) -> Unit = {},
+    onRetryGuide: () -> Unit = {},
     onToggleBlockExpanded: (Int) -> Unit,
     onOpenStatusSheet: () -> Unit,
     onSaveWatchlistSheet: (WatchStatus, Int?, Int) -> Unit,
@@ -186,6 +190,7 @@ fun AnimeDetailScreen(
             onSaveQuickRating = onSaveQuickRating,
             onSkipQuickRating = onSkipQuickRating,
             onSetStoryOnly = onSetStoryOnly,
+            onRetryGuide = onRetryGuide,
             onToggleBlockExpanded = onToggleBlockExpanded,
             onOpenStatusSheet = onOpenStatusSheet,
             onSaveWatchlistSheet = onSaveWatchlistSheet,
@@ -228,6 +233,7 @@ private fun DetailContent(
     onSaveQuickRating: (Int) -> Unit,
     onSkipQuickRating: () -> Unit,
     onSetStoryOnly: (Boolean) -> Unit,
+    onRetryGuide: () -> Unit,
     onToggleBlockExpanded: (Int) -> Unit,
     onOpenStatusSheet: () -> Unit,
     onSaveWatchlistSheet: (WatchStatus, Int?, Int) -> Unit,
@@ -434,15 +440,14 @@ private fun DetailContent(
         it is EpisodeDisplayRow.SingleEpisode && it.isUpNext
     }
     val nextEpisode = anime.nextEpisodeNumber(uiState.preferences.skipFillerEnabled)
-    val artworkHeight = artworkHeight(DETAIL_HERO_HEIGHT)
-    val heroHeightPx = with(LocalDensity.current) { artworkHeight.toPx() }
+    // Where the title starts on the artwork. The bar takes over before the title slides under it.
+    var titleTopPx by remember { mutableStateOf(Float.MAX_VALUE) }
     val topBarPx = WindowInsets.statusBars.getTop(LocalDensity.current) +
         with(LocalDensity.current) { ARTWORK_TOP_BAR_HEIGHT.roundToPx() }
-    // The plain bar takes over just before the buttons under the artwork reach it
-    val isOverArtwork by remember(heroHeightPx, topBarPx) {
+    val isOverArtwork by remember(topBarPx) {
         derivedStateOf {
             listState.firstVisibleItemIndex == 0 &&
-                listState.firstVisibleItemScrollOffset < (heroHeightPx - topBarPx).coerceAtLeast(1f)
+                listState.firstVisibleItemScrollOffset < (titleTopPx - topBarPx).coerceAtLeast(1f)
         }
     }
     StatusBarOverArtwork(isOverArtwork)
@@ -462,6 +467,7 @@ private fun DetailContent(
                 DetailHeader(
                     anime = anime,
                     nextEpisode = nextEpisode,
+                    onTitlePlaced = { titleTopPx = it },
                     onStatusAction = onOpenStatusSheet,
                     onMarkNextWatched = onMarkNextWatched
                 )
@@ -575,40 +581,58 @@ private fun DetailContent(
                     } else {
                         EpisodeStepperCard(anime = anime, onStepEpisode = onStepEpisode)
 
-                        if (anime.isInitialGuideLoading) {
-                            Row(
-                                modifier = Modifier.testTag("filler_loading_card"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    color = colors.text,
-                                    strokeWidth = 2.dp
-                                )
-                                Text(
-                                    text = stringResource(R.string.loading_episodes),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = colors.mutedText
-                                )
+                        when {
+                            // Names are here already: show them, and say that the filler marks are coming
+                            uiState.isGuideLoading && uiState.basicEpisodes.any { it.number in anime.episodeNames } -> {
+                                Row(
+                                    modifier = Modifier.testTag("filler_loading_card"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        color = colors.primary,
+                                        strokeWidth = 2.dp
+                                    )
+                                    Text(
+                                        text = "Checking which episodes are filler\u2026",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = colors.mutedText
+                                    )
+                                }
                             }
-                        } else if (anime.isFillerGuideEligible) {
-                            Column(
-                                modifier = Modifier.testTag("filler_coming_soon_card"),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.filler_guide_coming_soon),
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = colors.text
-                                )
-                                Text(
-                                    text = stringResource(R.string.filler_guide_missing_body),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = colors.mutedText
-                                )
-                            }
+                            uiState.isGuideLoading -> EpisodeListSkeleton(
+                                label = stringResource(R.string.loading_episodes),
+                                modifier = Modifier.testTag("filler_loading_card")
+                            )
+                            uiState.hasGuideFailed || anime.isFillerGuideEligible -> GuideMissingNote(
+                                hasFailed = uiState.hasGuideFailed,
+                                onRetry = onRetryGuide
+                            )
                         }
+                    }
+                }
+            }
+
+            // Names and numbers only, while there is no filler guide
+            val showsBasicList = !uiState.isGuideLoading ||
+                uiState.basicEpisodes.any { it.number in anime.episodeNames }
+            if (!anime.hasFillerGuide && showsBasicList) {
+                items(uiState.basicEpisodes, key = { "ep_${it.number}" }) { episode ->
+                    val isUpNext = episode.number == nextEpisode && anime.watchStatus != WatchStatus.NONE
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = spacing.screenHorizontal)
+                    ) {
+                        EpisodeRowItem(
+                            episode = episode,
+                            isUpNext = isUpNext,
+                            hideTitles = uiState.preferences.hideEpisodeTitles,
+                            showsType = false,
+                            onEpisodeClick = { onEpisodeClick(episode.number) },
+                            onQuickMark = onMarkNextWatched
+                        )
                     }
                 }
             }
@@ -994,6 +1018,43 @@ private fun EpisodeStepperCard(
     }
 }
 
+/** Says honestly why there are no filler marks: the service failed, or nobody has made a guide yet. */
+@Composable
+private fun GuideMissingNote(hasFailed: Boolean, onRetry: () -> Unit) {
+    val colors = CanonlyTheme.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("filler_coming_soon_card"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = stringResource(if (hasFailed) R.string.guide_failed_title else R.string.filler_guide_coming_soon),
+            style = MaterialTheme.typography.titleLarge,
+            color = colors.text,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = stringResource(if (hasFailed) R.string.guide_failed_body else R.string.filler_guide_missing_body),
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.mutedText,
+            textAlign = TextAlign.Center
+        )
+        if (hasFailed) {
+            MangaActionButton(
+                text = "Try again",
+                onClick = onRetry,
+                containerColor = colors.surfaceMuted,
+                contentColor = colors.text,
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .testTag("detail_retry_guide_button")
+            )
+        }
+    }
+}
+
 @Composable
 private fun DetailBackButton(onBack: () -> Unit) {
     val colors = CanonlyTheme.colors
@@ -1037,6 +1098,7 @@ internal fun detailFacts(anime: Anime): String = listOfNotNull(
 private fun DetailHeader(
     anime: Anime,
     nextEpisode: Int?,
+    onTitlePlaced: (Float) -> Unit,
     onStatusAction: () -> Unit,
     onMarkNextWatched: () -> Unit
 ) {
@@ -1054,10 +1116,11 @@ private fun DetailHeader(
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = 20.dp, end = 20.dp, top = 130.dp, bottom = 14.dp),
+                    .padding(start = 20.dp, end = 20.dp, top = 130.dp, bottom = 14.dp)
+                    .onPlaced { onTitlePlaced(it.positionInParent().y) },
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                val titleSize = posterTitleSize(anime.title, TITLE_WIDTH, largest = 42f, LocalDensity.current.fontScale)
+                val titleSize = posterTitleSize(anime.title, TITLE_WIDTH, largest = 32f, LocalDensity.current.fontScale)
                 Text(
                     text = anime.title,
                     style = MaterialTheme.typography.displayLarge.copy(lineBreak = LineBreak.Heading),
@@ -1310,6 +1373,7 @@ private fun EpisodeRowItem(
     episode: Episode,
     isUpNext: Boolean,
     hideTitles: Boolean,
+    showsType: Boolean = true,
     onEpisodeClick: () -> Unit,
     onQuickMark: () -> Unit
 ) {
@@ -1321,6 +1385,7 @@ private fun EpisodeRowItem(
     }
     val subText = when {
         isUpNext -> "Up next"
+        !showsType -> if (episode.isWatched) "Watched" else "${episode.durationMinutes} min"
         episode.isWatched -> "$typeName, watched"
         else -> "$typeName, ${episode.durationMinutes} min"
     }

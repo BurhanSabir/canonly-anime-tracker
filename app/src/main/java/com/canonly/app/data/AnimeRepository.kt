@@ -31,6 +31,9 @@ interface AnimeRepository {
 
     fun observeAnime(animeId: String): Flow<Anime?>
 
+    /** Keeps shows that are on screen in memory, so their page opens with a cover and a name. */
+    fun rememberSummaries(media: Collection<AniListMediaDto>) = Unit
+
     fun getCachedMediaDto(anilistId: Int): AniListMediaDto? = null
 
     suspend fun searchAnime(

@@ -4,14 +4,14 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewRootForTest
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import coil.Coil
 import coil.ImageLoader
@@ -20,20 +20,22 @@ import coil.intercept.Interceptor
 import coil.request.ImageResult
 import coil.request.SuccessResult
 import com.canonly.app.data.SampleAnimeRepository
+import com.canonly.app.data.watchlist.WatchlistTarget
 import com.canonly.app.model.AiringDay
 import com.canonly.app.model.AiringEntry
+import com.canonly.app.model.AiringPick
 import com.canonly.app.model.Anime
 import com.canonly.app.model.AppPreferences
 import com.canonly.app.model.BotAnimeCard
 import com.canonly.app.model.BotMessage
 import com.canonly.app.model.BotSender
 import com.canonly.app.model.CalendarFilterMode
+import com.canonly.app.model.Episode
 import com.canonly.app.model.EpisodeType
 import com.canonly.app.model.RecommendedAnimeItem
 import com.canonly.app.model.WatchOrderEntry
 import com.canonly.app.model.WatchOrderKind
 import com.canonly.app.model.WatchStatus
-import com.canonly.app.data.watchlist.WatchlistTarget
 import com.canonly.app.ui.components.WatchlistStatusBottomSheet
 import com.canonly.app.ui.screens.AboutScreen
 import com.canonly.app.ui.screens.AnimeBotScreen
@@ -58,6 +60,7 @@ import com.canonly.app.ui.viewmodel.ProfileUiState
 import com.canonly.app.ui.viewmodel.SearchContentState
 import com.canonly.app.ui.viewmodel.SearchUiState
 import com.canonly.app.ui.viewmodel.WatchOrderUiState
+import java.io.File
 import kotlinx.coroutines.flow.emptyFlow
 import org.junit.Before
 import org.junit.Rule
@@ -67,7 +70,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowSystemClock
-import java.io.File
 
 /**
  * Draws the main screens with sample data in the day and night themes. It fails if a screen
@@ -192,6 +194,11 @@ class ScreenGalleryTest {
         )
     }
 
+    private val picks: List<AiringPick>
+        get() = week.flatMap { day ->
+            day.entries.map { AiringPick(it, "${day.shortDay.lowercase().replaceFirstChar(Char::uppercase)} ${it.airTimeLabel}") }
+        }
+
     @Test
     fun home() = shoot("1_home") { night -> Home(night) }
 
@@ -210,7 +217,7 @@ class ScreenGalleryTest {
                     rec("steins_gate", "Because you liked Attack on Titan"),
                     rec("vinland_saga", "Because you liked Attack on Titan")
                 ),
-                airingPreviewDays = week.filter { it.entries.isNotEmpty() },
+                airingPicks = picks,
                 skippableEpisodeCount = 93, skippableHours = 35, preferences = prefs(night)
             ),
             events = emptyFlow(), onOpenSearch = {}, onOpenCalendar = {}, onOpenAnimeDetail = {},
@@ -222,17 +229,44 @@ class ScreenGalleryTest {
     }
 
     @Test
-    fun homeForNewUser() = shoot("2_home_new_user") { night ->
+    fun homeForNewUser() = shoot("2_home_new_user") { night -> NewUserHome(night) }
+
+    @Composable
+    private fun NewUserHome(night: Boolean) {
         HomeScreen(
             uiState = HomeUiState(
+                discoverShows = listOf(anime("naruto"), anime("hunter_x_hunter"), anime("attack_on_titan")),
                 popularThisSeason = listOf("frieren", "haikyuu", "one_piece").map { rec(it, null) },
-                airingPreviewDays = week.filter { it.entries.isNotEmpty() }, preferences = prefs(night)
+                airingPicks = picks, preferences = prefs(night)
             ),
             events = emptyFlow(), onOpenSearch = {}, onOpenCalendar = {}, onOpenAnimeDetail = {},
             onMarkNextWatched = {}, onUndoProgress = {}, onConfirmMarkCompleted = {}, onDismissMarkCompleted = {},
             onToggleSkipFiller = {}, onOpenWatchlistSheet = {}, onSaveWatchlistSheet = { _, _, _ -> },
             onRequestRemoveFromSheet = {}, onConfirmRemoveFromSheet = {}, onDismissRemoveConfirm = {},
             onDismissWatchlistSheet = {}, onSignInWithGoogle = {}, onDismissSyncBanner = {}
+        )
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w360dp-h1500dp-xhdpi")
+    fun homeForNewUserFullPage() = shoot("18_home_new_user_full") { night -> NewUserHome(night) }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w360dp-h1100dp-xhdpi")
+    fun detailLoadingEpisodes() = shoot("19_detail_loading") { night ->
+        BasicDetail(night, AnimeDetailUiState(isGuideLoading = true))
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w360dp-h1100dp-xhdpi")
+    fun detailWithoutFillerMarks() = shoot("20_detail_guide_failed") { night ->
+        BasicDetail(
+            night,
+            AnimeDetailUiState(
+                hasGuideFailed = true,
+                basicEpisodes = listOf("The Hero's Party Magician", "It Didn't Have to Be Magic", "Killing Magic")
+                    .mapIndexed { i, name -> Episode(i + 1, name, 24, EpisodeType.CANON, isWatched = i == 0) }
+            )
         )
     }
 
@@ -259,6 +293,14 @@ class ScreenGalleryTest {
     }
 
     @Composable
+    private fun BasicDetail(night: Boolean, state: AnimeDetailUiState) = ShowPage(
+        state.copy(
+            anime = anime("frieren").copy(episodes = emptyList(), currentEpisode = 1, watchStatus = WatchStatus.WATCHING),
+            isLoading = false, preferences = prefs(night)
+        )
+    )
+
+    @Composable
     private fun Detail(anime: Anime, night: Boolean) {
         val rows = if (anime.hasFillerGuide) {
             listOf(
@@ -270,8 +312,13 @@ class ScreenGalleryTest {
         } else {
             emptyList()
         }
+        ShowPage(AnimeDetailUiState(anime = anime, isLoading = false, displayRows = rows, preferences = prefs(night)))
+    }
+
+    @Composable
+    private fun ShowPage(state: AnimeDetailUiState) {
         AnimeDetailScreen(
-            uiState = AnimeDetailUiState(anime = anime, isLoading = false, displayRows = rows, preferences = prefs(night)),
+            uiState = state,
             events = emptyFlow(), onBack = {}, onRetry = {}, onOpenWatchOrder = {}, onAskBot = {}, onEpisodeClick = {},
             onConfirmMarkRange = {}, onDismissMarkRange = {}, onConfirmUnmarkFrom = {}, onDismissUnmarkFrom = {},
             onMarkNextWatched = {}, onStepEpisode = {}, onUndoProgress = {}, onConfirmMarkCompleted = {},
@@ -352,6 +399,30 @@ class ScreenGalleryTest {
             events = emptyFlow(), onSelectTab = {}, onSelectSort = {}, onOpenSearch = {}, onOpenProfile = {},
             onOpenAnimeDetail = {}, onMarkNextWatched = {}, onUndoProgress = {}, onConfirmMarkCompleted = {},
             onDismissMarkCompleted = {}, onSaveQuickRating = {}, onSkipQuickRating = {}
+        )
+    }
+
+    @Test
+    fun myListEmptyTab() = shoot("21_my_list_empty") { _ ->
+        MyListScreen(
+            uiState = MyListUiState(
+                isLoading = false, selectedTab = MyListTab.ON_HOLD, shows = emptyList(),
+                countByTab = mapOf(MyListTab.WATCHING to 3, MyListTab.COMPLETED to 2)
+            ),
+            events = emptyFlow(), onSelectTab = {}, onSelectSort = {}, onOpenSearch = {}, onOpenProfile = {},
+            onOpenAnimeDetail = {}, onMarkNextWatched = {}, onUndoProgress = {}, onConfirmMarkCompleted = {},
+            onDismissMarkCompleted = {}, onSaveQuickRating = {}, onSkipQuickRating = {}
+        )
+    }
+
+    @Test
+    fun botSignedOut() = shoot("22_animebot_signed_out") { _ ->
+        AnimeBotScreen(
+            uiState = BotUiState(isSignedIn = false),
+            onDraftChange = {}, onSendDraft = {}, onSendSuggestion = {}, onSignInWithGoogle = {}, onOpenAnimeDetail = {},
+            onAddAnimeCard = {}, onAddRecommendation = {}, onSaveWatchlistSheet = { _, _, _ -> },
+            onRequestRemoveFromSheet = {}, onConfirmRemoveFromSheet = {}, onDismissRemoveConfirm = {},
+            onDismissWatchlistSheet = {}, onSaveQuickRating = {}, onSkipQuickRating = {}
         )
     }
 

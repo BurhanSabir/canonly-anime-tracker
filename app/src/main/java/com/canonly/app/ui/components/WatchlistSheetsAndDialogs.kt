@@ -445,7 +445,7 @@ fun WatchlistStatusBottomSheet(
                                 .size(48.dp)
                                 .testTag("sheet_rating_$score"),
                             shape = RoundedCornerShape(12.dp),
-                            color = if (isRated) colors.invertedSurface else colors.background,
+                            color = if (isRated) colors.primary else colors.background,
                             border = BorderStroke(2.dp, colors.cardBorder)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -454,7 +454,7 @@ fun WatchlistStatusBottomSheet(
                                     fontFamily = DisplayFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 15.sp,
-                                    color = if (isRated) colors.onInvertedSurface else colors.text
+                                    color = if (isRated) colors.onPrimary else colors.text
                                 )
                             }
                         }

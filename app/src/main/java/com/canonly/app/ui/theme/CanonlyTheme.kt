@@ -39,7 +39,8 @@ import com.canonly.app.R
 
 // ============================================================================
 // COLOR TOKENS
-// Black, white and greys only. All other colour comes from the anime's own cover.
+// Soft greys and one accent: the coral of the app icon. On a show's own page the cover's colour
+// takes its place. There is no pure black page and no pure white page: both tire the eyes.
 // ============================================================================
 
 /** Near black, for text on light or bright areas in both themes. */
@@ -52,7 +53,7 @@ data class CanonlyColors(
     val surfaceMuted: Color,
     val text: Color,
     val mutedText: Color,
-    /** The one main action on a screen: white at night, near black in the day. */
+    /** Coral: the main action, what is selected, and switches that are on. */
     val primary: Color,
     val onPrimary: Color,
     /** Only for things that delete or go wrong. */
@@ -68,37 +69,37 @@ data class CanonlyColors(
 )
 
 val LightCanonlyColors = CanonlyColors(
-    background = Color(0xFFFFFFFF),
-    surface = Color(0xFFF2F2F5),
-    surfaceMuted = Color(0xFFE4E4E9),
-    text = PrintInk,
-    mutedText = Color(0xFF5C5C64),
-    primary = PrintInk,
+    background = Color(0xFFECEEF2),
+    surface = Color(0xFFF8F9FB),
+    surfaceMuted = Color(0xFFDDE0E7),
+    text = Color(0xFF1C1E24),
+    mutedText = Color(0xFF555A66),
+    primary = Color(0xFFC2401A),
     onPrimary = Color(0xFFFFFFFF),
-    danger = Color(0xFFC62828),
+    danger = Color(0xFFB3261E),
     onDanger = Color(0xFFFFFFFF),
-    lines = Color(0xFFE2E2E7),
-    border = Color(0xFFC4C4CB),
+    lines = Color(0xFFD5D9E1),
+    border = Color(0xFFB4BAC6),
     cardBorder = Color.Transparent,
-    invertedSurface = PrintInk,
-    onInvertedSurface = Color(0xFFFFFFFF),
+    invertedSurface = Color(0xFF262932),
+    onInvertedSurface = Color(0xFFF8F9FB),
     isNight = false
 )
 
 val NightCanonlyColors = CanonlyColors(
-    background = Color(0xFF000000),
-    surface = Color(0xFF1C1C1F),
-    surfaceMuted = Color(0xFF323237),
-    text = Color(0xFFFFFFFF),
-    mutedText = Color(0xFFA9A9B0),
-    primary = Color(0xFFFFFFFF),
+    background = Color(0xFF15171C),
+    surface = Color(0xFF20232A),
+    surfaceMuted = Color(0xFF2E323C),
+    text = Color(0xFFF1F2F5),
+    mutedText = Color(0xFFA6ABB7),
+    primary = Color(0xFFFF7E57),
     onPrimary = PrintInk,
-    danger = Color(0xFFFF7A70),
+    danger = Color(0xFFFF8A80),
     onDanger = PrintInk,
-    lines = Color(0xFF2A2A2E),
-    border = Color(0xFF55555C),
+    lines = Color(0xFF2A2E37),
+    border = Color(0xFF505663),
     cardBorder = Color.Transparent,
-    invertedSurface = Color(0xFFFFFFFF),
+    invertedSurface = Color(0xFFE6E8ED),
     onInvertedSurface = PrintInk,
     isNight = true
 )
@@ -115,11 +116,11 @@ fun CanonlyColors.tintedBy(accent: Color): CanonlyColors {
     val strength = (hsv[1] * 1.2f).coerceAtMost(1f)
     fun shade(saturation: Float, value: Float) = Color.hsv(hue, saturation * strength, value)
     return copy(
-        background = shade(0.42f, 0.075f),
-        surface = shade(0.24f, 0.155f),
-        surfaceMuted = shade(0.18f, 0.26f),
+        background = shade(0.34f, 0.115f),
+        surface = shade(0.24f, 0.175f),
+        surfaceMuted = shade(0.18f, 0.265f),
         mutedText = shade(0.10f, 0.73f),
-        lines = shade(0.30f, 0.20f),
+        lines = shade(0.28f, 0.225f),
         border = shade(0.15f, 0.38f)
     )
 }
@@ -230,12 +231,13 @@ val CanonlyTypography = Typography(
         lineHeight = 46.sp,
         letterSpacing = (-1.6).sp
     ),
+    // The title of every page. See ScreenHeader: no page sets its own size.
     headlineLarge = TextStyle(
         fontFamily = DisplayFontFamily,
         fontWeight = FontWeight.ExtraBold,
-        fontSize = 32.sp,
-        lineHeight = 36.sp,
-        letterSpacing = (-1.1).sp
+        fontSize = 26.sp,
+        lineHeight = 30.sp,
+        letterSpacing = (-0.8).sp
     ),
     headlineMedium = TextStyle(
         fontFamily = TextFontFamily,

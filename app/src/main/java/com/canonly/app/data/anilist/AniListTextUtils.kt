@@ -159,4 +159,25 @@ object AniListTextUtils {
             else -> "in ${mins.coerceAtLeast(1)}m"
         }
     }
+
+    private val NAMED_EPISODE = Regex("""^\s*(?:episode|ep\.?)\s*(\d+)\s*[-\u2013\u2014:]\s*(.+)$""", RegexOption.IGNORE_CASE)
+    private val NUMBER_ONLY = Regex("""^\s*episode\s*#?\s*\d+\s*$""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Episode names by number, from titles such as "Episode 5 - First Battle". Some later seasons
+     * count on from the season before (25, 26 ...). Those numbers do not match this show, so then
+     * there are no names: a wrong name is worse than none.
+     */
+    fun episodeNames(titles: List<String?>, totalEpisodes: Int?): Map<Int, String> {
+        val names = titles.mapNotNull { title ->
+            val match = NAMED_EPISODE.find(title.orEmpty()) ?: return@mapNotNull null
+            val number = match.groupValues[1].toIntOrNull() ?: return@mapNotNull null
+            number to match.groupValues[2].trim()
+        }.toMap()
+        val fits = 1 in names && (totalEpisodes == null || names.keys.max() <= totalEpisodes)
+        return if (fits) names else emptyMap()
+    }
+
+    /** True for "Episode 5" and "Episode #5": a number, not a real name. */
+    fun isEpisodeNumberOnly(title: String): Boolean = NUMBER_ONLY.matches(title)
 }

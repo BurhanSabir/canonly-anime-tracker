@@ -3,7 +3,6 @@ package com.canonly.app.data
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
-import com.canonly.app.analytics.CanonlyAnalytics
 import com.canonly.app.ai.AnimeBotGateway
 import com.canonly.app.ai.AnimeBotSessionStore
 import com.canonly.app.ai.AnimeBotToolExecutor
@@ -18,6 +17,7 @@ import com.canonly.app.ai.FirestoreBotCloudUsageDataSource
 import com.canonly.app.ai.InMemoryBotUsageStore
 import com.canonly.app.ai.NoOpBotCloudUsageDataSource
 import com.canonly.app.ai.StaticBotRemoteConfigProvider
+import com.canonly.app.analytics.CanonlyAnalytics
 import com.canonly.app.data.anilist.AiringScheduleRepository
 import com.canonly.app.data.anilist.AniListDataSource
 import com.canonly.app.data.anilist.AniListRemoteDataSource
@@ -45,6 +45,7 @@ import com.canonly.app.data.watchlist.EpisodeGuideEntity
 import com.canonly.app.data.watchlist.ListEntryEntity
 import com.canonly.app.data.watchlist.WatchedEpisodeEntity
 import com.canonly.app.data.watchlist.WatchlistDao
+import com.canonly.app.data.watchlist.WatchlistDetailsRepair
 import com.canonly.app.data.watchlist.WatchlistRepository
 import com.canonly.app.model.WatchStatus
 import com.canonly.app.notifications.CanonlyNotifier
@@ -171,7 +172,10 @@ object CanonlyContainer {
 
     private val fallbackDao: WatchlistDao by lazy { FallbackInMemoryWatchlistDao() }
 
-    private val sharedJikanRateLimiter: JikanRateLimiter by lazy { JikanRateLimiter() }
+    private val sharedJikanRateLimiter: JikanRateLimiter by lazy {
+        // The service allows 4 per second and 120 per minute
+        JikanRateLimiter(maxPerSecond = 4, maxPerMinute = 110)
+    }
 
     private val recentSearchesStore: RecentSearchesStore by lazy { RecentSearchesStore(_appContext) }
 
@@ -440,6 +444,9 @@ object CanonlyContainer {
         synchronized(this) {
             if (_suggestionObserverStarted) return
             _suggestionObserverStarted = true
+        }
+        containerScope.launch {
+            WatchlistDetailsRepair(getOrCreateAniListRemoteDataSource(), watchlistRepository, contentFilter).watch()
         }
         containerScope.launch {
             // Ask for new air times only when the watched shows change, not after every episode.

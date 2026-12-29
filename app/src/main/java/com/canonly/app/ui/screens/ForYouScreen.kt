@@ -58,6 +58,8 @@ import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.MangaPanelCard
 import com.canonly.app.ui.components.QuickRatingBottomSheet
+import com.canonly.app.ui.components.RoundArtworkButton
+import com.canonly.app.ui.components.ScreenHeader
 import com.canonly.app.ui.components.WatchlistStatusBottomSheet
 import com.canonly.app.ui.theme.CanonlyTheme
 import com.canonly.app.ui.theme.DisplayFontFamily
@@ -106,73 +108,18 @@ fun ForYouScreen(
             .navigationBarsPadding()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top Bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = spacing.screenHorizontal, vertical = spacing.md),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ScreenHeader(
+                title = stringResource(R.string.for_you_title),
+                onBack = onBack,
+                backTestTag = "for_you_back_button"
             ) {
-                Surface(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("for_you_back_button"),
-                    shape = RoundedCornerShape(14.dp),
-                    color = colors.surface,
-                    border = BorderStroke(spacing.borderThick, colors.cardBorder)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            tint = colors.text,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.for_you_title),
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = colors.text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = if (uiState.isNewUser) {
-                            "Season hits & all-time favourites"
-                        } else {
-                            stringResource(R.string.for_you_subtitle)
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.mutedText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Surface(
+                RoundArtworkButton(
+                    icon = Icons.Rounded.Refresh,
+                    contentDescription = "Refresh suggestions",
                     onClick = onRefresh,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("for_you_refresh_button"),
-                    shape = RoundedCornerShape(14.dp),
-                    color = colors.surface,
-                    border = BorderStroke(spacing.borderThick, colors.cardBorder)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Refresh suggestions",
-                            tint = colors.text,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-
+                    modifier = Modifier.testTag("for_you_refresh_button"),
+                    isOverArtwork = false
+                )
             }
 
             LazyColumn(

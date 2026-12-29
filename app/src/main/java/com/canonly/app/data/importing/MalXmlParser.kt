@@ -20,6 +20,9 @@ object MalXmlParser {
     private const val GZIP_MAGIC_BYTE_0 = 0x1F
     private const val GZIP_MAGIC_BYTE_1 = 0x8B
 
+    private fun tagName(localName: String?, qName: String?): String =
+        (qName?.takeIf { it.isNotEmpty() } ?: localName).orEmpty().lowercase()
+
     fun parse(rawStream: InputStream, fileNameHint: String? = null): List<MalExportEntry> {
         val buffered = BufferedInputStream(rawStream, 8192)
         buffered.mark(4)
@@ -63,7 +66,7 @@ object MalXmlParser {
                 qName: String?,
                 attributes: Attributes?
             ) {
-                val tag = (qName ?: localName).orEmpty().lowercase()
+                val tag = tagName(localName, qName)
                 if (tag == "anime") {
                     insideAnime = true
                     malId = 0
@@ -85,7 +88,7 @@ object MalXmlParser {
             }
 
             override fun endElement(uri: String?, localName: String?, qName: String?) {
-                val tag = (qName ?: localName).orEmpty().lowercase()
+                val tag = tagName(localName, qName)
                 if (tag == "anime") {
                     if (malId > 0) {
                         entries += MalExportEntry(

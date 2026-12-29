@@ -96,7 +96,7 @@ class CanonlyRepositoryTest {
     }
 
     @Test
-    fun sampleRepository_defaultsHideTitlesOnAndPersistsPreferences() = runBlocking {
+    fun sampleRepository_showsEpisodeNamesByDefaultAndPersistsPreferences() = runBlocking {
         val store = FakePreferencesStore(
             AppPreferences(isNightMode = true, skipFillerEnabled = false, hideEpisodeTitles = true)
         )
@@ -112,7 +112,7 @@ class CanonlyRepositoryTest {
         assertFalse(store.state.value.hideEpisodeTitles)
         assertTrue(store.saveCount >= 1)
 
-        // Fresh default AppPreferences has hideEpisodeTitles = true
-        assertTrue(AppPreferences().hideEpisodeTitles)
+        // Names are shown until the user hides them
+        assertFalse(AppPreferences().hideEpisodeTitles)
     }
 }

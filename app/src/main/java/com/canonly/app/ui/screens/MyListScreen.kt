@@ -21,11 +21,16 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.CircularProgressIndicator
@@ -61,12 +66,14 @@ import com.canonly.app.data.watchlist.WatchlistUndoSnapshot
 import com.canonly.app.model.Anime
 import com.canonly.app.model.WatchStatus
 import com.canonly.app.ui.components.ConfirmMarkCompletedDialog
+import com.canonly.app.ui.components.EmptyState
 import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaCoverArtwork
-import com.canonly.app.ui.components.MangaPanelCard
 import com.canonly.app.ui.components.ProgressLine
 import com.canonly.app.ui.components.QuickRatingBottomSheet
 import com.canonly.app.ui.components.RollingEpisodeNumber
+import com.canonly.app.ui.components.RoundArtworkButton
+import com.canonly.app.ui.components.ScreenHeader
 import com.canonly.app.ui.components.watchPosition
 import com.canonly.app.ui.theme.CanonlyTheme
 import com.canonly.app.ui.theme.readableInk
@@ -132,10 +139,44 @@ fun MyListScreen(
             .background(colors.background)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            MyListHeader(totalCount = uiState.totalCount, onOpenSearch = onOpenSearch)
+            ScreenHeader(
+                title = "My list",
+                note = when (uiState.totalCount) {
+                    0 -> null
+                    1 -> "1 show"
+                    else -> "${uiState.totalCount} shows"
+                }
+            ) {
+                RoundArtworkButton(
+                    icon = Icons.Rounded.Search,
+                    contentDescription = "Find an anime to add",
+                    onClick = onOpenSearch,
+                    modifier = Modifier.testTag("my_list_search_button"),
+                    isOverArtwork = false
+                )
+            }
             MyListTabs(uiState = uiState, onSelectTab = onSelectTab)
 
-            LazyVerticalGrid(
+            if (uiState.isLoading || uiState.shows.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (uiState.isLoading) {
+                        CircularProgressIndicator(color = colors.primary, strokeWidth = 3.dp)
+                    } else {
+                        MyListEmptyState(
+                            isWholeListEmpty = uiState.totalCount == 0,
+                            tab = uiState.selectedTab,
+                            onOpenSearch = onOpenSearch,
+                            onOpenProfile = onOpenProfile
+                        )
+                    }
+                }
+            } else LazyVerticalGrid(
                 columns = GridCells.Adaptive(columns),
                 state = listState,
                 modifier = Modifier
@@ -149,40 +190,18 @@ fun MyListScreen(
                 verticalArrangement = Arrangement.spacedBy(20.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                when {
-                    uiState.isLoading -> item(key = "loading", span = { GridItemSpan(maxLineSpan) }) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 48.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(color = colors.primary, strokeWidth = 3.dp)
-                        }
-                    }
-                    uiState.shows.isEmpty() -> item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
-                        MyListEmptyCard(
-                            isWholeListEmpty = uiState.totalCount == 0,
-                            tab = uiState.selectedTab,
-                            onOpenSearch = onOpenSearch,
-                            onOpenProfile = onOpenProfile
-                        )
-                    }
-                    else -> {
-                        item(key = "sort", span = { GridItemSpan(maxLineSpan) }) {
-                            MyListSortRow(tab = uiState.selectedTab, sort = uiState.sort, onSelectSort = onSelectSort)
-                        }
-                        items(uiState.shows, key = { it.anilistId ?: it.id }) { anime ->
-                            MyListShowTile(
-                                anime = anime,
-                                isLarge = uiState.selectedTab == MyListTab.WATCHING,
-                                skipFillerEnabled = uiState.skipFillerEnabled,
-                                onClick = { onOpenAnimeDetail(anime.id) },
-                                onMarkNextWatched = { onMarkNextWatched(anime) },
-                                modifier = Modifier.animateItem()
-                            )
-                        }
-                    }
+                item(key = "sort", span = { GridItemSpan(maxLineSpan) }) {
+                    MyListSortRow(tab = uiState.selectedTab, sort = uiState.sort, onSelectSort = onSelectSort)
+                }
+                items(uiState.shows, key = { it.anilistId ?: it.id }) { anime ->
+                    MyListShowTile(
+                        anime = anime,
+                        isLarge = uiState.selectedTab == MyListTab.WATCHING,
+                        skipFillerEnabled = uiState.skipFillerEnabled,
+                        onClick = { onOpenAnimeDetail(anime.id) },
+                        onMarkNextWatched = { onMarkNextWatched(anime) },
+                        modifier = Modifier.animateItem()
+                    )
                 }
             }
         }
@@ -223,61 +242,22 @@ fun MyListScreen(
 }
 
 @Composable
-private fun MyListHeader(totalCount: Int, onOpenSearch: () -> Unit) {
-    val colors = CanonlyTheme.colors
-    val spacing = CanonlyTheme.spacing
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = spacing.screenHorizontal, end = spacing.screenHorizontal, top = spacing.md),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = "My list", style = MaterialTheme.typography.displayLarge, color = colors.text)
-            Text(
-                text = if (totalCount == 1) "1 show" else "$totalCount shows",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.mutedText
-            )
-        }
-        Surface(
-            onClick = onOpenSearch,
-            modifier = Modifier
-                .size(48.dp)
-                .testTag("my_list_search_button"),
-            shape = RoundedCornerShape(14.dp),
-            color = colors.surface,
-            border = BorderStroke(spacing.borderThick, colors.cardBorder)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = "Find an anime to add",
-                    tint = colors.text,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun MyListTabs(uiState: MyListUiState, onSelectTab: (MyListTab) -> Unit) {
     val colors = CanonlyTheme.colors
     LazyRow(
-        contentPadding = PaddingValues(horizontal = CanonlyTheme.spacing.screenHorizontal, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = CanonlyTheme.spacing.screenHorizontal, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(MyListTab.entries) { tab ->
             val selected = tab == uiState.selectedTab
-            val ink = if (selected) colors.onInvertedSurface else colors.text
+            val ink = if (selected) colors.onPrimary else colors.text
             Surface(
                 onClick = { onSelectTab(tab) },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("my_list_tab_${tab.name.lowercase()}"),
                 shape = RoundedCornerShape(999.dp),
-                color = if (selected) colors.invertedSurface else colors.surface,
+                color = if (selected) colors.primary else colors.surface,
                 border = BorderStroke(1.5.dp, colors.cardBorder)
             ) {
                 Row(
@@ -356,52 +336,45 @@ private fun MyListSortRow(tab: MyListTab, sort: MyListSort, onSelectSort: (MyLis
 }
 
 @Composable
-private fun MyListEmptyCard(
+private fun MyListEmptyState(
     isWholeListEmpty: Boolean,
     tab: MyListTab,
     onOpenSearch: () -> Unit,
     onOpenProfile: () -> Unit
 ) {
     val colors = CanonlyTheme.colors
-    MangaPanelCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("my_list_empty_card"),
-        contentPadding = PaddingValues(18.dp)
+    EmptyState(
+        icon = when {
+            isWholeListEmpty -> Icons.Rounded.BookmarkAdd
+            tab == MyListTab.COMPLETED -> Icons.Rounded.Check
+            tab == MyListTab.ON_HOLD -> Icons.Rounded.Pause
+            tab == MyListTab.DROPPED -> Icons.Rounded.Close
+            else -> Icons.Rounded.BookmarkAdd
+        },
+        title = if (isWholeListEmpty) stringResource(R.string.your_list_is_empty) else "Nothing in ${tab.label}",
+        body = if (isWholeListEmpty) {
+            "Add the shows you watch. Your list also works offline."
+        } else {
+            "Shows you mark as ${tab.label} appear here."
+        },
+        modifier = Modifier.testTag("my_list_empty_card")
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                text = if (isWholeListEmpty) stringResource(R.string.your_list_is_empty) else "Nothing in ${tab.label}",
-                style = MaterialTheme.typography.headlineSmall,
-                color = colors.text
-            )
-            Text(
-                text = if (isWholeListEmpty) {
-                    "Add the shows you watch. Your list also works offline."
-                } else {
-                    "Shows you mark as ${tab.label} appear here."
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.mutedText
-            )
-            MangaActionButton(
-                text = stringResource(R.string.find_an_anime),
-                onClick = onOpenSearch,
-                modifier = Modifier.testTag("my_list_find_anime_button"),
-                leadingIcon = {
-                    Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(18.dp))
-                }
-            )
-            if (isWholeListEmpty) {
-                MangaActionButton(
-                    text = "Import a list you already have",
-                    onClick = onOpenProfile,
-                    containerColor = colors.surface,
-                    contentColor = colors.text,
-                    borderColor = colors.cardBorder,
-                    modifier = Modifier.testTag("my_list_import_button")
-                )
+        MangaActionButton(
+            text = stringResource(R.string.find_an_anime),
+            onClick = onOpenSearch,
+            modifier = Modifier.testTag("my_list_find_anime_button"),
+            leadingIcon = {
+                Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(18.dp))
             }
+        )
+        if (isWholeListEmpty) {
+            MangaActionButton(
+                text = "Import a list you already have",
+                onClick = onOpenProfile,
+                containerColor = colors.surfaceMuted,
+                contentColor = colors.text,
+                modifier = Modifier.testTag("my_list_import_button")
+            )
         }
     }
 }

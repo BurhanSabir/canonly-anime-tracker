@@ -5,9 +5,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Single shared serialized queue enforcing Jikan API rate limits:
- * - Maximum 3 requests per 1 second rolling window
- * - Maximum 60 requests per 60 second rolling window
+ * Shared queue that keeps the app inside the episode service's limits: a number of requests per
+ * second and per minute. Only the start of a request waits here. Requests then run side by side,
+ * so one slow answer does not hold up the show page.
  */
 class JikanRateLimiter(
     private val maxPerSecond: Int = 3,
@@ -21,10 +21,8 @@ class JikanRateLimiter(
     private val timestamps = ArrayDeque<Long>()
 
     suspend fun <T> enqueue(block: suspend () -> T): T {
-        return mutex.withLock {
-            awaitSlotLocked()
-            block()
-        }
+        mutex.withLock { awaitSlotLocked() }
+        return block()
     }
 
     suspend fun pauseForBackoff(delayMillis: Long) {

@@ -27,15 +27,21 @@ interface JikanDataSource {
     suspend fun fetchEpisodesPage(malId: Int, page: Int): JikanEpisodePage
 }
 
+/**
+ * Episode lists with filler marks. The public Jikan service closed on 1 October 2026. Tenrai serves
+ * the same data in the same format, so only the address changed and the names here stayed.
+ */
 class JikanRemoteDataSource(
     private val api: JikanApi,
     private val rateLimiter: JikanRateLimiter = JikanRateLimiter(),
     private val max429Retries: Int = 3,
+    private val maxServerRetries: Int = 1,
     private val sleeper: suspend (Long) -> Unit = { ms -> delay(ms) }
 ) : JikanDataSource {
 
     override suspend fun fetchEpisodesPage(malId: Int, page: Int): JikanEpisodePage {
         var attempt = 0
+        var serverRetries = 0
         while (true) {
             val response = rateLimiter.enqueue {
                 val res = try {
@@ -70,6 +76,12 @@ class JikanRemoteDataSource(
                 )
             }
 
+            if (response.code() >= 500 && serverRetries < maxServerRetries) {
+                serverRetries++
+                sleeper(SERVER_RETRY_MS)
+                continue
+            }
+
             if (!response.isSuccessful) {
                 throw JikanNetworkException("Jikan HTTP ${response.code()}")
             }
@@ -99,7 +111,8 @@ class JikanRemoteDataSource(
     }
 
     companion object {
-        private const val JIKAN_BASE_URL = "https://api.jikan.moe/v4/"
+        private const val EPISODES_BASE_URL = "https://api.tenrai.org/v1/"
+        private const val SERVER_RETRY_MS = 800L
 
         fun createDefaultApi(): JikanApi = createRetrofit().create(JikanApi::class.java)
 
@@ -114,7 +127,7 @@ class JikanRemoteDataSource(
                 }
             }
             val okHttpClient = OkHttpClient.Builder()
-                .connectTimeout(15, TimeUnit.SECONDS)
+                .connectTimeout(10, TimeUnit.SECONDS)
                 .readTimeout(15, TimeUnit.SECONDS)
                 .addInterceptor(logging)
                 .build()
@@ -122,10 +135,11 @@ class JikanRemoteDataSource(
             val json = Json {
                 ignoreUnknownKeys = true
                 explicitNulls = false
+                coerceInputValues = true // An empty filler or recap mark means "no"
             }
 
             return Retrofit.Builder()
-                .baseUrl(JIKAN_BASE_URL)
+                .baseUrl(EPISODES_BASE_URL)
                 .client(okHttpClient)
                 .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
                 .build()

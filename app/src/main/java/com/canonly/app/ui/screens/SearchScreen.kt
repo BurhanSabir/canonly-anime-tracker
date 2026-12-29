@@ -73,6 +73,7 @@ import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.MangaPanelCard
 import com.canonly.app.ui.components.QuickRatingBottomSheet
+import com.canonly.app.ui.components.RoundArtworkButton
 import com.canonly.app.ui.components.WatchlistStatusBottomSheet
 import com.canonly.app.ui.theme.CanonlyTheme
 import com.canonly.app.ui.viewmodel.SearchContentState
@@ -147,121 +148,97 @@ fun SearchScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = spacing.sm)
         ) {
-            // Header
+            // The search box is the header: no separate title, so more room for results
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = spacing.screenHorizontal),
+                    .defaultMinSize(minHeight = 60.dp)
+                    .padding(start = 14.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Surface(
+                RoundArtworkButton(
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
                     onClick = onBack,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("search_back_button"),
-                    shape = RoundedCornerShape(14.dp),
-                    color = colors.surface,
-                    border = BorderStroke(spacing.borderThick, colors.cardBorder)
+                    modifier = Modifier.testTag("search_back_button"),
+                    isOverArtwork = false
+                )
+                MangaPanelCard(
+                    modifier = Modifier.weight(1f),
+                    cornerRadius = 24.dp,
+                    contentPadding = PaddingValues(start = 16.dp, end = 4.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            tint = colors.text,
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Search anime",
+                            tint = colors.mutedText,
                             modifier = Modifier.size(22.dp)
                         )
-                    }
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Search",
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = colors.text
-                    )
-                    Text(
-                        text = subtitleText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.mutedText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Printed-manga Search Input
-            MangaPanelCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = spacing.screenHorizontal),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = "Search anime",
-                        tint = colors.mutedText,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (input.text.isEmpty()) {
-                            Text(
-                                text = "Search anime by name...",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = colors.mutedText
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (input.text.isEmpty()) {
+                                Text(
+                                    text = "Search anime by name...",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = colors.mutedText
+                                )
+                            }
+                            BasicTextField(
+                                value = input,
+                                onValueChange = changeInput,
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(
+                                    onSearch = {
+                                        onRememberSearch()
+                                        keyboard?.hide()
+                                    }
+                                ),
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.text),
+                                cursorBrush = SolidColor(colors.primary),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(focusRequester)
+                                    .testTag("search_input")
                             )
                         }
-                        BasicTextField(
-                            value = input,
-                            onValueChange = changeInput,
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(
-                                onSearch = {
-                                    onRememberSearch()
-                                    keyboard?.hide()
+                        if (input.text.isNotEmpty()) {
+                            Surface(
+                                onClick = { changeInput(TextFieldValue("")) },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("search_clear_button"),
+                                color = Color.Transparent
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Clear search",
+                                        tint = colors.text,
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
-                            ),
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.text),
-                            cursorBrush = SolidColor(colors.primary),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequester)
-                                .testTag("search_input")
-                        )
-                    }
-                    if (input.text.isNotEmpty()) {
-                        Surface(
-                            onClick = { changeInput(TextFieldValue("")) },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("search_clear_button"),
-                            color = Color.Transparent
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Clear search",
-                                    tint = colors.text,
-                                    modifier = Modifier.size(20.dp)
-                                )
                             }
                         }
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = subtitleText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.mutedText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = spacing.screenHorizontal, vertical = 4.dp)
+            )
 
             // AniList Filter Chips
             LazyRow(
@@ -276,7 +253,7 @@ fun SearchScreen(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("search_chip_${chip.name.lowercase()}"),
                         shape = RoundedCornerShape(999.dp),
-                        color = if (selected) colors.invertedSurface else colors.surface,
+                        color = if (selected) colors.primary else colors.surface,
                         border = BorderStroke(spacing.borderThick, colors.cardBorder)
                     ) {
                         Box(
@@ -286,7 +263,7 @@ fun SearchScreen(
                             Text(
                                 text = chip.label,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) colors.onInvertedSurface else colors.text
+                                color = if (selected) colors.onPrimary else colors.text
                             )
                         }
                     }

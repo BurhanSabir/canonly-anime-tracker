@@ -482,10 +482,10 @@ class SampleAnimeRepository(
                 WatchOrderEntry("nar_r1", 5, "Filler Blocks (136–141, 143–219)", "91 skippable episodes", WatchOrderKind.RECAP_SKIP)
             )
 
-            // 3. Attack on Titan (2013) — 94 eps total, 7 main watch order steps (2 of 7 done)
+            // 3. Attack on Titan (2013) — 25 eps in this season, 7 main watch order steps (2 of 7 done)
             val aotEpisodes = overridesStore.buildFallbackEpisodes(
                 anilistId = 16498,
-                totalEpisodes = 94,
+                totalEpisodes = 25,
                 titlePrefix = "Episode"
             )
             val aotOrder = listOf(
@@ -532,7 +532,7 @@ class SampleAnimeRepository(
             // 6. Jujutsu Kaisen (2020) — 47 eps from filler_overrides.json
             val jjkEpisodes = overridesStore.buildFallbackEpisodes(
                 anilistId = 113415,
-                totalEpisodes = 47,
+                totalEpisodes = 24,
                 titlePrefix = "Episode"
             )
             val jjkOrder = listOf(
@@ -706,7 +706,7 @@ class SampleAnimeRepository(
                     format = "TV",
                     genres = listOf("Action", "Dark Fantasy"),
                     accentColor = AnimeAccentColors.AttackOnTitan,
-                    totalEpisodes = 94,
+                    totalEpisodes = 25,
                     episodes = aotEpisodes,
                     watchOrder = aotOrder,
                     watchStatus = WatchStatus.NONE,
@@ -757,7 +757,7 @@ class SampleAnimeRepository(
                     format = "TV",
                     genres = listOf("Action", "Supernatural"),
                     accentColor = AnimeAccentColors.JujutsuKaisen,
-                    totalEpisodes = 47,
+                    totalEpisodes = 24,
                     episodes = jjkEpisodes,
                     watchOrder = jjkOrder,
                     watchStatus = WatchStatus.NONE,

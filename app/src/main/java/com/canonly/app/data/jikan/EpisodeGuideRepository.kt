@@ -5,19 +5,22 @@ import com.canonly.app.data.watchlist.WatchlistDao
 import com.canonly.app.data.watchlist.WatchlistTarget
 import com.canonly.app.model.Episode
 import com.canonly.app.model.EpisodeType
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.concurrent.ConcurrentHashMap
 
 data class EpisodeGuideSnapshot(
     val episodes: List<Episode> = emptyList(),
@@ -25,11 +28,13 @@ data class EpisodeGuideSnapshot(
     val isLoadingMore: Boolean = false,
     val hasAttemptedFetch: Boolean = false,
     val isFromMal: Boolean = false,
+    /** The service did not answer. That is not the same as "this show has no guide". */
+    val hasFailed: Boolean = false,
     val fetchedAt: Long = 0L
 )
 
 /**
- * Coordinates MyAnimeList episode guides from Jikan API v4, Room `EpisodeGuide` persistence
+ * Coordinates episode guides from the episode service (see [JikanRemoteDataSource]), Room `EpisodeGuide` persistence
  * (strictly for anime in the user's active watchlist, 7-day cache TTL), in-memory storage for
  * non-watchlisted browsing, and `assets/filler_overrides.json` hand-fixed overrides.
  */
@@ -232,66 +237,74 @@ class EpisodeGuideRepository(
             val prev = existingMem ?: EpisodeGuideSnapshot()
             current + (anilistId to prev.copy(
                 isInitialLoading = prev.episodes.isEmpty() && !hasCachedRows,
+                hasFailed = false,
                 isLoadingMore = prev.episodes.isNotEmpty() || hasCachedRows
             ))
         }
 
         val accumulated = LinkedHashMap<Int, Episode>()
         try {
-            var currentPage = 1
-            var hasNext = true
-
-            while (hasNext && currentPage <= MAX_PAGES_LIMIT) {
-                val pageResult = jikanDataSource.fetchEpisodesPage(malId = malId, page = currentPage)
-                val mappedPage = pageResult.episodes.mapNotNull { dto ->
-                    if (dto.malId <= 0) return@mapNotNull null
-                    val epType = when {
+            fun add(page: JikanEpisodePage) = page.episodes.forEach { dto ->
+                if (dto.malId <= 0) return@forEach
+                accumulated[dto.malId] = Episode(
+                    number = dto.malId,
+                    title = dto.title?.trim()?.takeIf { it.isNotBlank() } ?: "Episode ${dto.malId}",
+                    durationMinutes = durationMinutes,
+                    type = when {
                         dto.recap -> EpisodeType.RECAP
                         dto.filler -> EpisodeType.FILLER
                         else -> EpisodeType.CANON
-                    }
-                    Episode(
-                        number = dto.malId,
-                        title = dto.title?.trim()?.takeIf { it.isNotBlank() } ?: "Episode ${dto.malId}",
-                        durationMinutes = durationMinutes,
-                        type = epType,
-                        isWatched = false
-                    )
-                }
+                    },
+                    isWatched = false
+                )
+            }
 
-                mappedPage.forEach { ep ->
-                    accumulated[ep.number] = ep
-                }
-
-                val sortedEpisodes = accumulated.values.sortedBy { it.number }
-                val overriddenEpisodes = overridesStore.applyOverrides(anilistId, sortedEpisodes)
-                val now = clock()
-                val morePages = pageResult.hasNextPage && pageResult.episodes.isNotEmpty()
-
+            fun publish(isLoadingMore: Boolean): List<Episode> {
+                val episodes = overridesStore.applyOverrides(anilistId, accumulated.values.sortedBy { it.number })
                 memorySnapshots.update { current ->
                     current + (anilistId to EpisodeGuideSnapshot(
-                        episodes = overriddenEpisodes,
+                        episodes = episodes,
                         isInitialLoading = false,
-                        isLoadingMore = morePages,
+                        isLoadingMore = isLoadingMore,
                         hasAttemptedFetch = true,
-                        isFromMal = overriddenEpisodes.isNotEmpty(),
-                        fetchedAt = now
+                        isFromMal = episodes.isNotEmpty(),
+                        fetchedAt = clock()
                     ))
                 }
+                return episodes
+            }
 
-                // Save once, when every page has arrived. A half-loaded guide on the phone would
-                // look complete for a week.
-                val isLastPage = !morePages || currentPage == MAX_PAGES_LIMIT
-                if (isLastPage && overriddenEpisodes.isNotEmpty()) {
-                    dao.saveEpisodeGuidesIfWatchlisted(
-                        anilistId = anilistId,
-                        episodes = overriddenEpisodes.toEntities(malId, anilistId, now)
-                    )
+            val first = jikanDataSource.fetchEpisodesPage(malId = malId, page = 1)
+            add(first)
+            var hasMore = first.hasNextPage && first.episodes.isNotEmpty()
+            var episodes = publish(isLoadingMore = hasMore)
+            if (hasMore) {
+                // The first page is on screen. Get all others side by side, so One Piece is as quick as Naruto.
+                val lastPage = first.lastVisiblePage.coerceIn(2, MAX_PAGES_LIMIT)
+                val others = coroutineScope {
+                    (2..lastPage).map { page ->
+                        async { jikanDataSource.fetchEpisodesPage(malId = malId, page = page) }
+                    }.awaitAll()
                 }
+                others.forEach(::add)
+                var page = lastPage
+                hasMore = others.last().hasNextPage && others.last().episodes.isNotEmpty()
+                while (hasMore && page < MAX_PAGES_LIMIT) {
+                    page++
+                    val next = jikanDataSource.fetchEpisodesPage(malId = malId, page = page)
+                    add(next)
+                    hasMore = next.hasNextPage && next.episodes.isNotEmpty()
+                }
+                episodes = publish(isLoadingMore = false)
+            }
 
-                if (!morePages) break
-                hasNext = pageResult.hasNextPage
-                currentPage++
+            // Save once, when every page has arrived. A half-loaded guide on the phone would
+            // look complete for a week.
+            if (episodes.isNotEmpty()) {
+                dao.saveEpisodeGuidesIfWatchlisted(
+                    anilistId = anilistId,
+                    episodes = episodes.toEntities(malId, anilistId, clock())
+                )
             }
         } catch (ce: CancellationException) {
             throw ce
@@ -302,6 +315,7 @@ class EpisodeGuideRepository(
                     isInitialLoading = false,
                     isLoadingMore = false,
                     hasAttemptedFetch = true,
+                    hasFailed = true,
                     fetchedAt = 0L // Not complete: load again next time
                 ))
             }

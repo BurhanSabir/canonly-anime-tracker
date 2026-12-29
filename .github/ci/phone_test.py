@@ -1,13 +1,15 @@
 """Taps through the installed app on an emulator, like a person would.
 
 Fails when the app crashes or freezes, or when an expected text or button is missing.
-Pictures go to phone-screens/. Uses the real AniList and Jikan services.
+Pictures go to phone-screens/. Uses the real AniList and episode services.
 """
 import os
 import re
 import subprocess
 import sys
 import time
+import urllib.request
+import json
 import xml.etree.ElementTree as ET
 
 APP = "com.canonly.app"
@@ -165,16 +167,52 @@ def results():
     return [n.removesuffix(" cover") for n in names if n not in skip]
 
 
+def public_anilist_user():
+    """Someone with a small public list, to try the import with. Only the name is used."""
+    query = "query($p:Int){Page(page:$p,perPage:50){users(sort:ID){name statistics{anime{count}}}}}"
+    for page in (3, 4, 5, 6):
+        try:
+            request = urllib.request.Request(
+                "https://graphql.anilist.co", method="POST",
+                data=json.dumps({"query": query, "variables": {"p": page}}).encode(),
+                headers={"Content-Type": "application/json", "User-Agent": "canonly-phone-test"})
+            users = json.load(urllib.request.urlopen(request, timeout=20))["data"]["Page"]["users"]
+        except Exception as error:
+            print("     no AniList user:", error, flush=True)
+            continue
+        for user in users:
+            if user["name"].isalnum() and 5 <= user["statistics"]["anime"]["count"] <= 60:
+                return user["name"]
+    return None
+
+
 sh("settings put global window_animation_scale 1")
 sh("cmd uimode night yes")  # The first start follows the phone, so this begins at night
 sh("logcat -c")
 launch()
 tap("Allow", exact=True, wait=3, needed=False)
-see("Your list is empty", where="(first start)")
+see("Add to my list", wait=25, where="(first start, front page)")
+time.sleep(3)
 shot("home_empty")
+sh("input swipe 900 900 150 900 250")
+time.sleep(2)
+shot("home_empty_second_cover")
+swipe_up()
+time.sleep(2)
+shot("home_empty_scrolled")
+see("Airing soon", where="(front page)")
+swipe_up()
+shot("home_empty_bottom")
+for _ in range(4):
+    sh("input swipe 540 700 540 1900 200")
+for tab in ("My list", "Calendar", "AnimeBot"):
+    tap(tab, exact=True)
+    time.sleep(4)
+    shot(f"empty_{tab.replace(' ', '_').lower()}")
+tap("Home", exact=True)
 
 # Search and add three shows
-tap("Find an anime")
+tap("Search", exact=True)
 shot("search_empty")
 add("naruto", "Naruto")
 add("one piece", "One Piece")
@@ -183,6 +221,12 @@ add("attack on titan", "Attack on Titan")
 # Search quality: a half word, the exact show first, and blocked titles never shown
 type_search("narut")
 see("Naruto", where="(search for narut)")
+for query, wanted in (("aot", "attack on titan"), ("demon sl", "demon slayer"), ("one pun", "one-punch man"), ("fulmetal", "fullmetal")):
+    type_search(query)
+    names = results()
+    print(f"     {query}: {names}", flush=True)
+    if not any(wanted.replace("-", " ") in name.lower().replace("-", " ") for name in names):
+        problem(f"search for '{query}' does not find '{wanted}'")
 for query, first in (("attack on titan", "Attack on Titan"), ("bleach", "Bleach"), ("death note", "DEATH NOTE")):
     type_search(query)
     names = results()
@@ -251,6 +295,41 @@ if tap("Mark episode"):
 tap("Watching", exact=True)
 shot("status_sheet")
 back()
+
+# Episode names and filler marks of shows that have no hand-made guide in the app. This is what
+# broke when the old episode service closed, and no picture of Naruto could show it.
+def open_show(query, title):
+    for _ in range(5):
+        if find("Home", exact=True, wait=1) is not None:
+            break
+        back()
+    tap("Home", exact=True)
+    tap("Search", exact=True)
+    if type_search(query):
+        tap(title + " cover", exact=True)
+
+
+for query, title in (("bleach", "Bleach"), ("mashle", "MASHLE: MAGIC AND MUSCLES")):
+    open_show(query, title)
+    time.sleep(3)
+    shot(f"episodes_{query}_first")
+    swipe_up()
+    if see("Story guide", wait=20, where=f"({title})"):
+        print(f"     {title}: guide on screen", flush=True)
+    swipe_up()
+    shot(f"episodes_{query}_list")
+    listed = [label(n) for n in nodes() if label(n)]
+    print("     rows:", listed[:30], flush=True)
+    named = [t for t in listed if len(t) > 12 and not t.lower().startswith(("episode ", "mark episode", "story,", "skip "))]
+    if len(named) < 3:
+        problem(f"{title} shows no episode names")
+for _ in range(4):
+    if find("Home", exact=True, wait=1) is not None:
+        break
+    back()
+tap("My list", exact=True)
+tap("Naruto")
+time.sleep(4)
 
 # Watch order and AnimeBot from the show page
 time.sleep(4)
@@ -334,6 +413,10 @@ tap("All airing", exact=True)
 time.sleep(3)
 shot("calendar_all_airing")
 see("airs in Japan", where="(next show to air)")
+for _ in range(3):
+    sh("input swipe 950 520 100 520 200")
+    time.sleep(3)
+shot("calendar_later_weeks")
 swipe_up(4)
 shot("calendar_all_airing_scrolled")
 print("     memory:", re.findall(r"TOTAL PSS: +\d+", sh(f"dumpsys meminfo {APP}")), flush=True)
@@ -393,6 +476,18 @@ for _ in range(3):
 tap("Profile", exact=True)
 if tap("Import my list"):
     shot("import_sheet")
+    name = public_anilist_user()
+    field = next((n for n in nodes() if n.get("class") == "android.widget.EditText"), None)
+    if name and field is not None:
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", field.get("bounds")))
+        sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+        sh(f"input text {name}")
+        time.sleep(1)
+        tap("Import from AniList", exact=True)
+        # No picture here: the pictures are public, and the name on this sheet is someone's own
+        see("Imported", wait=60, where="(AniList import)")
+        print("     import:", [label(n) for n in nodes() if "import" in label(n).lower()], flush=True)
+        sh("input keyevent 111")
     back()
 swipe_up(2)
 shot("profile_bottom")

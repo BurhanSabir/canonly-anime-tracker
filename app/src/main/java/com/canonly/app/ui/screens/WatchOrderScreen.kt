@@ -653,7 +653,7 @@ private fun WatchOrderHeader(
                 ),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            val titleSize = posterTitleSize(title, 320.dp, largest = 34f, LocalDensity.current.fontScale)
+            val titleSize = posterTitleSize(title, 320.dp, largest = 28f, LocalDensity.current.fontScale)
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineLarge.copy(lineBreak = LineBreak.Heading),

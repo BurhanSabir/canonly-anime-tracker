@@ -193,7 +193,9 @@ data class Anime(
     val knownTotalEpisodes: Int? = if (totalEpisodes > 0) totalEpisodes else null,
     val currentEpisode: Int = 0,
     val userRating: Int? = null,
-    val contentWarnings: List<String> = emptyList()
+    val contentWarnings: List<String> = emptyList(),
+    /** Names by episode number from AniList, for when the episode guide has none. */
+    val episodeNames: Map<Int, String> = emptyMap()
 ) {
     val hasFillerGuide: Boolean
         get() = episodes.isNotEmpty()
@@ -301,7 +303,15 @@ data class AiringEntry(
     val episodeNumber: Int? = null,
     val coverImageUrl: String? = null,
     val airingAtSeconds: Long? = null,
-    val showBell: Boolean = false
+    val showBell: Boolean = false,
+    val popularity: Int = 0
+)
+
+/** One episode that airs soon, for the row on Home. */
+data class AiringPick(
+    val entry: AiringEntry,
+    /** "Today 7:15 PM" */
+    val whenLabel: String
 )
 
 data class AiringDay(
@@ -357,7 +367,7 @@ data class BotMessage(
 data class AppPreferences(
     val isNightMode: Boolean = false,
     val skipFillerEnabled: Boolean = true,
-    val hideEpisodeTitles: Boolean = true
+    val hideEpisodeTitles: Boolean = false
 )
 
 data class RecommendedAnimeItem(

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -21,7 +20,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -57,7 +55,6 @@ import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.ProgressLine
 import com.canonly.app.ui.components.RollingEpisodeNumber
-import com.canonly.app.ui.components.RoundArtworkButton
 import com.canonly.app.ui.components.bigTextSize
 import com.canonly.app.ui.components.headline
 import com.canonly.app.ui.components.posterTitleSize
@@ -78,7 +75,6 @@ internal fun HomeDeck(
     shows: List<Anime>,
     skipFiller: Boolean,
     height: Dp,
-    onOpenSearch: () -> Unit,
     onOpenDetail: (Anime) -> Unit,
     onMarkWatched: (Anime) -> Unit,
     onOfferCompletion: (Anime) -> Unit,
@@ -105,41 +101,19 @@ internal fun HomeDeck(
     val current = deck.getOrNull(pagerState.currentPage) ?: deck.firstOrNull() ?: return
 
     Column(modifier = modifier.testTag("hero_anime_card")) {
-        Box {
-            HorizontalPager(
-                state = pagerState,
-                key = { deck.getOrNull(it)?.id ?: it },
-                beyondViewportPageCount = 1
-            ) { page ->
-                val anime = deck.getOrNull(page) ?: return@HorizontalPager
-                DeckPage(
-                    anime = anime,
-                    skipFiller = skipFiller,
-                    height = height,
-                    offset = { pagerState.getOffsetDistanceInPages(page.coerceIn(0, (deck.size - 1).coerceAtLeast(0))) },
-                    onClick = { onOpenDetail(anime) }
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(start = 20.dp, end = 16.dp, top = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Canonly",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = Color.White,
-                    modifier = Modifier.weight(1f)
-                )
-                RoundArtworkButton(
-                    icon = Icons.Rounded.Search,
-                    contentDescription = "Search",
-                    onClick = onOpenSearch,
-                    modifier = Modifier.testTag("home_search_button")
-                )
-            }
+        HorizontalPager(
+            state = pagerState,
+            key = { deck.getOrNull(it)?.id ?: it },
+            beyondViewportPageCount = 1
+        ) { page ->
+            val anime = deck.getOrNull(page) ?: return@HorizontalPager
+            DeckPage(
+                anime = anime,
+                skipFiller = skipFiller,
+                height = height,
+                offset = { pagerState.getOffsetDistanceInPages(page.coerceIn(0, (deck.size - 1).coerceAtLeast(0))) },
+                onClick = { onOpenDetail(anime) }
+            )
         }
 
         Crossfade(targetState = current.id, label = "deck controls") { id ->
@@ -196,11 +170,11 @@ private fun DeckPage(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, top = 76.dp, bottom = 8.dp)
+                .padding(start = 20.dp, end = 20.dp, top = 124.dp, bottom = 8.dp)
                 .graphicsLayer { alpha = (1f - offset().absoluteValue * 1.4f).coerceIn(0f, 1f) }
         ) {
             val titleSize = posterTitleSize(
-                anime.title, availableWidth = 320.dp, largest = 30f, fontScale = LocalDensity.current.fontScale
+                anime.title, availableWidth = 320.dp, largest = 28f, fontScale = LocalDensity.current.fontScale
             )
             Text(
                 text = anime.title,

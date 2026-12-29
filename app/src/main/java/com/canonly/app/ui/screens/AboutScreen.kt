@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -53,6 +54,7 @@ import com.canonly.app.BuildConfig
 import com.canonly.app.R
 import com.canonly.app.ui.components.CanonlyLogoBadge
 import com.canonly.app.ui.components.MangaPanelCard
+import com.canonly.app.ui.components.ScreenHeader
 import com.canonly.app.ui.theme.CanonlyTheme
 import kotlinx.coroutines.launch
 
@@ -88,50 +90,18 @@ fun AboutScreen(
             contentPadding = PaddingValues(
                 start = spacing.screenHorizontal,
                 end = spacing.screenHorizontal,
-                top = spacing.md,
+                top = 0.dp,
                 bottom = spacing.xxl
             ),
             verticalArrangement = Arrangement.spacedBy(spacing.sectionGap)
         ) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        MangaPanelCard(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("about_back_button"),
-                            cornerRadius = 14.dp,
-                            contentPadding = PaddingValues(0.dp),
-                            onClick = onBack
-                        ) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = stringResource(R.string.action_back),
-                                    tint = colors.text,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                        Text(
-                            text = stringResource(R.string.about_title),
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = colors.text
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                }
+                ScreenHeader(
+                    title = stringResource(R.string.about_title),
+                    onBack = onBack,
+                    backTestTag = "about_back_button",
+                    modifier = Modifier.offset(x = (-14).dp)
+                )
             }
 
             item {

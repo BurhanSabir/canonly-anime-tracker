@@ -178,8 +178,8 @@ class AnimeBotToolExecutor(
 
         val sourceLabel = when {
             episodes.isEmpty() -> "None"
-            isFromMal && hasOverrides -> "MyAnimeList via Jikan + Canonly overrides"
-            isFromMal -> "MyAnimeList via Jikan"
+            isFromMal && hasOverrides -> "MyAnimeList via Tenrai + Canonly overrides"
+            isFromMal -> "MyAnimeList via Tenrai"
             hasOverrides -> "Canonly overrides"
             anime?.isMalGuideSource == true -> "MyAnimeList"
             else -> "Canonly guide"

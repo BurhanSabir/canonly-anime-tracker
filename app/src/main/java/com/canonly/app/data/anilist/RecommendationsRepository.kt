@@ -3,16 +3,17 @@ package com.canonly.app.data.anilist
 import com.canonly.app.data.AnimeRepository
 import com.canonly.app.data.ContentFilter
 import com.canonly.app.data.watchlist.ListEntryEntity
+import com.canonly.app.model.Anime
 import com.canonly.app.model.RecommendedAnimeItem
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.concurrent.ConcurrentHashMap
 
 data class ForYouFetchState(
     val isLoading: Boolean = false,
@@ -22,6 +23,8 @@ data class ForYouFetchState(
 data class DiscoveryState(
     val popularThisSeason: List<RecommendedAnimeItem> = emptyList(),
     val allTimeFavourites: List<RecommendedAnimeItem> = emptyList(),
+    /** Well-known shows for the front page of someone with an empty list. */
+    val starterShows: List<Anime> = emptyList(),
     val isLoading: Boolean = false,
     val errorMessage: String? = null
 )
@@ -143,7 +146,8 @@ class RecommendationsRepository(
                 },
                 allTimeFavourites = state.allTimeFavourites.filter {
                     it.anilistId !in watchlistIds && it.anilistId !in prefs.notInterestedIds
-                }
+                },
+                starterShows = state.starterShows.filter { it.anilistId !in watchlistIds }
             )
         }
     }
@@ -191,6 +195,7 @@ class RecommendationsRepository(
                     }
                 }
                 if (newCacheEntries.isNotEmpty()) {
+                    animeRepository.rememberSummaries(newCacheEntries.values)
                     cachedAnimeState.value = cachedAnimeState.value + newCacheEntries
                 }
 
@@ -237,7 +242,12 @@ class RecommendationsRepository(
                 val favDtos = remoteDataSource.fetchAllTimeFavourites(perPage = 12)
                     .filter { RecommendationEngine.isSafeAnimeCandidate(it, contentFilter) }
 
-                val newEntries = (seasonDtos + favDtos).associateBy { it.id }
+                val startersById = remoteDataSource.fetchMediaByIdsBatch(STARTER_IDS)
+                    .filter { RecommendationEngine.isSafeAnimeCandidate(it, contentFilter) }
+                    .associateBy { it.id }
+
+                val newEntries = (seasonDtos + favDtos + startersById.values).associateBy { it.id }
+                animeRepository.rememberSummaries(newEntries.values)
                 mediaCache.putAll(newEntries)
                 cachedAnimeState.value = cachedAnimeState.value + newEntries
 
@@ -256,6 +266,8 @@ class RecommendationsRepository(
                             reasonText = "All-time favourite"
                         )
                     },
+                    starterShows = STARTER_IDS.mapNotNull { startersById[it] }
+                        .map(RecommendationEngine::mapRecommendationDtoToAnime),
                     isLoading = false,
                     errorMessage = null
                 )
@@ -329,6 +341,7 @@ class RecommendationsRepository(
             .filter { RecommendationEngine.isSafeAnimeCandidate(it, contentFilter) }
         val merged = (listOf(media) + recDtos).associateBy { it.id }
         mediaCache.putAll(merged)
+        animeRepository.rememberSummaries(recDtos)
         cachedAnimeState.value = cachedAnimeState.value + merged
     }
 
@@ -389,5 +402,12 @@ class RecommendationsRepository(
 
     companion object {
         private const val MAX_STORED_FOR_YOU_PICKS = 40
+
+        /**
+         * Chosen by hand, because the first of these fills the whole front page: easy first shows,
+         * with covers led by male characters. AniList ids: Fullmetal Alchemist: Brotherhood, Naruto,
+         * Attack on Titan, Hunter x Hunter, Death Note, Vinland Saga, Haikyu, One Punch Man.
+         */
+        val STARTER_IDS = listOf(5114, 20, 16498, 11061, 1535, 101348, 20464, 21087)
     }
 }

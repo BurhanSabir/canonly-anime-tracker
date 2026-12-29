@@ -526,6 +526,9 @@ class AniListRemoteDataSource(
                   rank
                   isMediaSpoiler
                 }
+                streamingEpisodes {
+                  title
+                }
                 nextAiringEpisode {
                   episode
                   airingAt
@@ -693,6 +696,7 @@ class AniListRemoteDataSource(
                     format
                     episodes
                     genres
+                    popularity
                   }
                 }
               }

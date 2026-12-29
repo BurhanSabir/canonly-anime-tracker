@@ -7,8 +7,10 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import com.canonly.app.data.watchlist.CloudWatchlistRecord
 import com.canonly.app.data.watchlist.WatchlistRepository
 import com.canonly.app.util.CanonlyLogger
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +24,13 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.concurrent.TimeUnit
+
+/**
+ * Firestore reports the app's own upload back at once, before the server has it. Acting on that
+ * restarted the upload again and again, and the account card kept flickering.
+ */
+internal fun isOwnUnfinishedUpload(entries: List<CloudWatchlistRecord>, isFirstMerge: Boolean): Boolean =
+    !isFirstMerge && entries.any { it.hasPendingWrites }
 
 enum class UploadOutcome {
     SUCCESS,
@@ -77,6 +85,7 @@ class WatchlistSyncCoordinator(
                     _syncState.value = SyncState.ERROR
                 }
                 .collect { cloudEntries ->
+                    if (isOwnUnfinishedUpload(cloudEntries, isFirstSignInFullMerge)) return@collect
                     val queuedLocalUpload = watchlistRepository.applyCloudSnapshot(
                         cloudEntries = cloudEntries,
                         markLocalOnlyForUpload = isFirstSignInFullMerge
@@ -102,7 +111,10 @@ class WatchlistSyncCoordinator(
                     }
 
                     val hasPending = queuedLocalUpload || watchlistRepository.hasPendingSync()
-                    if (hasPending) {
+                    if (uploadMutex.isLocked) {
+                        // An upload is running and sets the state itself when it ends. Starting another
+                        // one here would cancel it, and the two would go on replacing each other.
+                    } else if (hasPending) {
                         scheduleDebouncedUpload(immediate = true)
                     } else {
                         _syncState.value = SyncState.SYNCED
@@ -161,10 +173,11 @@ class WatchlistSyncCoordinator(
                         syncedUpdatedAt = payload.entry.updatedAt
                     )
                 }
-                _syncState.value = if (watchlistRepository.hasPendingSync()) {
-                    SyncState.PENDING
+                if (watchlistRepository.hasPendingSync()) {
+                    // Changed while uploading. That change has its own upload waiting.
+                    _syncState.value = SyncState.PENDING
                 } else {
-                    SyncState.SYNCED
+                    _syncState.value = SyncState.SYNCED
                 }
                 UploadOutcome.SUCCESS
             },

@@ -12,13 +12,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -185,6 +188,9 @@ fun ImportListBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                // Moves above the keyboard, and scrolls on small phones, so the button is always in reach
+                .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 10.dp)
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -233,7 +239,7 @@ fun ImportListBottomSheet(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("import_source_${tab.name.lowercase()}"),
                         shape = RoundedCornerShape(14.dp),
-                        color = if (selected) colors.invertedSurface else colors.background,
+                        color = if (selected) colors.primary else colors.background,
                         border = BorderStroke(2.dp, colors.cardBorder)
                     ) {
                         Box(
@@ -243,7 +249,7 @@ fun ImportListBottomSheet(
                             Text(
                                 text = tab.label,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) colors.onInvertedSurface else colors.text
+                                color = if (selected) colors.onPrimary else colors.text
                             )
                         }
                     }

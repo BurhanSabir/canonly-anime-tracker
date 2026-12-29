@@ -51,8 +51,10 @@ import com.canonly.app.data.watchlist.resolveAniListIdOrNull
 import com.canonly.app.data.watchlist.toAccentColor
 import com.canonly.app.data.watchlist.toWatchlistAnime
 import com.canonly.app.data.watchlist.toWatchlistTarget
+import com.canonly.app.data.watchlist.upToTotal
 import com.canonly.app.model.AiringDay
 import com.canonly.app.model.AiringEntry
+import com.canonly.app.model.AiringPick
 import com.canonly.app.model.Anime
 import com.canonly.app.model.AppPreferences
 import com.canonly.app.model.BotAnimeCard
@@ -157,7 +159,9 @@ data class HomeUiState(
     val becauseFinishedTitle: String? = null,
     val becauseFinishedItems: List<RecommendedAnimeItem> = emptyList(),
     val isBecauseFinishedLoading: Boolean = false,
-    val airingPreviewDays: List<AiringDay> = emptyList(),
+    /** Well-known shows for the front page while there is nothing to continue. */
+    val discoverShows: List<Anime> = emptyList(),
+    val airingPicks: List<AiringPick> = emptyList(),
     val isAiringPreviewLoading: Boolean = false,
     val skippableEpisodeCount: Int = 0,
     val skippableHours: Int = 0,
@@ -175,23 +179,35 @@ private fun Anime.withAirTime(airTimes: Map<Pair<Int, Int>, Long>): Anime {
 }
 
 /**
- * Home shows only days that have episodes, with the user's own shows first on each day.
+ * The few episodes worth a place on Home: the user's own shows first, then the best known ones.
+ * More than a hundred shows air in a week, so a full list belongs in the calendar.
  */
-internal fun homeAiringPreview(
+internal fun homeAiringPicks(
     days: List<AiringDay>,
-    entries: List<ListEntryEntity>
-): List<AiringDay> {
+    entries: List<ListEntryEntity>,
+    nowSeconds: Long = System.currentTimeMillis() / 1_000L,
+    limit: Int = 10
+): List<AiringPick> {
     val myShowIds = entries
         .filter {
             !it.isDeleted &&
                 (it.watchStatus == WatchStatus.WATCHING || it.watchStatus == WatchStatus.PLAN_TO_WATCH)
         }
         .mapTo(HashSet()) { it.anilistId }
-    return days
-        .filter { it.entries.isNotEmpty() }
-        .map { day ->
-            day.copy(entries = day.entries.sortedByDescending { it.anilistId in myShowIds })
+    val upcoming = days
+        .flatMap { day ->
+            day.entries.map { entry ->
+                val dayName = day.shortDay.lowercase().replaceFirstChar { it.uppercase() }
+                AiringPick(entry, listOf(dayName, entry.airTimeLabel).filter { it.isNotBlank() }.joinToString(" "))
+            }
         }
+        .filter { pick -> pick.entry.airingAtSeconds.let { it == null || it > nowSeconds } }
+        .distinctBy { it.entry.anilistId ?: it.entry.id }
+    val (mine, others) = upcoming.partition { it.entry.anilistId in myShowIds }
+    val wellKnown = others.sortedByDescending { it.entry.popularity }
+        .take((limit - mine.size).coerceAtLeast(0))
+        .sortedBy { it.entry.airingAtSeconds ?: 0L }
+    return mine.take(limit) + wellKnown
 }
 
 class HomeViewModel(
@@ -360,7 +376,7 @@ class HomeViewModel(
         } else {
             safeAiring
         }
-        val previewDays = homeAiringPreview(airingDays, entries)
+        val airingPicks = homeAiringPicks(airingDays, entries)
 
         val activeSheet = sheetTarget?.let { target ->
             WatchlistSheetState(
@@ -404,8 +420,16 @@ class HomeViewModel(
             becauseFinishedTitle = recData.becauseFinished.seedTitle,
             becauseFinishedItems = recData.becauseFinished.items,
             isBecauseFinishedLoading = recData.becauseFinished.isLoading,
-            airingPreviewDays = previewDays,
-            isAiringPreviewLoading = liveAiring?.isLoading == true && previewDays.isEmpty(),
+            discoverShows = if (isNewUserForSuggestions) {
+                recData.discovery.starterShows
+            } else {
+                recData.forYou.take(DISCOVER_DECK_SIZE).map { it.anime }
+            }.map { show ->
+                val guide = sampleByAniId[show.anilistId]?.episodes.orEmpty()
+                if (guide.isEmpty()) show else show.copy(episodes = guide.upToTotal(show.knownTotalEpisodes))
+            },
+            airingPicks = airingPicks,
+            isAiringPreviewLoading = liveAiring?.isLoading == true && airingPicks.isEmpty(),
             skippableEpisodeCount = watchingAnime.sumOf { it.skippableCount },
             skippableHours = watchingAnime.sumOf { it.hoursSaved },
             preferences = prefs,
@@ -665,6 +689,7 @@ class HomeViewModel(
     private companion object {
         const val WATCHING_CHECK_INTERVAL_MS = 30L * 60L * 1_000L
         const val MAX_GUIDES_TO_LOAD = 20
+        const val DISCOVER_DECK_SIZE = 8
     }
 }
 
@@ -946,7 +971,7 @@ class SearchViewModel(
 }
 
 // ============================================================================
-// CALENDAR VIEWMODEL (Real 7-Day AniList Airing + Local Notifications)
+// CALENDAR VIEWMODEL (AniList airing for up to four weeks + Local Notifications)
 // ============================================================================
 
 data class CalendarUiState(
@@ -957,6 +982,8 @@ data class CalendarUiState(
     val dateRangeLabel: String = "",
     val totalEntriesInFilter: Int = 0,
     val isLoading: Boolean = true,
+    val isLoadingMoreDays: Boolean = false,
+    val canLoadMoreDays: Boolean = false,
     val errorMessage: String? = null,
     val notificationsEnabled: Boolean = true,
     val isNightMode: Boolean = false
@@ -982,8 +1009,21 @@ class CalendarViewModel(
 
     fun retry(force: Boolean = true) {
         viewModelScope.launch {
-            airingScheduleRepository.refreshWeek(force = force)
+            airingScheduleRepository.loadDays(FIRST_DAYS, force = force)
         }
+    }
+
+    /** The user is near the end of the row of days: get one more week, up to four weeks. */
+    fun loadMoreDays() {
+        val state = airingScheduleRepository.state.value
+        if (state.isLoading || state.daysLoaded == 0 || state.daysLoaded >= AiringScheduleRepository.MAX_DAYS) return
+        viewModelScope.launch {
+            airingScheduleRepository.loadDays(state.daysLoaded + AiringScheduleRepository.DAYS_PER_LOAD)
+        }
+    }
+
+    private companion object {
+        const val FIRST_DAYS = 14
     }
 
     val uiState: StateFlow<CalendarUiState> = combine(
@@ -1009,12 +1049,14 @@ class CalendarViewModel(
             CalendarFilterMode.ALL_AIRING
         }
 
+        val dayCount = scheduleState.daysLoaded.coerceAtLeast(AiringScheduleRepository.DAYS_PER_LOAD)
         val days = airingScheduleRepository.buildAiringDays(
             items = scheduleState.items,
             watchlistEntries = entries,
             filterMode = activeFilter,
             mutedAnilistIds = notifPrefs.mutedAnilistIds,
-            notificationsEnabled = notifPrefs.notificationsEnabled
+            notificationsEnabled = notifPrefs.notificationsEnabled,
+            dayCount = dayCount
         )
         val currentDay = days.firstOrNull { it.id == selectedId } ?: days.firstOrNull()
         val totalEntries = days.sumOf { it.entries.size }
@@ -1024,9 +1066,11 @@ class CalendarViewModel(
             selectedDayId = currentDay?.id ?: selectedId,
             selectedDay = currentDay,
             filterMode = activeFilter,
-            dateRangeLabel = airingScheduleRepository.formatDateRangeLabel(),
+            dateRangeLabel = airingScheduleRepository.formatDateRangeLabel(dayCount),
             totalEntriesInFilter = totalEntries,
             isLoading = scheduleState.isLoading && scheduleState.items.isEmpty(),
+            isLoadingMoreDays = scheduleState.isLoading && scheduleState.items.isNotEmpty(),
+            canLoadMoreDays = scheduleState.daysLoaded in 1 until AiringScheduleRepository.MAX_DAYS,
             errorMessage = if (scheduleState.items.isEmpty()) scheduleState.errorMessage else null,
             notificationsEnabled = notifPrefs.notificationsEnabled,
             isNightMode = prefs.isNightMode
@@ -1885,6 +1929,10 @@ sealed interface EpisodeDisplayRow {
 }
 
 data class AnimeDetailUiState(
+    /** Plain episode list, shown while there is no filler guide. */
+    val basicEpisodes: List<Episode> = emptyList(),
+    val isGuideLoading: Boolean = false,
+    val hasGuideFailed: Boolean = false,
     val anime: Anime? = null,
     val isLoading: Boolean = true,
     val isBlocked: Boolean = false,
@@ -2113,7 +2161,7 @@ class AnimeDetailViewModel(
                 anime.episodes
             }
             val updatedEpisodes = rawGuide.map { ep ->
-                ep.copy(isWatched = ep.number in watchedSet)
+                ep.copy(title = anime.nameOf(ep), isWatched = ep.number in watchedSet)
             }
             val resolvedTotal = if (anime.totalEpisodes > 0) {
                 anime.totalEpisodes
@@ -2148,6 +2196,10 @@ class AnimeDetailViewModel(
             emptyList()
         }
 
+        val isGuideLoading = enrichedAnime != null && !enrichedAnime.hasFillerGuide &&
+            enrichedAnime.isFillerGuideEligible && !guideSnapshot.hasFailed &&
+            (guideSnapshot.isInitialLoading || !guideSnapshot.hasAttemptedFetch) && episodeGuideRepository != null
+
         val activeSheet = dialogs.sheetTarget?.let { target ->
             WatchlistSheetState(
                 target = target,
@@ -2163,6 +2215,9 @@ class AnimeDetailViewModel(
         }
 
         AnimeDetailUiState(
+            basicEpisodes = enrichedAnime?.basicEpisodeList(watchedSet).orEmpty(),
+            isGuideLoading = isGuideLoading,
+            hasGuideFailed = guideSnapshot.hasFailed,
             anime = enrichedAnime,
             isLoading = loading && !effectiveBlocked,
             isBlocked = effectiveBlocked,
@@ -2236,6 +2291,45 @@ class AnimeDetailViewModel(
         return rows
     }
 
+    /** Names the episodes, but knows nothing about filler. Used while there is no guide. */
+    private fun Anime.basicEpisodeList(watched: Set<Int>): List<Episode> {
+        if (hasFillerGuide || format.equals("Movie", ignoreCase = true)) return emptyList()
+        val last = maxAiredEpisode ?: episodeNames.keys.maxOrNull() ?: return emptyList()
+        if (last <= 1 || last > MAX_BASIC_EPISODES) return emptyList()
+        return (1..last).map { number ->
+            Episode(
+                number = number,
+                title = episodeNames[number] ?: "Episode $number",
+                durationMinutes = episodeDurationMinutes ?: 23,
+                type = EpisodeType.CANON,
+                isWatched = number in watched || number <= currentEpisode
+            )
+        }
+    }
+
+    private fun Anime.nameOf(episode: Episode): String =
+        if (AniListTextUtils.isEpisodeNumberOnly(episode.title)) {
+            episodeNames[episode.number] ?: "Episode ${episode.number}"
+        } else {
+            episode.title
+        }
+
+    fun retryGuide() {
+        val anime = uiState.value.anime ?: return
+        val id = anime.resolveAniListIdOrNull() ?: return
+        episodeGuideRepository?.requestGuideLoadAsync(
+            anilistId = id,
+            malId = anime.malId,
+            format = anime.format,
+            knownTotalEpisodes = anime.knownTotalEpisodes,
+            durationMinutes = anime.episodeDurationMinutes
+        )
+    }
+
+    private companion object {
+        const val MAX_BASIC_EPISODES = 2_000
+    }
+
     fun setStoryOnly(isStoryOnly: Boolean) {
         storyOnlyChoiceFlow.value = isStoryOnly
         expandedBlocksFlow.value = emptySet()
@@ -2243,7 +2337,8 @@ class AnimeDetailViewModel(
 
     fun onEpisodeClicked(episodeNumber: Int) {
         val anime = uiState.value.anime ?: return
-        val episode = anime.episodes.firstOrNull { it.number == episodeNumber }
+        val episode = anime.episodes.ifEmpty { uiState.value.basicEpisodes }
+            .firstOrNull { it.number == episodeNumber }
         if (episode?.isWatched == true) {
             pendingUnmarkFromFlow.value = episodeNumber
         } else {

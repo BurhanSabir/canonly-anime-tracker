@@ -229,6 +229,7 @@ fun CanonlyApp(
                     onOpenForYou = {
                         navController.navigate(CanonlyRoutes.FOR_YOU)
                     },
+                    onOpenImport = { navigateToTab(CanonlyRoutes.PROFILE) },
                     onMarkNextWatched = vm::markNextEpisodeWatched,
                     onOfferCompletion = vm::offerCompletion,
                     onUndoProgress = vm::undoProgress,
@@ -335,6 +336,7 @@ fun CanonlyApp(
                     events = vm.events,
                     onSelectDay = vm::selectDay,
                     onSelectFilterMode = vm::selectFilterMode,
+                    onLoadMoreDays = vm::loadMoreDays,
                     onToggleBell = vm::toggleBellForEntry,
                     onEnableBell = vm::enableBellForEntry,
                     onPermissionDenied = vm::onNotificationPermissionDenied,
@@ -456,6 +458,7 @@ fun CanonlyApp(
                     onSaveQuickRating = vm::saveQuickRating,
                     onSkipQuickRating = vm::skipQuickRating,
                     onSetStoryOnly = vm::setStoryOnly,
+                    onRetryGuide = vm::retryGuide,
                     onToggleBlockExpanded = vm::toggleBlockExpanded,
                     onOpenStatusSheet = vm::openStatusSheet,
                     onSaveWatchlistSheet = vm::saveWatchlistSheet,
@@ -553,7 +556,7 @@ private fun CanonlyBottomNavigationBar(
                     Icon(
                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                         contentDescription = null,
-                        tint = if (selected) colors.text else colors.mutedText,
+                        tint = if (selected) colors.primary else colors.mutedText,
                         modifier = Modifier.size(24.dp)
                     )
                     Spacer(modifier = Modifier.height(2.dp))

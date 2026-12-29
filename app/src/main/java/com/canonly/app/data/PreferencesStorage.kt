@@ -30,7 +30,8 @@ class DataStorePreferencesStore(
     private object Keys {
         val IS_NIGHT_MODE = booleanPreferencesKey("is_night_mode")
         val SKIP_FILLER_ENABLED = booleanPreferencesKey("skip_filler_enabled")
-        val HIDE_EPISODE_TITLES = booleanPreferencesKey("hide_episode_titles")
+        val HIDE_EPISODE_TITLES = booleanPreferencesKey("hide_names_of_episodes")
+        // "hide_episode_titles" is the old key. It was on by default and is no longer read.
     }
 
     override val preferencesFlow: Flow<AppPreferences> =
@@ -44,7 +45,7 @@ class DataStorePreferencesStore(
                 // Until the user picks a theme, follow the phone.
                 isNightMode = prefs[Keys.IS_NIGHT_MODE] ?: isPhoneInNightMode(),
                 skipFillerEnabled = prefs[Keys.SKIP_FILLER_ENABLED] ?: true,
-                hideEpisodeTitles = prefs[Keys.HIDE_EPISODE_TITLES] ?: true
+                hideEpisodeTitles = prefs[Keys.HIDE_EPISODE_TITLES] ?: false
             )
         }
 

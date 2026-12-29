@@ -306,7 +306,8 @@ class AniListRepository(
                 )
             } ?: sample.nextAiringEpisode,
             hasSampleFillerGuide = sample.isCoreCatalog,
-            contentWarnings = ContentWarningsExtractor.extract(dto.tags).ifEmpty { sample.contentWarnings }
+            contentWarnings = ContentWarningsExtractor.extract(dto.tags).ifEmpty { sample.contentWarnings },
+            episodeNames = episodeNames(dto)
         )
     }
 
@@ -356,8 +357,18 @@ class AniListRepository(
             },
             hasSampleFillerGuide = false,
             knownTotalEpisodes = dto.episodes,
-            contentWarnings = ContentWarningsExtractor.extract(dto.tags)
+            contentWarnings = ContentWarningsExtractor.extract(dto.tags),
+            episodeNames = episodeNames(dto)
         )
+    }
+
+    private fun episodeNames(dto: AniListMediaDto): Map<Int, String> =
+        AniListTextUtils.episodeNames(dto.streamingEpisodes.orEmpty().map { it.title }, dto.episodes)
+
+    /** Lets a show page open at once with the cover and name that a list already showed. */
+    override fun rememberSummaries(media: Collection<AniListMediaDto>) {
+        val allowed = media.filter { contentFilter.isAllowed(it) }
+        summaryDtoCache.update { current -> allowed.associateBy { it.id } + current }
     }
 
     override fun toggleNightMode() = sampleRepository.toggleNightMode()

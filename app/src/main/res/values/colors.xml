@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- The first frame, before Compose draws. Same as the page colour of each theme. -->
-    <color name="canonly_page">#FFFFFF</color>
+    <color name="canonly_page">#ECEEF2</color>
     <color name="canonly_splash">#0B0B0D</color>
 </resources>

@@ -71,7 +71,6 @@ import com.canonly.app.R
 import com.canonly.app.data.sync.AuthUser
 import com.canonly.app.data.sync.SyncState
 import com.canonly.app.notifications.CanonlyNotifier
-import com.canonly.app.ui.components.CanonlyLogoBadge
 import com.canonly.app.ui.components.ConfirmDeleteAccountDialog
 import com.canonly.app.ui.components.ConfirmSignOutUnsyncedDialog
 import com.canonly.app.ui.components.DayNightToggleButton
@@ -79,6 +78,7 @@ import com.canonly.app.ui.components.ImportListBottomSheet
 import com.canonly.app.ui.components.ImportProgressBanner
 import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaPanelCard
+import com.canonly.app.ui.components.ScreenHeader
 import com.canonly.app.ui.components.canonlySwitchColors
 import com.canonly.app.ui.theme.CanonlyTheme
 import com.canonly.app.ui.theme.DisplayFontFamily
@@ -166,56 +166,23 @@ fun ProfileScreen(
             .fillMaxSize()
             .background(colors.background)
     ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+        ScreenHeader(title = "Profile") {
+            DayNightToggleButton(
+                isNightMode = uiState.preferences.isNightMode,
+                onToggle = onToggleNightMode
+            )
+        }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = spacing.screenHorizontal,
                 end = spacing.screenHorizontal,
-                top = spacing.md,
+                top = 4.dp,
                 bottom = spacing.xxl
             ),
             verticalArrangement = Arrangement.spacedBy(spacing.sectionGap)
         ) {
-            // Header
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CanonlyLogoBadge()
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = "Profile",
-                                style = MaterialTheme.typography.headlineLarge,
-                                color = colors.text
-                            )
-                            Text(
-                                text = if (uiState.authUser != null) {
-                                    "Synced · ${uiState.authUser.email ?: "Signed in"}"
-                                } else {
-                                    "Saved on this phone only"
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.mutedText,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    DayNightToggleButton(
-                        isNightMode = uiState.preferences.isNightMode,
-                        onToggle = onToggleNightMode
-                    )
-                }
-            }
-
             // Live list import progress / summary banner
             if (uiState.importState.showBanner) {
                 item {
@@ -516,6 +483,8 @@ fun ProfileScreen(
             }
         }
 
+        }
+
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
@@ -641,8 +610,8 @@ private fun AccountSyncCard(
                         SyncState.SYNCED, SyncState.IDLE -> Icons.Rounded.CloudDone
                     }
                     val syncLabel = when (syncState) {
-                        SyncState.PENDING -> "Waiting to back up changes\u2026"
-                        SyncState.SYNCING -> "Syncing with cloud\u2026"
+                        SyncState.PENDING -> "Backing up\u2026"
+                        SyncState.SYNCING -> "Backing up\u2026"
                         SyncState.ERROR -> "Backup paused \u00B7 will retry when online"
                         SyncState.SYNCED, SyncState.IDLE -> "All changes backed up"
                     }
@@ -687,7 +656,7 @@ private fun AccountSyncCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    if (syncState == SyncState.ERROR || syncState == SyncState.PENDING) {
+                    if (syncState == SyncState.ERROR) {
                         MangaActionButton(
                             text = "Sync now",
                             onClick = onRetrySync,
@@ -734,7 +703,7 @@ private fun StatTile(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
-        color = if (inverted) colors.invertedSurface else colors.surface,
+        color = if (inverted) colors.primary else colors.surface,
         border = BorderStroke(2.dp, colors.cardBorder)
     ) {
         Column(
@@ -746,14 +715,14 @@ private fun StatTile(
                 fontFamily = DisplayFontFamily,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 22.sp,
-                color = if (inverted) colors.onInvertedSurface else colors.text,
+                color = if (inverted) colors.onPrimary else colors.text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (inverted) colors.onInvertedSurface.copy(alpha = 0.82f) else colors.mutedText,
+                color = if (inverted) colors.onPrimary else colors.mutedText,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )

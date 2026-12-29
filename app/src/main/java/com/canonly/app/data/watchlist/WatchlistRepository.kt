@@ -593,6 +593,35 @@ class WatchlistRepository(
         onLocalMutation()
     }
 
+    /**
+     * Fills in a show that was added before its details had loaded: cover, colour, name and length.
+     * Its place in the list, status and rating stay as they are.
+     */
+    suspend fun completeDetails(
+        anilistId: Int,
+        title: String,
+        coverImageUrl: String,
+        accentColor: Long,
+        totalEpisodes: Int?
+    ) {
+        val entry = dao.getEntry(anilistId)
+            ?.takeIf { !it.isDeleted && it.coverImageUrl.isNullOrBlank() } ?: return
+        val isPastTheEnd = totalEpisodes != null && entry.currentEpisode > totalEpisodes
+        dao.saveEntryAndSyncEpisodes(
+            entry = entry.copy(
+                title = title,
+                coverImageUrl = coverImageUrl,
+                accentColor = accentColor,
+                totalEpisodes = totalEpisodes,
+                currentEpisode = if (isPastTheEnd) totalEpisodes!! else entry.currentEpisode,
+                needsSync = true
+            ),
+            episodesToInsert = emptyList(),
+            deleteFromEpisode = if (isPastTheEnd) totalEpisodes!! + 1 else null
+        )
+        onLocalMutation()
+    }
+
     suspend fun hasPendingSync(): Boolean = dao.getPendingSyncCount() > 0
 
     suspend fun getPendingSyncPayloads(): List<PendingSyncPayload> {

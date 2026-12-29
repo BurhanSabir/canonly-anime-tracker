@@ -4,9 +4,7 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,9 +18,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.NotificationsOff
@@ -41,14 +41,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -65,10 +66,12 @@ import com.canonly.app.model.CalendarFilterMode
 import com.canonly.app.notifications.CanonlyNotifier
 import com.canonly.app.ui.components.ArtworkHero
 import com.canonly.app.ui.components.BigText
+import com.canonly.app.ui.components.EmptyState
 import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.MangaPanelCard
 import com.canonly.app.ui.components.RoundArtworkButton
+import com.canonly.app.ui.components.ScreenHeader
 import com.canonly.app.ui.components.bigTextSize
 import com.canonly.app.ui.components.shortCountdown
 import com.canonly.app.ui.theme.CanonlyTheme
@@ -84,6 +87,7 @@ fun CalendarScreen(
     events: Flow<String>,
     onSelectDay: (String) -> Unit,
     onSelectFilterMode: (CalendarFilterMode) -> Unit,
+    onLoadMoreDays: () -> Unit = {},
     onToggleBell: (AiringEntry) -> Unit,
     onEnableBell: (AiringEntry) -> Unit = onToggleBell,
     onPermissionDenied: () -> Unit,
@@ -139,45 +143,18 @@ fun CalendarScreen(
             .fillMaxSize()
             .background(colors.background)
     ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+        ScreenHeader(title = "Calendar", note = uiState.dateRangeLabel.takeIf { it.isNotBlank() })
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = spacing.screenHorizontal,
                 end = spacing.screenHorizontal,
-                top = spacing.md,
+                top = 4.dp,
                 bottom = spacing.xxl
             ),
-            verticalArrangement = Arrangement.spacedBy(spacing.md)
+            verticalArrangement = Arrangement.spacedBy(spacing.sm)
         ) {
-            // Header
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Calendar",
-                            style = MaterialTheme.typography.displayLarge,
-                            color = colors.text
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        val subtitlePrefix = if (uiState.filterMode == CalendarFilterMode.MY_SHOWS) {
-                            "My shows"
-                        } else {
-                            "All airing"
-                        }
-                        val rangePart = uiState.dateRangeLabel.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
-                        Text(
-                            text = "$subtitlePrefix$rangePart",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.mutedText
-                        )
-                    }
-                }
-            }
-
             // My shows / All airing Segmented Filter
             item {
                 Surface(
@@ -199,17 +176,13 @@ fun CalendarScreen(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("calendar_filter_${mode.name.lowercase()}"),
                                 shape = RoundedCornerShape(10.dp),
-                                color = when {
-                                    !selected -> Color.Transparent
-                                    colors.isNight -> colors.border
-                                    else -> colors.background
-                                }
+                                color = if (selected) colors.primary else Color.Transparent
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
                                         text = mode.label,
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = if (selected) colors.text else colors.mutedText
+                                        color = if (selected) colors.onPrimary else colors.mutedText
                                     )
                                 }
                             }
@@ -218,22 +191,10 @@ fun CalendarScreen(
                 }
             }
 
-            // 7-day Horizontal Selector
+            // Days: two weeks at first, and more when the row is scrolled to its end
             if (uiState.days.isNotEmpty()) {
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        uiState.days.forEach { day ->
-                            WeekDayChip(
-                                day = day,
-                                isSelected = day.id == uiState.selectedDayId,
-                                onClick = { onSelectDay(day.id) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
+                item(key = "days") {
+                    DayRow(uiState = uiState, onSelectDay = onSelectDay, onLoadMoreDays = onLoadMoreDays)
                 }
             }
 
@@ -316,40 +277,19 @@ fun CalendarScreen(
 
                 uiState.filterMode == CalendarFilterMode.MY_SHOWS && uiState.totalEntriesInFilter == 0 -> {
                     item {
-                        MangaPanelCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("calendar_empty_my_shows_card"),
-                            contentPadding = PaddingValues(18.dp)
+                        Box(
+                            modifier = Modifier.fillMaxWidth().fillParentMaxHeight(0.62f),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            EmptyState(
+                                icon = Icons.Rounded.CalendarMonth,
+                                title = stringResource(R.string.calendar_empty_my_shows_title),
+                                body = stringResource(R.string.calendar_empty_my_shows_body),
+                                modifier = Modifier.testTag("calendar_empty_my_shows_card")
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CalendarMonth,
-                                    contentDescription = null,
-                                    tint = colors.mutedText,
-                                    modifier = Modifier.size(32.dp)
-                                )
-                                Text(
-                                    text = stringResource(R.string.calendar_empty_my_shows_title),
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = colors.text,
-                                    textAlign = TextAlign.Center
-                                )
-                                Text(
-                                    text = stringResource(R.string.calendar_empty_my_shows_body),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.mutedText,
-                                    textAlign = TextAlign.Center
-                                )
                                 MangaActionButton(
                                     text = stringResource(R.string.calendar_switch_all_airing),
                                     onClick = { onSelectFilterMode(CalendarFilterMode.ALL_AIRING) },
-                                    containerColor = colors.primary,
-                                    contentColor = colors.onPrimary,
                                     modifier = Modifier.testTag("calendar_switch_all_airing_button")
                                 )
                             }
@@ -384,42 +324,26 @@ fun CalendarScreen(
 
                     if (selectedDay.entries.isEmpty()) {
                         item {
-                            MangaPanelCard(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("calendar_empty_day_card"),
-                                contentPadding = PaddingValues(18.dp)
+                            Box(
+                                modifier = Modifier.fillMaxWidth().fillParentMaxHeight(0.52f),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                EmptyState(
+                                    icon = Icons.Rounded.CalendarMonth,
+                                    title = "Nothing airs on this day",
+                                    body = if (uiState.filterMode == CalendarFilterMode.MY_SHOWS) {
+                                        "None of your shows have an episode on ${selectedDay.fullDay.removePrefix("Today · ")}."
+                                    } else {
+                                        null
+                                    },
+                                    modifier = Modifier.testTag("calendar_empty_day_card")
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.CalendarMonth,
-                                        contentDescription = "No airing episodes",
-                                        tint = colors.mutedText,
-                                        modifier = Modifier.size(32.dp)
-                                    )
-                                    Text(
-                                        text = "No episodes airing on ${selectedDay.fullDay}",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = colors.text,
-                                        textAlign = TextAlign.Center
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.calendar_empty_day_body),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = colors.mutedText,
-                                        textAlign = TextAlign.Center
-                                    )
                                     if (uiState.filterMode == CalendarFilterMode.MY_SHOWS) {
-                                        Spacer(modifier = Modifier.height(4.dp))
                                         MangaActionButton(
                                             text = stringResource(R.string.calendar_switch_all_airing),
                                             onClick = { onSelectFilterMode(CalendarFilterMode.ALL_AIRING) },
-                                            containerColor = colors.invertedSurface,
-                                            contentColor = colors.onInvertedSurface,
+                                            containerColor = colors.surfaceMuted,
+                                            contentColor = colors.text,
                                             modifier = Modifier.testTag("calendar_day_switch_all_button")
                                         )
                                     }
@@ -461,6 +385,7 @@ fun CalendarScreen(
                 )
             }
         }
+        }
 
         SnackbarHost(
             hostState = snackbarHostState,
@@ -483,65 +408,90 @@ fun CalendarScreen(
     }
 }
 
+/** Edge to edge, so it is clear that there are more days to the right. */
 @Composable
-private fun WeekDayChip(
-    day: AiringDay,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = CanonlyTheme.colors
-    val shape = RoundedCornerShape(12.dp)
-    val borderColor = when {
-        day.isToday && !isSelected -> colors.border
-        else -> colors.cardBorder
+private fun DayRow(uiState: CalendarUiState, onSelectDay: (String) -> Unit, onLoadMoreDays: () -> Unit) {
+    val side = CanonlyTheme.spacing.screenHorizontal
+    val listState = rememberLazyListState()
+    val dayCount = uiState.days.size
+    val isNearEnd by remember(dayCount) {
+        derivedStateOf { (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= dayCount - 2 }
     }
+    LaunchedEffect(isNearEnd, dayCount, uiState.canLoadMoreDays, uiState.isLoadingMoreDays) {
+        if (isNearEnd && uiState.canLoadMoreDays && !uiState.isLoadingMoreDays) onLoadMoreDays()
+    }
+    LazyRow(
+        state = listState,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = PaddingValues(horizontal = side),
+        modifier = Modifier
+            .layout { measurable, constraints ->
+                // The list around this has side margins. The row of days ignores them.
+                val extra = side.roundToPx() * 2
+                val placeable = measurable.measure(
+                    constraints.copy(minWidth = constraints.maxWidth + extra, maxWidth = constraints.maxWidth + extra)
+                )
+                layout(constraints.maxWidth, placeable.height) { placeable.place(-extra / 2, 0) }
+            }
+            .testTag("calendar_day_row")
+    ) {
+        items(uiState.days, key = { it.id }) { day ->
+            DayChip(day = day, isSelected = day.id == uiState.selectedDayId, onClick = { onSelectDay(day.id) })
+        }
+        if (uiState.isLoadingMoreDays) {
+            item(key = "more_days") {
+                Box(modifier = Modifier.size(width = 52.dp, height = 68.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        color = CanonlyTheme.colors.primary,
+                        strokeWidth = 2.dp
+                    )
+                }
+            }
+        }
+    }
+}
 
+@Composable
+private fun DayChip(day: AiringDay, isSelected: Boolean, onClick: () -> Unit) {
+    val colors = CanonlyTheme.colors
+    val ink = if (isSelected) colors.onPrimary else colors.text
     Surface(
         onClick = onClick,
-        modifier = modifier
+        modifier = Modifier
+            .width(52.dp)
             .defaultMinSize(minHeight = 68.dp)
             .testTag("calendar_day_${day.id}"),
-        shape = shape,
-        color = if (isSelected) colors.invertedSurface else colors.surface,
-        border = BorderStroke(2.dp, borderColor)
+        shape = RoundedCornerShape(14.dp),
+        color = if (isSelected) colors.primary else colors.surface
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 2.dp),
+            modifier = Modifier.padding(vertical = 9.dp, horizontal = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(1.dp)
         ) {
             Text(
                 text = day.shortDay.lowercase().replaceFirstChar { it.uppercase() },
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.sp),
-                color = if (isSelected) colors.onInvertedSurface else colors.text,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isSelected) ink else colors.mutedText,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                softWrap = false
             )
             Text(
                 text = day.dateNumber,
                 fontFamily = DisplayFontFamily,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 17.sp,
-                color = if (isSelected) colors.onInvertedSurface else colors.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                fontSize = 18.sp,
+                color = ink,
+                maxLines = 1
             )
-            Row(
-                modifier = Modifier.height(10.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                day.entries.take(3).forEach { entry ->
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(entry.accentColor)
-                            .border(0.8.dp, if (isSelected) colors.onInvertedSurface else colors.border, CircleShape)
-                    )
-                }
-            }
+            // How many episodes, in place of coloured dots that said nothing
+            Text(
+                text = if (day.entries.isEmpty()) "–" else day.entries.size.toString(),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                color = if (isSelected) ink else colors.mutedText,
+                maxLines = 1
+            )
         }
     }
 }
@@ -558,7 +508,7 @@ private fun NextToAirCard(
         coverImageUrl = entry.coverImageUrl,
         accentColor = entry.accentColor,
         contentDescription = "${entry.title} cover",
-        height = 270.dp,
+        height = 250.dp,
         shape = RoundedCornerShape(22.dp),
         modifier = Modifier
             .clickable(onClickLabel = "Open details", onClick = onOpenDetail)
@@ -608,6 +558,7 @@ private fun NextToAirCard(
 private fun bellDescription(entry: AiringEntry): String =
     if (entry.reminderEnabled) "Notifications active for ${entry.title}" else "Notifications muted for ${entry.title}"
 
+/** Name first, the episode under it, and the time alone on the right, so times line up. */
 @Composable
 private fun AiringEntryCard(
     entry: AiringEntry,
@@ -620,7 +571,7 @@ private fun AiringEntryCard(
             .fillMaxWidth()
             .testTag("airing_card_${entry.id}"),
         onClick = onOpenDetail,
-        contentPadding = PaddingValues(12.dp)
+        contentPadding = PaddingValues(start = 10.dp, top = 10.dp, end = if (entry.showBell) 6.dp else 14.dp, bottom = 10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -633,17 +584,14 @@ private fun AiringEntryCard(
                 accentColor = entry.accentColor,
                 contentDescription = "${entry.title} cover",
                 monogramSize = 11.sp,
-                cornerRadius = 12.dp,
-                modifier = Modifier.size(width = 58.dp, height = 74.dp)
+                cornerRadius = 10.dp,
+                modifier = Modifier.size(width = 46.dp, height = 62.dp)
             )
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                if (entry.airTimeLabel.isNotBlank()) {
-                    Text(text = entry.airTimeLabel, style = MaterialTheme.typography.titleLarge, color = colors.text)
-                }
                 Text(
                     text = entry.title,
                     style = MaterialTheme.typography.titleMedium,
@@ -662,6 +610,17 @@ private fun AiringEntryCard(
                 )
             }
 
+            if (entry.airTimeLabel.isNotBlank()) {
+                Text(
+                    text = entry.airTimeLabel,
+                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                    color = colors.primary,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+
             if (entry.showBell) {
                 Surface(
                     onClick = onToggleBell,
@@ -669,8 +628,7 @@ private fun AiringEntryCard(
                         .size(48.dp)
                         .testTag("reminder_bell_${entry.id}"),
                     shape = RoundedCornerShape(14.dp),
-                    color = if (entry.reminderEnabled) colors.primary else colors.surfaceMuted,
-                    border = BorderStroke(CanonlyTheme.spacing.borderThick, colors.cardBorder)
+                    color = Color.Transparent
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -684,7 +642,7 @@ private fun AiringEntryCard(
                             } else {
                                 "Notifications muted for ${entry.title}"
                             },
-                            tint = if (entry.reminderEnabled) colors.onPrimary else colors.text,
+                            tint = if (entry.reminderEnabled) colors.primary else colors.mutedText,
                             modifier = Modifier.size(22.dp)
                         )
                     }

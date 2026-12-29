@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.canonly.app.R
 import com.canonly.app.ui.components.MangaPanelCard
+import com.canonly.app.ui.components.ScreenHeader
 import com.canonly.app.ui.theme.CanonlyTheme
 import kotlinx.coroutines.launch
 
@@ -67,50 +69,18 @@ fun OpenSourceLicensesScreen(
             contentPadding = PaddingValues(
                 start = spacing.screenHorizontal,
                 end = spacing.screenHorizontal,
-                top = spacing.md,
+                top = 0.dp,
                 bottom = spacing.xxl
             ),
             verticalArrangement = Arrangement.spacedBy(spacing.md)
         ) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        MangaPanelCard(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("licenses_back_button"),
-                            cornerRadius = 14.dp,
-                            contentPadding = PaddingValues(0.dp),
-                            onClick = onBack
-                        ) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = stringResource(R.string.action_back),
-                                    tint = colors.text,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                        Text(
-                            text = stringResource(R.string.about_open_source_licenses),
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = colors.text
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                }
+                ScreenHeader(
+                    title = stringResource(R.string.about_open_source_licenses),
+                    onBack = onBack,
+                    backTestTag = "licenses_back_button",
+                    modifier = Modifier.offset(x = (-14).dp)
+                )
             }
 
             items(OpenSourceCatalog.libraries, key = { it.name }) { lib ->

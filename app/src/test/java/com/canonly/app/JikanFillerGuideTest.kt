@@ -486,7 +486,8 @@ class JikanFillerGuideTest {
                 val detailJob = launch { bleachDetailVm.uiState.collect {} }
                 advanceUntilIdle()
                 assertTrue(bleachDetailVm.uiState.value.anime!!.hasFillerGuide)
-                assertTrue(bleachDetailVm.uiState.value.preferences.hideEpisodeTitles)
+                assertFalse(bleachDetailVm.uiState.value.preferences.hideEpisodeTitles)
+                assertEquals("Soul Society Ep 1", bleachDetailVm.uiState.value.anime!!.episodes.first().title)
                 assertEquals(18, bleachDetailVm.uiState.value.anime!!.fillerCount)
                 assertEquals(1, bleachDetailVm.uiState.value.anime!!.recapCount)
 

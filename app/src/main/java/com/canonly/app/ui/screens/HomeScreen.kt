@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.WifiOff
@@ -63,12 +64,14 @@ import androidx.compose.ui.unit.sp
 import com.canonly.app.R
 import com.canonly.app.data.watchlist.WatchlistUndoSnapshot
 import com.canonly.app.data.watchlist.resolveAniListIdOrNull
-import com.canonly.app.model.AiringDay
+import com.canonly.app.model.AiringPick
 import com.canonly.app.model.Anime
 import com.canonly.app.model.RecommendedAnimeItem
 import com.canonly.app.model.WatchStatus
 import com.canonly.app.ui.components.ConfirmMarkCompletedDialog
 import com.canonly.app.ui.components.ConfirmRemoveFromListDialog
+import com.canonly.app.ui.components.EmptyState
+import com.canonly.app.ui.components.FloatingHomeBar
 import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.MangaPanelCard
@@ -94,6 +97,7 @@ fun HomeScreen(
     onOpenCalendar: () -> Unit,
     onOpenAnimeDetail: (String) -> Unit,
     onOpenForYou: () -> Unit = {},
+    onOpenImport: () -> Unit = {},
     onMarkNextWatched: (Anime) -> Unit,
     onOfferCompletion: (Anime) -> Unit = {},
     onUndoProgress: (WatchlistUndoSnapshot) -> Unit,
@@ -149,12 +153,14 @@ fun HomeScreen(
         (listOfNotNull(hero) + uiState.secondaryWatching)
             .sortedBy { it.nextEpisodeNumber(uiState.preferences.skipFillerEnabled) == null }
     }
+    val discover = uiState.discoverShows
+    val hasArtwork = hero != null || discover.isNotEmpty()
     val listState = rememberLazyListState()
     val artworkHeight = artworkHeight(HERO_HEIGHT)
     val heroHeightPx = with(LocalDensity.current) { artworkHeight.toPx() }
-    val isOverArtwork by remember(hero != null, heroHeightPx) {
+    val isOverArtwork by remember(hasArtwork, heroHeightPx) {
         derivedStateOf {
-            hero != null && listState.firstVisibleItemIndex == 0 &&
+            hasArtwork && listState.firstVisibleItemIndex == 0 &&
                 listState.firstVisibleItemScrollOffset < heroHeightPx * 0.8f
         }
     }
@@ -180,55 +186,61 @@ fun HomeScreen(
                         shows = watching,
                         skipFiller = uiState.preferences.skipFillerEnabled,
                         height = artworkHeight,
-                        onOpenSearch = onOpenSearch,
                         onOpenDetail = { onOpenAnimeDetail(it.id) },
                         onMarkWatched = onMarkNextWatched,
                         onOfferCompletion = onOfferCompletion
                     )
                 }
+            } else if (discover.isNotEmpty()) {
+                item(key = "discover") {
+                    DiscoverDeck(
+                        shows = discover,
+                        label = when {
+                            uiState.isListEmpty -> "A great first show"
+                            else -> "Your next show"
+                        },
+                        height = artworkHeight,
+                        onOpenDetail = { onOpenAnimeDetail(it.id) },
+                        onAdd = onOpenWatchlistSheet
+                    )
+                }
             } else {
-                item(key = "header") {
-                    Column(
-                        modifier = side
+                // Still loading, or no internet
+                item(key = "start") {
+                    Box(
+                        modifier = Modifier
+                            .fillParentMaxHeight(0.72f)
+                            .fillMaxWidth()
                             .statusBarsPadding()
-                            .padding(top = spacing.md),
-                        verticalArrangement = Arrangement.spacedBy(20.dp)
+                            .padding(top = 64.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "Canonly",
-                                style = MaterialTheme.typography.headlineLarge,
-                                color = colors.text,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Surface(
-                                onClick = onOpenSearch,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("home_search_button"),
-                                shape = CircleShape,
-                                color = colors.surface
+                        if (uiState.isDiscoveryLoading || uiState.isForYouLoading) {
+                            CircularProgressIndicator(color = colors.primary, strokeWidth = 3.dp)
+                        } else {
+                            EmptyState(
+                                icon = Icons.Rounded.Search,
+                                title = if (uiState.isListEmpty) {
+                                    stringResource(R.string.your_list_is_empty)
+                                } else {
+                                    "Nothing to continue"
+                                },
+                                body = "Find a show you are watching. Canonly keeps your place and skips the filler.",
+                                modifier = Modifier.testTag("home_empty_list_card")
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Search,
-                                        contentDescription = "Search",
-                                        tint = colors.text,
-                                        modifier = Modifier.size(23.dp)
-                                    )
-                                }
+                                MangaActionButton(
+                                    text = stringResource(R.string.find_an_anime),
+                                    onClick = onOpenSearch,
+                                    modifier = Modifier.testTag("home_find_anime_button")
+                                )
                             }
                         }
-                        HomeEmptyListCard(
-                            isListCompletelyEmpty = uiState.isListEmpty,
-                            onFindAnime = onOpenSearch
-                        )
                     }
                 }
             }
 
-            // Skip filler switch
-            item {
+            // Skip filler switch: about the user's own shows, so not on an empty Home
+            if (hero != null) item {
                 Surface(
                     onClick = onToggleSkipFiller,
                     modifier = side
@@ -271,28 +283,30 @@ fun HomeScreen(
                 }
             }
 
-            // New episodes this week (hidden when there is nothing to show)
-            if (uiState.airingPreviewDays.isNotEmpty() || uiState.isAiringPreviewLoading) {
-                item {
+            if (uiState.isListEmpty) {
+                item(key = "already_watching") {
+                    AlreadyWatchingRow(onOpenSearch = onOpenSearch, onOpenImport = onOpenImport, modifier = side)
+                }
+            }
+
+            // Up to ten episodes that air soon (hidden when there is nothing to show)
+            if (uiState.airingPicks.isNotEmpty()) {
+                item(key = "airing_soon") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionHeader(
-                            title = "New this week",
+                            title = "Airing soon",
                             modifier = side,
-                            actionLabel = "See calendar",
+                            actionLabel = "Calendar",
                             actionModifier = Modifier.testTag("see_calendar_button"),
                             onAction = onOpenCalendar
                         )
-                        if (uiState.airingPreviewDays.isEmpty()) {
-                            HomeSuggestionsLoadingTile(label = "Loading new episodes...", modifier = side)
-                        } else {
-                            LazyRow(
-                                contentPadding = rowPadding,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.testTag("home_airing_week_strip")
-                            ) {
-                                items(uiState.airingPreviewDays, key = { it.id }) { day ->
-                                    AiringPreviewTile(day = day, onClick = onOpenCalendar)
-                                }
+                        LazyRow(
+                            contentPadding = rowPadding,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.testTag("home_airing_week_strip")
+                        ) {
+                            items(uiState.airingPicks, key = { it.entry.id }) { pick ->
+                                AiringPickTile(pick = pick, onClick = { onOpenAnimeDetail(pick.entry.animeId) })
                             }
                         }
                     }
@@ -312,13 +326,6 @@ fun HomeScreen(
 
             // For you, or popular shows for a new user
             if (uiState.isNewUserForSuggestions) {
-                item {
-                    RateThreeAnimeCard(
-                        onOpenSearch = onOpenSearch,
-                        modifier = side.testTag("home_rate_three_card")
-                    )
-                }
-
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionHeader(
@@ -408,6 +415,15 @@ fun HomeScreen(
                 }
             }
 
+            if (uiState.isNewUserForSuggestions && !uiState.isListEmpty) {
+                item {
+                    RateThreeAnimeCard(
+                        onOpenSearch = onOpenSearch,
+                        modifier = side.testTag("home_rate_three_card")
+                    )
+                }
+            }
+
             val finishedTitle = uiState.becauseFinishedTitle
             if (!finishedTitle.isNullOrBlank() && uiState.becauseFinishedItems.isNotEmpty()) {
                 item {
@@ -432,6 +448,14 @@ fun HomeScreen(
         }
 
         StatusBarBackdrop(visible = !isOverArtwork)
+
+        FloatingHomeBar(
+            onOpenSearch = onOpenSearch,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(start = 12.dp, end = 12.dp, top = 6.dp)
+        )
 
         SnackbarHost(
             hostState = snackbarHostState,
@@ -512,52 +536,28 @@ fun HomeScreen(
     }
 }
 
+/** Two quick ways in for someone who already watches anime. */
 @Composable
-private fun HomeEmptyListCard(
-    isListCompletelyEmpty: Boolean,
-    onFindAnime: () -> Unit
-) {
+private fun AlreadyWatchingRow(onOpenSearch: () -> Unit, onOpenImport: () -> Unit, modifier: Modifier = Modifier) {
     val colors = CanonlyTheme.colors
-    MangaPanelCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("home_empty_list_card"),
-        contentPadding = PaddingValues(18.dp)
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                text = if (isListCompletelyEmpty) {
-                    stringResource(R.string.your_list_is_empty)
-                } else {
-                    "Nothing watching right now"
-                },
-                style = MaterialTheme.typography.headlineSmall,
-                color = colors.text
-            )
-            Text(
-                text = if (isListCompletelyEmpty) {
-                    "Search AniList to add shows, skip filler automatically, and track your episodes offline."
-                } else {
-                    "Pick up a show or find a new anime on AniList to start tracking."
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.mutedText
-            )
-            MangaActionButton(
-                text = stringResource(R.string.find_an_anime),
-                onClick = onFindAnime,
-                containerColor = colors.primary,
-                contentColor = colors.onPrimary,
-                modifier = Modifier.testTag("home_find_anime_button"),
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = null,
-                        tint = colors.onPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            )
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionHeader(title = "Already watching something?", subtitle = "Canonly starts from the episode you are on")
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf(
+                Triple("Find my show", Icons.Rounded.Search, onOpenSearch),
+                Triple("Import a list", Icons.Rounded.Download, onOpenImport)
+            ).forEach { (label, icon, action) ->
+                MangaActionButton(
+                    text = label,
+                    onClick = action,
+                    containerColor = colors.surface,
+                    contentColor = colors.text,
+                    modifier = Modifier.weight(1f),
+                    leadingIcon = {
+                        Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
+                    }
+                )
+            }
         }
     }
 }
@@ -648,7 +648,7 @@ private fun HomeSyncBanner(
     }
 }
 
-private val HERO_HEIGHT = 500.dp
+private val HERO_HEIGHT = 480.dp
 private val HOME_SECTION_GAP = 28.dp
 
 @Composable
@@ -685,81 +685,43 @@ internal fun skipFillerSummary(episodes: Int, hours: Int): String = when {
 }
 
 @Composable
-private fun AiringPreviewTile(
-    day: AiringDay,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
+private fun AiringPickTile(pick: AiringPick, onClick: () -> Unit) {
     val colors = CanonlyTheme.colors
-    val isHighlighted = day.isToday
-    val cardTextColor = colors.text
-    val mutedTextColor = colors.mutedText
-
-    Surface(
-        onClick = onClick,
-        modifier = modifier
-            .width(172.dp)
-            .defaultMinSize(minHeight = 132.dp)
-            .testTag("home_airing_day_${day.id}"),
-        shape = RoundedCornerShape(14.dp),
-        color = if (isHighlighted) colors.surfaceMuted else colors.surface
+    val entry = pick.entry
+    Column(
+        modifier = Modifier
+            .width(116.dp)
+            .clickable(onClickLabel = "Open details", onClick = onClick)
+            .testTag("home_airing_${entry.id}"),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "${day.shortDay.lowercase().replaceFirstChar { it.uppercase() }} ${day.dateNumber}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = cardTextColor
-                )
-                if (day.entries.isNotEmpty()) {
-                    Text(
-                        text = "${day.entries.size} new",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = mutedTextColor
-                    )
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                day.entries.take(3).forEach { entry ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        MangaCoverArtwork(
-                            coverImageUrl = entry.coverImageUrl,
-                            monogram = entry.monogram,
-                            accentColor = entry.accentColor,
-                            contentDescription = "${entry.title} cover",
-                            monogramSize = 8.sp,
-                            cornerRadius = 6.dp,
-                            modifier = Modifier.size(width = 22.dp, height = 30.dp)
-                        )
-                        Text(
-                            text = entry.title,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cardTextColor,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-                if (day.entries.size > 3) {
-                    Text(
-                        text = "+${day.entries.size - 3} more",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = mutedTextColor
-                    )
-                }
-            }
+        MangaCoverArtwork(
+            coverImageUrl = entry.coverImageUrl,
+            monogram = entry.monogram,
+            accentColor = entry.accentColor,
+            contentDescription = "${entry.title} cover",
+            displayWidth = 116.dp,
+            monogramSize = 18.sp,
+            cornerRadius = 14.dp,
+            modifier = Modifier.size(width = 116.dp, height = 160.dp)
+        )
+        Text(
+            text = pick.whenLabel,
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+        Text(
+            text = entry.title,
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        entry.episodeNumber?.let { number ->
+            Text(text = "Episode $number", style = MaterialTheme.typography.labelSmall, color = colors.mutedText)
         }
     }
 }
