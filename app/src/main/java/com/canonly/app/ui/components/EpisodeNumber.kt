@@ -76,7 +76,7 @@ fun BigText(text: String, size: Dp, color: Color, modifier: Modifier = Modifier)
             fontWeight = FontWeight.ExtraBold,
             fontSize = fontSize,
             lineHeight = fontSize * 0.86f,
-            letterSpacing = fontSize * -0.055f,
+            letterSpacing = fontSize * -0.03f,
             lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
         ),
         color = color,
@@ -109,11 +109,11 @@ internal fun Anime.headline(skipFiller: Boolean): ShowHeadline {
             number = next,
             side = total?.let { "of $it" }.orEmpty()
         )
-        airing != null -> ShowHeadline(
+        airing != null && airing.secondsFromNow() != null -> ShowHeadline(
             label = "Episode ${airing.episode} airs in Japan in",
             text = shortCountdown(airing.secondsFromNow())
         )
-        hasUnairedEpisodes || total == null -> ShowHeadline(label = "Up to date", text = "$watchedCount", side = "watched")
+        airing != null || hasUnairedEpisodes || total == null -> ShowHeadline(label = "Up to date", text = "$watchedCount", side = "watched")
         else -> ShowHeadline(label = "All watched", text = "$total", side = if (total == 1) "episode" else "episodes")
     }
 }

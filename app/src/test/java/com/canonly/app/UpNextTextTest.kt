@@ -67,4 +67,11 @@ class UpNextTextTest {
         )
         assertTrue(storyMapParts(emptyList()).isEmpty())
     }
+
+    @Test
+    fun aRunningShowSaysHowMuchIsLeftToCatchUp() {
+        val onePiece = show(null, current = 1100, nextToAir = 1157)
+        assertEquals("56 episodes to catch up.", onePiece.upNextNote(skipFiller = true))
+        assertEquals("One more and you are up to date.", show(null, current = 1155, nextToAir = 1157).upNextNote(skipFiller = true))
+    }
 }

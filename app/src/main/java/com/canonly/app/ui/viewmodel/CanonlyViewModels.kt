@@ -1,16 +1,14 @@
 package com.canonly.app.ui.viewmodel
 
 import android.content.Context
-import com.canonly.app.analytics.CanonlyAnalytics
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import com.canonly.app.data.importing.ListImportWorker
-import java.io.File
-import java.util.UUID
 import com.canonly.app.ai.AnimeBotGateway
 import com.canonly.app.ai.AnimeBotSessionStore
 import com.canonly.app.ai.BotRemoteConfig
@@ -18,6 +16,8 @@ import com.canonly.app.ai.BotRemoteConfigProvider
 import com.canonly.app.ai.BotUsageRepository
 import com.canonly.app.ai.FirebaseAnimeBotGateway
 import com.canonly.app.ai.StaticBotRemoteConfigProvider
+import com.canonly.app.analytics.CanonlyAnalytics
+import com.canonly.app.data.AniListRepository
 import com.canonly.app.data.AnimeBlockedException
 import com.canonly.app.data.AnimeRepository
 import com.canonly.app.data.ContentFilter
@@ -26,11 +26,14 @@ import com.canonly.app.data.anilist.AiringScheduleRepository
 import com.canonly.app.data.anilist.AiringScheduleState
 import com.canonly.app.data.anilist.AniListRateLimitException
 import com.canonly.app.data.anilist.AniListSearchFilter
+import com.canonly.app.data.anilist.AniListTextUtils
 import com.canonly.app.data.anilist.BecauseFinishedState
 import com.canonly.app.data.anilist.DiscoveryState
 import com.canonly.app.data.anilist.ForYouFetchState
 import com.canonly.app.data.anilist.RecommendationEngine
 import com.canonly.app.data.anilist.RecommendationsRepository
+import com.canonly.app.data.anilist.WatchOrderRepository
+import com.canonly.app.data.importing.ListImportWorker
 import com.canonly.app.data.jikan.EpisodeGuideRepository
 import com.canonly.app.data.jikan.EpisodeGuideSnapshot
 import com.canonly.app.data.sync.AccountSyncController
@@ -57,9 +60,6 @@ import com.canonly.app.model.BotSender
 import com.canonly.app.model.CalendarFilterMode
 import com.canonly.app.model.Episode
 import com.canonly.app.model.EpisodeType
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
-import com.canonly.app.data.anilist.WatchOrderRepository
 import com.canonly.app.model.FranchiseWatchOrder
 import com.canonly.app.model.RecommendedAnimeItem
 import com.canonly.app.model.WatchOrderAlternative
@@ -72,6 +72,10 @@ import com.canonly.app.notifications.CanonlyNotifier
 import com.canonly.app.notifications.NotificationPreferences
 import com.canonly.app.notifications.NotificationPreferencesStore
 import com.canonly.app.notifications.NotificationScheduler
+import java.io.File
+import java.util.UUID
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.TimeoutCancellationException
@@ -83,11 +87,10 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import com.canonly.app.data.anilist.AniListTextUtils
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -96,8 +99,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlin.coroutines.CoroutineContext
-import kotlin.coroutines.EmptyCoroutineContext
 
 // ============================================================================
 // SHARED WATCHLIST SHEET & SNACKBAR MODELS
@@ -164,6 +165,13 @@ data class HomeUiState(
     val pendingCompletion: PendingCompletionPrompt? = null,
     val pendingRatingPrompt: PendingRatingPrompt? = null
 )
+
+private fun Anime.withAirTime(airTimes: Map<Pair<Int, Int>, Long>): Anime {
+    val airing = nextAiringEpisode ?: return this
+    val id = anilistId ?: return this
+    val airingAt = airTimes[id to airing.episode] ?: return this
+    return copy(nextAiringEpisode = airing.copy(airingAtSeconds = airingAt))
+}
 
 /**
  * Home shows only days that have episodes, with the user's own shows first on each day.
@@ -303,6 +311,10 @@ class HomeViewModel(
             anime.anilistId?.let { id -> id to anime }
         }.toMap()
 
+        // The week's schedule knows the exact time of the next episode
+        val airTimes = envData.liveAiringState?.items.orEmpty()
+            .associate { (it.anilistId to it.episodeNumber) to it.airingAtSeconds }
+
         // Room entries are ordered by updatedAt DESC -> first Watching is the most recently updated
         val watchingAnime = entries
             .filter { it.watchStatus == WatchStatus.WATCHING }
@@ -314,7 +326,7 @@ class HomeViewModel(
                     maxAiredEpisode = maxAiredMap[entry.anilistId],
                     guideEpisodes = dynamicGuide,
                     isMalGuideSource = dynamicGuide.isNotEmpty()
-                )
+                ).withAirTime(airTimes)
             }
 
         val hero = watchingAnime.firstOrNull()
@@ -473,6 +485,12 @@ class HomeViewModel(
                 }
             }
         }
+    }
+
+    /** Asks whether a show with nothing left to watch should move to Completed. */
+    fun offerCompletion(anime: Anime) {
+        val target = anime.toWatchlistTarget() ?: return
+        pendingCompletionFlow.value = PendingCompletionPrompt(anilistId = target.anilistId, title = target.title)
     }
 
     fun undoProgress(snapshot: WatchlistUndoSnapshot) {
@@ -728,7 +746,9 @@ class SearchViewModel(
                     delay(debounceMillis)
                 }
                 // Keep the old results on screen, so the list does not flash while typing
-                emit(lastResults?.copy(isRefreshing = true) ?: SearchContentState.Loading)
+                // Trending shows are not results, so they do not stay when a search starts
+                val kept = lastResults?.takeIf { !it.isTrending || trimmed.isEmpty() }
+                emit(kept?.copy(isRefreshing = true) ?: SearchContentState.Loading)
                 val result = repository.searchAnime(trimmed, chip.apiFilter)
                 lastCompletedQuery = trimmed
                 lastResults = null
@@ -1922,10 +1942,13 @@ class AnimeDetailViewModel(
     private val _events = MutableSharedFlow<ProgressSnackbarEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<ProgressSnackbarEvent> = _events.asSharedFlow()
 
+    private val localAnilistId: Int? =
+        AniListRepository.coreSampleToAniListId[animeId] ?: AniListRepository.extractAniListId(animeId)
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private val guideSnapshotFlow: Flow<EpisodeGuideSnapshot> =
         repository.observeAnime(animeId).flatMapLatest { observed ->
-            val resolvedId = observed?.resolveAniListIdOrNull()
+            val resolvedId = observed?.resolveAniListIdOrNull() ?: localAnilistId
             if (resolvedId != null && episodeGuideRepository != null) {
                 episodeGuideRepository.observeGuideSnapshot(resolvedId)
             } else {
@@ -2065,7 +2088,14 @@ class AnimeDetailViewModel(
 
         val failsFilter = observedAnime != null && !contentFilter.isAllowed(observedAnime)
         val effectiveBlocked = blocked || failsFilter
-        val baseAnime = if (effectiveBlocked) null else observedAnime
+        // A show from the user's own list opens at once, also without internet
+        val savedAnime = if (observedAnime == null) {
+            entries.firstOrNull { it.anilistId == localAnilistId && !it.isDeleted }
+                ?.toWatchlistAnime(watchedEpisodeNumbers = emptySet())
+        } else {
+            null
+        }
+        val baseAnime = if (effectiveBlocked) null else observedAnime ?: savedAnime
 
         val resolvedAniId = baseAnime?.resolveAniListIdOrNull()
         val matchedEntry = resolvedAniId?.let { id -> entries.firstOrNull { it.anilistId == id } }

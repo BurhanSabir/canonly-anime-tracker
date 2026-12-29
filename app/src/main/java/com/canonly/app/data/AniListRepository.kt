@@ -4,21 +4,22 @@ import com.canonly.app.data.anilist.AniListDataSource
 import com.canonly.app.data.anilist.AniListMediaDto
 import com.canonly.app.data.anilist.AniListSearchFilter
 import com.canonly.app.data.anilist.AniListTextUtils
-import com.canonly.app.data.watchlist.upToTotal
 import com.canonly.app.data.anilist.ContentWarningsExtractor
+import com.canonly.app.data.watchlist.upToTotal
 import com.canonly.app.model.AiringDay
 import com.canonly.app.model.Anime
 import com.canonly.app.model.AppPreferences
 import com.canonly.app.model.BotMessage
 import com.canonly.app.model.NextAiringInfo
 import com.canonly.app.model.WatchStatus
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
-import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Step 2 repository combining AniList GraphQL API (Search & Anime Detail) with
@@ -159,7 +160,10 @@ class AniListRepository(
             val fromTitle = completed
                 ?.let { remoteDataSource.searchOrTrending(it, filter) }
                 .orEmpty()
-            fromTitle.ifEmpty { searchByPartialName(query, filter) }
+            fromTitle.ifEmpty {
+                // This second service has a strict limit and can queue. Better no extra results than a long wait.
+                withTimeoutOrNull(PARTIAL_SEARCH_LIMIT_MS) { searchByPartialName(query, filter) }.orEmpty()
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
@@ -402,6 +406,7 @@ class AniListRepository(
     companion object {
         private const val ANILIST_ID_PREFIX = "anilist_"
         private const val MIN_PARTIAL_QUERY_LENGTH = 3
+        private const val PARTIAL_SEARCH_LIMIT_MS = 3_500L
         private const val DETAIL_MAX_AGE_MS = 30L * 60L * 1_000L
 
         val coreSampleToAniListId: Map<String, Int> = mapOf(

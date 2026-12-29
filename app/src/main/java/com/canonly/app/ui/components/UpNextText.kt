@@ -21,6 +21,8 @@ fun Anime.upNextNote(skipFiller: Boolean): String {
     val airing = nextAiringEpisode
     if (next == null) {
         return when {
+            airing != null && airing.secondsFromNow() == null ->
+                "You are up to date. Episode ${airing.episode} has not aired yet."
             airing != null -> {
                 val time = AniListTextUtils.formatTimeUntilAiring(airing.secondsFromNow()).lowercase().removePrefix("airing ")
                 "You are up to date. Episode ${airing.episode} airs in Japan $time."
@@ -45,7 +47,18 @@ fun Anime.upNextNote(skipFiller: Boolean): String {
         }
     }
 
-    val total = knownTotalEpisodes ?: return "$watchedCount watched so far."
+    val total = knownTotalEpisodes
+    if (total == null) {
+        // Still running, with no planned end
+        val aired = maxAiredEpisode ?: episodes.lastOrNull()?.number ?: return "$watchedCount watched so far."
+        val open = if (skipFiller && hasFillerGuide) {
+            episodes.count { it.type == EpisodeType.CANON && !it.isWatched && it.number <= aired }
+        } else {
+            aired - next + 1
+        }
+        val what = if (skipFiller && hasFillerGuide) "story episode" else "episode"
+        return if (open <= 1) "One more and you are up to date." else "$open ${what}s to catch up."
+    }
     val left = if (skipFiller && hasFillerGuide && !isGuideLoadingMore) {
         episodes.count { it.type == EpisodeType.CANON && !it.isWatched }
     } else {

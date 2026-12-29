@@ -230,6 +230,7 @@ fun CanonlyApp(
                         navController.navigate(CanonlyRoutes.FOR_YOU)
                     },
                     onMarkNextWatched = vm::markNextEpisodeWatched,
+                    onOfferCompletion = vm::offerCompletion,
                     onUndoProgress = vm::undoProgress,
                     onConfirmMarkCompleted = vm::confirmMarkCompleted,
                     onDismissMarkCompleted = vm::dismissMarkCompleted,

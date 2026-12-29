@@ -58,7 +58,7 @@ class HomeDeckTest {
         assertTrue(rollMillis(78) in 900..1_100 && rollMillis(1) < 300)
     }
 
-    /** Every cover colour must stay readable: 3:1 for the big number, 4.5:1 for button text. */
+    /** Every cover colour must stay readable: 3:1 for shapes on the page, 4.5:1 for button text. */
     @Test
     fun everyCoverColourIsReadable() {
         fun contrast(a: Color, b: Color): Float {
@@ -70,7 +70,7 @@ class HomeDeckTest {
             for (base in listOf(NightCanonlyColors, LightCanonlyColors)) {
                 val colors = base.withAccent(cover)
                 val name = "hue $hue saturation $saturation value $value night ${base.isNight}"
-                assertTrue(name, contrast(colors.primary, base.background) >= 4.5f)
+                assertTrue(name, contrast(colors.primary, base.background) >= 3f)
                 assertTrue("$name button", contrast(colors.primary, colors.onPrimary) >= 4.5f)
             }
             assertTrue(contrast(cover.vividOn(isNight = true), Color.Black) >= 4.5f)

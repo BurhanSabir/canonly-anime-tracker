@@ -493,7 +493,7 @@ private fun DetailContent(
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Text(
-                                    text = "${uiState.errorMessage}. Tap to retry.",
+                                    text = "${uiState.errorMessage.removeSuffix(". Tap to retry")}. Tap to retry.",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = colors.text,
                                     modifier = Modifier.weight(1f)

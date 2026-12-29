@@ -126,7 +126,7 @@ def type_search(query):
     sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
     sh("input keyevent --longpress " + " ".join(["67"] * 25))
     sh(f"input text '{query.replace(' ', '%s')}'")
-    time.sleep(6)
+    time.sleep(9)
     sh("input keyevent 111")  # closes the keyboard only
     time.sleep(1)
     return True
@@ -257,7 +257,9 @@ if find("Ask AnimeBot", wait=3) is not None:
 
 # The big jump over filler: Naruto from 142 to 220
 tap("My list", exact=True)
+swipe_up()
 tap("Naruto", exact=True)
+see("Story guide", wait=20, where="(Naruto from My list)")
 if tap("Watching", exact=True):
     field = next((n for n in nodes() if n.get("class") == "android.widget.EditText"), None)
     if field is not None:
@@ -272,11 +274,16 @@ if tap("Watching", exact=True):
 back()
 tap("Home", exact=True)
 time.sleep(2)
+for _ in range(4):
+    if find("Episode 142", wait=1) is not None:
+        break
+    sh("input swipe 900 900 150 900 250")
+    time.sleep(1.5)
 shot("deck_at_142")
-sh("input swipe 900 900 150 900 250")
-time.sleep(2)
-shot("deck_second_show")
 sh("input swipe 150 900 900 900 250")
+time.sleep(2)
+shot("deck_other_show")
+sh("input swipe 900 900 150 900 250")
 time.sleep(1.5)
 see("Episode 142", where="(big number)")
 node = find("Mark watched")
@@ -302,6 +309,12 @@ for tab in ("Calendar", "AnimeBot", "Profile"):
 tap("Night theme")
 time.sleep(1)
 shot("profile_day")
+tap("Calendar", exact=True)
+tap("All airing", exact=True)
+time.sleep(3)
+shot("calendar_all_airing")
+see("airs in Japan", where="(next show to air)")
+tap("My shows", exact=True)
 tap("Home", exact=True)
 time.sleep(2)
 shot("home_day")
@@ -340,9 +353,7 @@ if type_search("erased"):
     time.sleep(2)
     shot("finished_show")
     print("     on screen:", [label(n) for n in nodes() if label(n)][:40], flush=True)
-    for word in ("Mark as Completed", "Mark completed", "Yes"):
-        if tap(word, wait=2, needed=False):
-            break
+    tap("Complete", exact=True)
     time.sleep(2)
     shot("rating")
     tap("Skip", wait=3, needed=False)
@@ -377,8 +388,7 @@ for _ in range(4):
 sh(f"am force-stop {APP}")
 launch()
 tap("My list", exact=True)
-see("Naruto", where="(My list after a restart)")
-see("Episode 2 of 220", where="(progress after a restart)")
+see("Episode 220 of 220", where="(Naruto after a restart)")
 tap("Home", exact=True)
 
 # Sideways
@@ -423,6 +433,8 @@ shot("home_offline")
 tap("Details")
 time.sleep(4)
 shot("detail_offline")
+see("No internet", wait=3, where="(show page offline)")
+see("Watch order", wait=3, where="(show page offline still opens)")
 sh("svc wifi enable")
 sh("svc data enable")
 

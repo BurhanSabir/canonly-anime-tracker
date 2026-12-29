@@ -148,11 +148,11 @@ fun Color.vividOn(isNight: Boolean): Color {
         }
         return vivid
     }
-    var value = hsv[2].coerceIn(0.4f, 0.85f)
-    val saturation = hsv[1].coerceAtLeast(0.65f)
+    var value = hsv[2].coerceIn(0.5f, 0.95f)
+    val saturation = hsv[1].coerceAtLeast(0.78f)
     var deep = Color.hsv(hue, saturation, value)
-    while (deep.luminance() > 0.18f && value > 0.1f) {
-        value -= 0.04f
+    while (deep.luminance() > 0.29f && value > 0.1f) {
+        value -= 0.02f
         deep = Color.hsv(hue, saturation, value.coerceAtLeast(0f))
     }
     return deep

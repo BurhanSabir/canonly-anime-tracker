@@ -95,6 +95,7 @@ fun HomeScreen(
     onOpenAnimeDetail: (String) -> Unit,
     onOpenForYou: () -> Unit = {},
     onMarkNextWatched: (Anime) -> Unit,
+    onOfferCompletion: (Anime) -> Unit = {},
     onUndoProgress: (WatchlistUndoSnapshot) -> Unit,
     onConfirmMarkCompleted: () -> Unit,
     onDismissMarkCompleted: () -> Unit,
@@ -143,7 +144,11 @@ fun HomeScreen(
     }
 
     val hero = uiState.heroAnime
-    val watching = remember(hero, uiState.secondaryWatching) { listOfNotNull(hero) + uiState.secondaryWatching }
+    // Shows with something to watch come before those that are up to date or finished
+    val watching = remember(hero, uiState.secondaryWatching, uiState.preferences.skipFillerEnabled) {
+        (listOfNotNull(hero) + uiState.secondaryWatching)
+            .sortedBy { it.nextEpisodeNumber(uiState.preferences.skipFillerEnabled) == null }
+    }
     val listState = rememberLazyListState()
     val artworkHeight = artworkHeight(HERO_HEIGHT)
     val heroHeightPx = with(LocalDensity.current) { artworkHeight.toPx() }
@@ -177,7 +182,8 @@ fun HomeScreen(
                         height = artworkHeight,
                         onOpenSearch = onOpenSearch,
                         onOpenDetail = { onOpenAnimeDetail(it.id) },
-                        onMarkWatched = onMarkNextWatched
+                        onMarkWatched = onMarkNextWatched,
+                        onOfferCompletion = onOfferCompletion
                     )
                 }
             } else {

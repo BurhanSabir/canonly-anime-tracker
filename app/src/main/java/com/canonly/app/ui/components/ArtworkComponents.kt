@@ -87,6 +87,9 @@ fun ArtworkHero(
         }
     }
 
+    // At night the last few pixels are page colour anyway. Ending the cover just before them stops
+    // a thin line of it from showing under the fade.
+    val coverEnd = if (colors.isNight) 3.dp else 0.dp
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -96,6 +99,7 @@ fun ArtworkHero(
         Box(
             modifier = Modifier
                 .matchParentSize()
+                .padding(bottom = coverEnd)
                 .background(Brush.verticalGradient(listOf(accentColor, lerp(accentColor, Color.Black, 0.7f))))
         )
         if (url != null) {
@@ -110,6 +114,7 @@ fun ArtworkHero(
                 filterQuality = FilterQuality.High,
                 modifier = Modifier
                     .matchParentSize()
+                    .padding(bottom = coverEnd)
                     .graphicsLayer { translationX = size.width * artworkShift() }
             )
         }

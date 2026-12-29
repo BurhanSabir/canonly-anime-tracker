@@ -100,7 +100,7 @@ fun MyListScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val listState = rememberLazyGridState()
     // Shows being watched are big, because that is where the work is. The rest is a library.
-    val columns = if (uiState.selectedTab == MyListTab.WATCHING) 156.dp else 100.dp
+    val columns = if (uiState.selectedTab == MyListTab.WATCHING) 140.dp else 96.dp
 
     LaunchedEffect(events) {
         events.collectLatest { event ->
@@ -423,7 +423,6 @@ private fun MyListShowTile(
 
     Column(
         modifier = modifier
-            .clip(shape)
             .clickable(onClick = onClick)
             .testTag("my_list_show_${anime.id}")
     ) {

@@ -148,7 +148,7 @@ fun WatchlistStatusBottomSheet(
                     Text(
                         text = if (existingEntry != null) "Update My List" else "Add to My List",
                         style = MaterialTheme.typography.labelLarge,
-                        color = colors.primary
+                        color = colors.text
                     )
                     Text(
                         text = target.title,
@@ -251,7 +251,7 @@ fun WatchlistStatusBottomSheet(
                         Text(
                             text = "Max aired: Ep ${target.maxAiredEpisode}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = colors.primary
+                            color = colors.text
                         )
                     }
                 }
@@ -434,7 +434,7 @@ fun WatchlistStatusBottomSheet(
                                 Text(
                                     text = "Clear",
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = colors.primary
+                                    color = colors.text
                                 )
                             }
                         }
@@ -1175,7 +1175,7 @@ fun QuickRatingBottomSheet(
                     Text(
                         text = stringResource(R.string.quick_rating_title),
                         style = MaterialTheme.typography.labelLarge,
-                        color = colors.primary
+                        color = colors.text
                     )
                     Text(
                         text = title,

@@ -168,13 +168,16 @@ class ScreenGalleryTest {
     private fun airing(id: String, note: String, bell: Boolean) = anime(id).let {
         AiringEntry(
             id = "air_$id", animeId = id, title = it.title, monogram = it.monogram, accentColor = it.accentColor,
-            episodeNote = note, reminderEnabled = bell, anilistId = id.hashCode(), coverImageUrl = it.coverImageUrl, showBell = true
+            episodeNote = note, reminderEnabled = bell, anilistId = id.hashCode(), coverImageUrl = it.coverImageUrl, showBell = true,
+            airTimeLabel = note.substringAfter("Japan ", ""),
+            episodeNumber = note.substringAfter("Ep ").substringBefore(" ").toIntOrNull(),
+            airingAtSeconds = System.currentTimeMillis() / 1_000 + 10_260
         )
     }
 
     private val week: List<AiringDay> = listOf("TODAY", "TUE", "WED", "THU", "FRI", "SAT", "SUN").mapIndexed { i, d ->
         AiringDay(
-            id = "d$i", shortDay = d, fullDay = if (i == 0) "Today · Monday, Dec 28" else d, dateNumber = "${28 + i}",
+            id = "d$i", shortDay = d, fullDay = if (i == 0) "Today · Monday, Dec 28" else d, dateNumber = "${if (i < 4) 28 + i else i - 3}",
             isToday = i == 0,
             entries = when (i) {
                 0 -> listOf(

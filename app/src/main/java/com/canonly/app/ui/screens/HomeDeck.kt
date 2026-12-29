@@ -81,6 +81,7 @@ internal fun HomeDeck(
     onOpenSearch: () -> Unit,
     onOpenDetail: (Anime) -> Unit,
     onMarkWatched: (Anime) -> Unit,
+    onOfferCompletion: (Anime) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val ids = remember(shows) { shows.map { it.id } }
@@ -148,7 +149,8 @@ internal fun HomeDeck(
                     anime = anime,
                     skipFiller = skipFiller,
                     onOpenDetail = { onOpenDetail(anime) },
-                    onMarkWatched = { onMarkWatched(anime) }
+                    onMarkWatched = { onMarkWatched(anime) },
+                    onOfferCompletion = { onOfferCompletion(anime) }
                 )
             }
         }
@@ -252,10 +254,12 @@ private fun DeckControls(
     anime: Anime,
     skipFiller: Boolean,
     onOpenDetail: () -> Unit,
-    onMarkWatched: () -> Unit
+    onMarkWatched: () -> Unit,
+    onOfferCompletion: () -> Unit
 ) {
     val colors = CanonlyTheme.colors
     val next = anime.nextEpisodeNumber(skipFiller)
+    val isFinished = next == null && !anime.hasUnairedEpisodes && anime.knownTotalEpisodes != null
     Column(
         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = if (colors.isNight) 4.dp else 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -291,13 +295,21 @@ private fun DeckControls(
                         )
                     }
                 )
+            } else if (isFinished) {
+                MangaActionButton(
+                    text = "Move to Completed",
+                    onClick = onOfferCompletion,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("hero_complete_button")
+                )
             }
             MangaActionButton(
                 text = "Details",
                 onClick = onOpenDetail,
                 containerColor = colors.surfaceMuted,
                 contentColor = colors.text,
-                modifier = (if (next == null) Modifier.weight(1f) else Modifier).testTag("hero_details_button")
+                modifier = (if (next == null && !isFinished) Modifier.weight(1f) else Modifier).testTag("hero_details_button")
             )
         }
     }
