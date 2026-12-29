@@ -386,6 +386,7 @@ class AniListRemoteDataSource(
         put("perPage", 25)
         if (cleanQuery.isNotEmpty()) {
             put("search", cleanQuery)
+            put("sort", buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive("SEARCH_MATCH")) })
         } else {
             put("sort", buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive("TRENDING_DESC")) })
         }

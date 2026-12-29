@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -76,6 +78,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -90,7 +93,9 @@ import com.canonly.app.model.EpisodeType
 import com.canonly.app.model.RecommendedAnimeItem
 import com.canonly.app.model.WatchStatus
 import com.canonly.app.notifications.CanonlyNotifier
+import com.canonly.app.ui.components.ARTWORK_TOP_BAR_HEIGHT
 import com.canonly.app.ui.components.ArtworkHero
+import com.canonly.app.ui.components.ArtworkTopBar
 import com.canonly.app.ui.components.ConfirmMarkCompletedDialog
 import com.canonly.app.ui.components.ConfirmMarkRangeDialog
 import com.canonly.app.ui.components.ConfirmRemoveFromListDialog
@@ -104,7 +109,6 @@ import com.canonly.app.ui.components.QuickRatingBottomSheet
 import com.canonly.app.ui.components.ReportMistakeDialog
 import com.canonly.app.ui.components.RoundArtworkButton
 import com.canonly.app.ui.components.SectionHeader
-import com.canonly.app.ui.components.StatusBarBackdrop
 import com.canonly.app.ui.components.WatchlistStatusBottomSheet
 import com.canonly.app.ui.components.artworkHeight
 import com.canonly.app.ui.components.buildReportMistakeIntent
@@ -432,9 +436,13 @@ private fun DetailContent(
     val nextEpisode = anime.nextEpisodeNumber(uiState.preferences.skipFillerEnabled)
     val artworkHeight = artworkHeight(DETAIL_HERO_HEIGHT)
     val heroHeightPx = with(LocalDensity.current) { artworkHeight.toPx() }
-    val isOverArtwork by remember(heroHeightPx) {
+    val topBarPx = WindowInsets.statusBars.getTop(LocalDensity.current) +
+        with(LocalDensity.current) { ARTWORK_TOP_BAR_HEIGHT.roundToPx() }
+    // The plain bar takes over just before the buttons under the artwork reach it
+    val isOverArtwork by remember(heroHeightPx, topBarPx) {
         derivedStateOf {
-            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < heroHeightPx * 0.8f
+            listState.firstVisibleItemIndex == 0 &&
+                listState.firstVisibleItemScrollOffset < (heroHeightPx - topBarPx).coerceAtLeast(1f)
         }
     }
     StatusBarOverArtwork(isOverArtwork)
@@ -559,7 +567,7 @@ private fun DetailContent(
                             onShowFillerGuide = onShowFillerGuide,
                             onOpenReportMistake = onOpenReportMistake,
                             onJumpToUpNext = if (upNextRowIndex > 4) {
-                                { scope.launch { listState.animateScrollToItem(upNextRowIndex + 1) } }
+                                { scope.launch { listState.animateScrollToItem(upNextRowIndex + ROWS_BEFORE_EPISODES, -topBarPx) } }
                             } else {
                                 null
                             }
@@ -678,31 +686,32 @@ private fun DetailContent(
             }
         }
 
-        StatusBarBackdrop(visible = !isOverArtwork)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            RoundArtworkButton(
-                icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = "Back",
-                onClick = onBack,
-                modifier = Modifier.testTag("detail_back_button")
-            )
-            val isWatching = anime.watchStatus == WatchStatus.WATCHING
-            if (isWatching || anime.nextAiringEpisode != null) {
-                val bellActive = uiState.notificationsEnabled && isWatching && !uiState.isNotificationMuted
+        ArtworkTopBar(
+            title = anime.title,
+            isOverArtwork = isOverArtwork,
+            leading = {
                 RoundArtworkButton(
-                    icon = if (bellActive) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsOff,
-                    contentDescription = if (bellActive) "Mute episode notifications" else "Enable episode notifications",
-                    onClick = handleBellTap,
-                    modifier = Modifier.testTag("detail_notification_bell")
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    onClick = onBack,
+                    modifier = Modifier.testTag("detail_back_button"),
+                    isOverArtwork = isOverArtwork
                 )
+            },
+            trailing = {
+                val isWatching = anime.watchStatus == WatchStatus.WATCHING
+                if (isWatching || anime.nextAiringEpisode != null) {
+                    val bellActive = uiState.notificationsEnabled && isWatching && !uiState.isNotificationMuted
+                    RoundArtworkButton(
+                        icon = if (bellActive) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsOff,
+                        contentDescription = if (bellActive) "Mute episode notifications" else "Enable episode notifications",
+                        onClick = handleBellTap,
+                        modifier = Modifier.testTag("detail_notification_bell"),
+                        isOverArtwork = isOverArtwork
+                    )
+                }
             }
-        }
+        )
 
         SnackbarHost(
             hostState = snackbarHostState,
@@ -1009,6 +1018,9 @@ private fun DetailBackButton(onBack: () -> Unit) {
 
 private val DETAIL_HERO_HEIGHT = 400.dp
 
+// The artwork and the page body come before the first episode
+private const val ROWS_BEFORE_EPISODES = 2
+
 /** "2011, TV, 148 episodes, 84% score" */
 internal fun detailFacts(anime: Anime): String = listOfNotNull(
     anime.seasonLabel?.takeIf { it.isNotBlank() } ?: anime.year.takeIf { it > 0 }?.toString() ?: "Date not known",
@@ -1048,7 +1060,7 @@ private fun DetailHeader(
                 val titleSize = posterTitleSize(anime.title, TITLE_WIDTH, largest = 42f, LocalDensity.current.fontScale)
                 Text(
                     text = anime.title,
-                    style = MaterialTheme.typography.displayLarge,
+                    style = MaterialTheme.typography.displayLarge.copy(lineBreak = LineBreak.Heading),
                     fontSize = titleSize,
                     letterSpacing = titleSize * -0.03f,
                     lineHeight = titleSize * 1.08f,

@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -655,7 +656,7 @@ private fun WatchOrderHeader(
             val titleSize = posterTitleSize(title, 320.dp, largest = 34f, LocalDensity.current.fontScale)
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineLarge,
+                style = MaterialTheme.typography.headlineLarge.copy(lineBreak = LineBreak.Heading),
                 fontSize = titleSize,
                 letterSpacing = titleSize * -0.03f,
                 lineHeight = titleSize * 1.1f,

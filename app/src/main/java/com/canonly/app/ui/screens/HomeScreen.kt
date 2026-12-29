@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -788,7 +789,7 @@ private fun HomeHero(
                 val titleSize = posterTitleSize(anime.title, HERO_TITLE_WIDTH, largest = 46f, LocalDensity.current.fontScale)
                 Text(
                     text = anime.title,
-                    style = MaterialTheme.typography.displayLarge,
+                    style = MaterialTheme.typography.displayLarge.copy(lineBreak = LineBreak.Heading),
                     fontSize = titleSize,
                     letterSpacing = titleSize * -0.03f,
                     lineHeight = titleSize * 1.06f,
@@ -804,7 +805,7 @@ private fun HomeHero(
             }
         }
         Column(
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = if (colors.isNight) 0.dp else 16.dp),
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = if (colors.isNight) 4.dp else 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             ProgressLine(progress = anime.watchPosition(skipFillerEnabled))

@@ -72,4 +72,14 @@ class PartialNameSearchTest {
         assertEquals("Attack on Titan", SearchTitleHints.complete("tita"))
         assertNull(SearchTitleHints.complete("qzx"))
     }
+
+    @Test
+    fun theShowWithExactlyThatNameComesFirst() {
+        val found = listOf("Attack on Titan Season 2", "Attack on Titan: No Regrets", "Attack on Titan", "Titan")
+        assertEquals(
+            listOf("Attack on Titan", "Attack on Titan Season 2", "Attack on Titan: No Regrets", "Titan"),
+            SearchTitleHints.exactTitlesFirst(" attack ON titan", found) { listOf(it) }
+        )
+        assertEquals(found, SearchTitleHints.exactTitlesFirst("", found) { listOf(it) })
+    }
 }

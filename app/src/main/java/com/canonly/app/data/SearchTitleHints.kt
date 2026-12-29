@@ -53,6 +53,14 @@ internal object SearchTitleHints {
         return typed.isNotEmpty() && " ${normalize(title)}".contains(" $typed")
     }
 
+    /** Moves results whose full name is exactly what was typed to the top. The rest keep their order. */
+    fun <T> exactTitlesFirst(query: String, items: List<T>, titlesOf: (T) -> List<String>): List<T> {
+        val typed = normalize(query)
+        if (typed.isEmpty()) return items
+        val (exact, others) = items.partition { item -> titlesOf(item).any { normalize(it) == typed } }
+        return exact + others
+    }
+
     internal fun normalize(text: String): String =
         text.lowercase()
             .replace(Regex("[^\\p{L}\\p{N}]+"), " ")

@@ -2,6 +2,7 @@ package com.canonly.app.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.CircleShape
@@ -30,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -72,6 +75,7 @@ fun ArtworkHero(
                 0.28f to end.copy(alpha = 0f),
                 0.55f to end.copy(alpha = 0.45f),
                 0.78f to end.copy(alpha = 0.86f),
+                0.97f to end,
                 1f to end
             )
         } else {
@@ -87,6 +91,7 @@ fun ArtworkHero(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = height)
+            .clipToBounds() // Without this the cover can show as a thin line under the fade
     ) {
         Box(
             modifier = Modifier
@@ -137,25 +142,66 @@ fun StatusBarBackdrop(visible: Boolean, modifier: Modifier = Modifier) {
     )
 }
 
-/** Round, dark, see-through button that sits on artwork. */
+/** Height of [ArtworkTopBar] without the status bar. */
+val ARTWORK_TOP_BAR_HEIGHT = 64.dp
+
+/**
+ * Buttons that stay at the top of a page with artwork. On the artwork they float. Once it has
+ * scrolled away they sit on a plain bar with the [title], so they never cover the page's own buttons.
+ */
+@Composable
+fun ArtworkTopBar(
+    title: String,
+    isOverArtwork: Boolean,
+    modifier: Modifier = Modifier,
+    leading: @Composable () -> Unit,
+    trailing: @Composable () -> Unit = {}
+) {
+    val colors = CanonlyTheme.colors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(if (isOverArtwork) Color.Transparent else colors.background)
+            .statusBarsPadding()
+            .height(ARTWORK_TOP_BAR_HEIGHT)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        leading()
+        Text(
+            text = if (isOverArtwork) "" else title,
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        trailing()
+    }
+}
+
+/** Round button: dark and see-through on artwork, plain on the page. */
 @Composable
 fun RoundArtworkButton(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isOverArtwork: Boolean = true
 ) {
+    val colors = CanonlyTheme.colors
     Surface(
         onClick = onClick,
         modifier = modifier.size(48.dp),
         shape = CircleShape,
-        color = Color(0x9E141416)
+        color = if (isOverArtwork) Color(0x9E141416) else colors.surface
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = Color.White,
+                tint = if (isOverArtwork) Color.White else colors.text,
                 modifier = Modifier.size(23.dp)
             )
         }

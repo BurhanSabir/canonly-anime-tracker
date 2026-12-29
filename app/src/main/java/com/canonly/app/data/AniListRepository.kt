@@ -119,7 +119,9 @@ class AniListRepository(
             val directDtos = dtos.filter { dto ->
                 contentFilter.isAllowed(mapDtoToAnime(dto, WatchStatus.NONE))
             }
-            val safeDtos = withPartialNameMatches(query.trim(), filter, directDtos)
+            val safeDtos = SearchTitleHints.exactTitlesFirst(query, withPartialNameMatches(query.trim(), filter, directDtos)) { dto ->
+                listOfNotNull(dto.title?.english, dto.title?.romaji)
+            }
             searchDtoCache[normalizedKey] = safeDtos
             summaryDtoCache.update { current ->
                 current + safeDtos.associateBy { it.id }

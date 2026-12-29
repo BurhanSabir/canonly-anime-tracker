@@ -117,12 +117,11 @@ def swipe_up(times=1):
         time.sleep(1.2)
 
 
-def add(query, title, status="Watching"):
-    """Searches for a show from the search screen and adds it."""
+def type_search(query):
     field = next((n for n in nodes() if n.get("class") == "android.widget.EditText"), None)
     if field is None:
         problem("search has no text box")
-        return
+        return False
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", field.get("bounds")))
     sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
     sh("input keyevent --longpress " + " ".join(["67"] * 25))
@@ -130,6 +129,14 @@ def add(query, title, status="Watching"):
     time.sleep(6)
     sh("input keyevent 111")  # closes the keyboard only
     time.sleep(1)
+    return True
+
+
+def add(query, title, status="Watching"):
+    """Searches for a show from the search screen and adds it."""
+    if not type_search(query):
+        return
+    print("     results:", results(), flush=True)
     see(title, where=f"(search for {query})")
     shot(f"search_{query.replace(' ', '_')}")
     if tap("Add", exact=True):
@@ -139,7 +146,15 @@ def add(query, title, status="Watching"):
         time.sleep(2)
 
 
+def results():
+    """Names on the search screen, top to bottom."""
+    skip = ("Add", "In list", "Search", "All", "TV", "Movie", "Back")
+    names = [label(n) for n in nodes() if label(n).endswith(" cover")]
+    return [n.removesuffix(" cover") for n in names if n not in skip]
+
+
 sh("settings put global window_animation_scale 1")
+sh("cmd uimode night yes")  # The first start follows the phone, so this begins at night
 sh("logcat -c")
 launch()
 tap("Allow", exact=True, wait=3, needed=False)
@@ -152,6 +167,22 @@ shot("search_empty")
 add("naruto", "Naruto")
 add("one piece", "One Piece")
 add("attack on titan", "Attack on Titan")
+
+# Search quality: a half word, the exact show first, and blocked titles never shown
+type_search("narut")
+see("Naruto", where="(search for narut)")
+for query, first in (("attack on titan", "Attack on Titan"), ("bleach", "Bleach"), ("death note", "DEATH NOTE")):
+    type_search(query)
+    names = results()
+    print(f"     {query}: {names}", flush=True)
+    if not names or names[0].lower() != first.lower():
+        problem(f"search for '{query}' does not start with the show itself, but with {names[:1]}")
+for query, blocked in (("high school dxd", "dxd"), ("to love ru", "love ru"), ("prison school", "prison school")):
+    type_search(query)
+    names = results()
+    print(f"     {query}: {names}", flush=True)
+    if any(blocked in name.lower() for name in names):
+        problem(f"a blocked title is shown for '{query}'")
 back()
 if find("Continue watching", wait=6) is None:
     back()
@@ -171,6 +202,10 @@ time.sleep(1)
 tap("Mark watched")
 see("UNDO", wait=4, where="(after Mark watched)")
 shot("home_marked")
+time.sleep(5)
+tap("Mark watched")
+if tap("UNDO", wait=3):
+    see("Next is episode 2", where="(after UNDO)")
 
 # Show page of Naruto, with the real filler guide
 tap("Profile", exact=True)
@@ -219,6 +254,10 @@ back()
 if find("Ask AnimeBot", wait=3):
     back()
 
+# A tab opens its own first screen, even when a show page was left open in it
+tap("My list", exact=True)
+see("Last updated", where="(My list after AnimeBot)")
+
 # Tabs
 for tab in ("Calendar", "AnimeBot", "Profile"):
     tap(tab, exact=True)
@@ -249,6 +288,63 @@ for tab in ("My list", "Calendar"):
     tap(tab, exact=True)
     time.sleep(2)
     shot(f"tab_{tab.replace(' ', '_').lower()}_day")
+tap("Home", exact=True)
+
+# A short show from start to end: finish, rate, then remove
+tap("Home", exact=True)
+tap("Search", exact=True)
+if type_search("erased"):
+    tap("Add", exact=True)
+    tap("Watching", exact=True)
+    tap("Add to list", exact=True)
+    time.sleep(2)
+    tap("ERASED")
+    see("Mark episode 1", where="(show page of a new show)")
+    for number in range(1, 13):
+        if not tap("Mark episode", wait=8):
+            break
+    time.sleep(2)
+    shot("finished_show")
+    print("     on screen:", [label(n) for n in nodes() if label(n)][:40], flush=True)
+    for word in ("Mark as Completed", "Mark completed", "Yes"):
+        if tap(word, wait=2, needed=False):
+            break
+    time.sleep(2)
+    shot("rating")
+    tap("Skip", wait=3, needed=False)
+    time.sleep(1)
+    shot("after_finish")
+for _ in range(3):
+    if find("Profile", exact=True, wait=2):
+        break
+    back()
+
+# Other pages open and close
+tap("Profile", exact=True)
+if tap("Import my list"):
+    shot("import_sheet")
+    back()
+swipe_up(2)
+shot("profile_bottom")
+if tap("About", needed=False):
+    shot("about")
+    back()
+tap("Home", exact=True)
+if find("See all", wait=2) is None:
+    swipe_up(2)
+if tap("See all"):
+    time.sleep(3)
+    shot("for_you")
+    back()
+for _ in range(4):
+    sh("input swipe 540 700 540 1900 200")
+
+# Closed and opened again: nothing may be lost
+sh(f"am force-stop {APP}")
+launch()
+tap("My list", exact=True)
+see("Naruto", where="(My list after a restart)")
+see("of 220", where="(progress after a restart)")
 tap("Home", exact=True)
 
 # Sideways
