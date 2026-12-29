@@ -508,6 +508,10 @@ for _ in range(4):
 sh(f"am force-stop {APP}")
 launch()
 tap("My list", exact=True)
+for _ in range(20):  # The import put many shows before it
+    if find("Episode 220 of 220", wait=0) is not None:
+        break
+    swipe_up()
 see("Episode 220 of 220", where="(Naruto after a restart)")
 tap("Home", exact=True)
 

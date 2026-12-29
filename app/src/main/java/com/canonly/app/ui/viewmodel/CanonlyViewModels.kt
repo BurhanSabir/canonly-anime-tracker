@@ -2160,7 +2160,8 @@ class AnimeDetailViewModel(
             } else {
                 anime.episodes
             }
-            val updatedEpisodes = rawGuide.map { ep ->
+            // Some guides run on into later seasons that AniList lists as their own shows
+            val updatedEpisodes = rawGuide.upToTotal(anime.knownTotalEpisodes).map { ep ->
                 ep.copy(title = anime.nameOf(ep), isWatched = ep.number in watchedSet)
             }
             val resolvedTotal = if (anime.totalEpisodes > 0) {

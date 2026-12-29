@@ -161,7 +161,8 @@ fun HomeScreen(
     val isOverArtwork by remember(hasArtwork, heroHeightPx) {
         derivedStateOf {
             hasArtwork && listState.firstVisibleItemIndex == 0 &&
-                listState.firstVisibleItemScrollOffset < heroHeightPx * 0.8f
+                // The bar gets a solid ground just before the title slides under it
+                listState.firstVisibleItemScrollOffset < heroHeightPx * 0.24f
         }
     }
     StatusBarOverArtwork(isOverArtwork)
