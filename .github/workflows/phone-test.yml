@@ -17,10 +17,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { id: day34, theme: day, api: "34", gpu: swiftshader_indirect }
-          - { id: night34, theme: night, api: "34", gpu: swiftshader_indirect }
-          - { id: day31, theme: day, api: "31", gpu: swiftshader_indirect }
-          - { id: list34, theme: list, api: "34", gpu: swiftshader_indirect }
+          - { id: fix34, theme: night, api: "34", variant: fix, gpu: swiftshader_indirect }
+          - { id: fix34day, theme: day, api: "34", variant: fix, gpu: swiftshader_indirect }
+          - { id: nofq34, theme: night, api: "34", variant: nofq, gpu: swiftshader_indirect }
+          - { id: noround34, theme: night, api: "34", variant: noround, gpu: swiftshader_indirect }
+          - { id: orig35, theme: night, api: "35", variant: orig, gpu: swiftshader_indirect }
+          - { id: orig33, theme: night, api: "33", variant: orig, gpu: swiftshader_indirect }
     env:
       THEME: ${{ matrix.theme }}
     runs-on: ubuntu-latest
@@ -54,6 +56,16 @@ jobs:
           keytool -genkeypair -keystore debug.keystore -storepass android \
             -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
             -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Pick the variant
+        run: |
+          U=app/src/main/java/com/canonly/app/ui; V=.github/variants
+          if [ "${{ matrix.variant }}" != fix ]; then
+            cp $V/ArtworkComponents.kt.orig $U/components/ArtworkComponents.kt; cp $V/CalendarScreen.kt.orig $U/screens/CalendarScreen.kt
+          fi
+          if [ "${{ matrix.variant }}" = nofq ]; then sed -i 's/FilterQuality.High/FilterQuality.Low/' $U/components/ArtworkComponents.kt; fi
+          if [ "${{ matrix.variant }}" = noround ]; then sed -i 's/Box(modifier = Modifier.clip(RoundedCornerShape(22.dp)))/Box(modifier = Modifier)/' $U/screens/CalendarScreen.kt; fi
+          git diff --stat
 
       - name: Build fast APK
         run: ./gradlew :app:assembleFast --stacktrace

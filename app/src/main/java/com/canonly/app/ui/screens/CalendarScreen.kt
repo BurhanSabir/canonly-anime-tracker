@@ -554,54 +554,53 @@ private fun NextToAirCard(
     onToggleBell: () -> Unit
 ) {
     val accent = remember(entry.accentColor) { entry.accentColor.vividOn(isNight = true) }
-    Box(modifier = Modifier.clip(RoundedCornerShape(22.dp))) {
-        ArtworkHero(
-            coverImageUrl = entry.coverImageUrl,
-            accentColor = entry.accentColor,
-            contentDescription = "${entry.title} cover",
-            height = 270.dp,
+    ArtworkHero(
+        coverImageUrl = entry.coverImageUrl,
+        accentColor = entry.accentColor,
+        contentDescription = "${entry.title} cover",
+        height = 270.dp,
+        shape = RoundedCornerShape(22.dp),
+        modifier = Modifier
+            .clickable(onClickLabel = "Open details", onClick = onOpenDetail)
+            .testTag("calendar_next_card")
+    ) {
+        Column(
             modifier = Modifier
-                .clickable(onClickLabel = "Open details", onClick = onOpenDetail)
-                .testTag("calendar_next_card")
+                .align(Alignment.BottomStart)
+                .padding(start = 18.dp, end = 76.dp, top = 90.dp, bottom = 14.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 18.dp, end = 76.dp, top = 90.dp, bottom = 14.dp)
-            ) {
+            Text(
+                text = entry.title,
+                style = MaterialTheme.typography.titleLarge.copy(lineBreak = LineBreak.Heading),
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = entry.episodeNumber?.let { "Episode $it airs in Japan in" } ?: "Airs in Japan in",
+                style = MaterialTheme.typography.bodyLarge,
+                color = Color.White.copy(alpha = 0.88f)
+            )
+            val countdown = shortCountdown(secondsLeft)
+            BigText(text = countdown, size = bigTextSize(countdown, largest = 84f).dp, color = accent)
+            if (entry.airTimeLabel.isNotBlank()) {
                 Text(
-                    text = entry.title,
-                    style = MaterialTheme.typography.titleLarge.copy(lineBreak = LineBreak.Heading),
-                    color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = entry.episodeNumber?.let { "Episode $it airs in Japan in" } ?: "Airs in Japan in",
-                    style = MaterialTheme.typography.bodyLarge,
+                    text = "At ${entry.airTimeLabel} on your clock",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.88f)
                 )
-                val countdown = shortCountdown(secondsLeft)
-                BigText(text = countdown, size = bigTextSize(countdown, largest = 84f).dp, color = accent)
-                if (entry.airTimeLabel.isNotBlank()) {
-                    Text(
-                        text = "At ${entry.airTimeLabel} on your clock",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.88f)
-                    )
-                }
             }
-            if (entry.showBell) {
-                RoundArtworkButton(
-                    icon = if (entry.reminderEnabled) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsOff,
-                    contentDescription = bellDescription(entry),
-                    onClick = onToggleBell,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(12.dp)
-                        .testTag("reminder_bell_${entry.id}")
-                )
-            }
+        }
+        if (entry.showBell) {
+            RoundArtworkButton(
+                icon = if (entry.reminderEnabled) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsOff,
+                contentDescription = bellDescription(entry),
+                onClick = onToggleBell,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(12.dp)
+                    .testTag("reminder_bell_${entry.id}")
+            )
         }
     }
 }

@@ -18,8 +18,11 @@ count = 0
 
 
 def adb(*args, timeout=60):
-    done = subprocess.run(["adb", *args], capture_output=True, timeout=timeout)
-    return done.stdout
+    try:
+        return subprocess.run(["adb", *args], capture_output=True, timeout=timeout).stdout
+    except subprocess.TimeoutExpired:
+        print("TIMEOUT", args, flush=True)
+        return b""
 
 
 def sh(command, timeout=60):
