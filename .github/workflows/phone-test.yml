@@ -13,6 +13,16 @@ concurrency:
 
 jobs:
   phone:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: day34, theme: day, api: "34", gpu: swiftshader_indirect }
+          - { id: night34, theme: night, api: "34", gpu: swiftshader_indirect }
+          - { id: day31, theme: day, api: "31", gpu: swiftshader_indirect }
+          - { id: list34, theme: list, api: "34", gpu: swiftshader_indirect }
+    env:
+      THEME: ${{ matrix.theme }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -55,12 +65,12 @@ jobs:
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
-          IMAGE="system-images;android-34;google_apis;x86_64"
+          IMAGE="system-images;android-${{ matrix.api }};google_apis;x86_64"
           yes | "$SDK/sdkmanager" --install emulator platform-tools "$IMAGE" > /dev/null
           echo no | "$SDK/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_6
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim \
-            -no-snapshot -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
+            -no-snapshot -verbose -gpu ${{ matrix.gpu }} -memory 4096 > emulator.log 2>&1 &
           timeout 420 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell \
             'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' \
             || { tail -40 emulator.log; exit 1; }
@@ -69,12 +79,12 @@ jobs:
       - name: Tap through the app
         run: |
           adb install -r app/build/outputs/apk/fast/*.apk
-          python3 .github/ci/phone_test.py
+          python3 .github/ci/calendar_debug.py
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: phone-screens
+          name: phone-screens-${{ matrix.id }}
           path: |
             phone-screens
             emulator.log
@@ -85,6 +95,6 @@ jobs:
         if: always()
         run: |
           [ -d phone-screens ] || exit 0
-          cd phone-screens && git init -q -b phone-screens && git add . 
+          cd phone-screens && git init -q -b phone-debug-${{ matrix.id }} && git add . 
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Phone test of ${{ github.ref_name }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" phone-screens
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" phone-debug-${{ matrix.id }}
