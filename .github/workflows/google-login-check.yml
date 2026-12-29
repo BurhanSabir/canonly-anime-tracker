@@ -1,0 +1,26 @@
+name: Google login check
+
+# Checks the Google sign-in setup of the test build. It does not sign in.
+on:
+  push:
+    branches: ["ci/google-login-check"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the setup
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          printf '%s' "$GOOGLE_SERVICES_JSON" > "$RUNNER_TEMP/gs.json"
+          printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/key"
+          SHA1=$(keytool -list -v -keystore "$RUNNER_TEMP/key" -storepass android | sed -n 's/.*SHA1: //p' | head -1)
+          python3 .github/ci/check_google_login.py "$RUNNER_TEMP/gs.json" "$SHA1"
