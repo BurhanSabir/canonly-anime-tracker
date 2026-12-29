@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -115,6 +116,13 @@ fun ArtworkHero(
         )
         content()
     }
+}
+
+/** Artwork height for this window: [wanted], or less on a phone held sideways or a split screen. */
+@Composable
+fun artworkHeight(wanted: Dp): Dp {
+    val windowHeight = LocalConfiguration.current.screenHeightDp.dp
+    return minOf(wanted, windowHeight * 0.62f).coerceAtLeast(160.dp)
 }
 
 /** Page colour behind the status bar once the artwork has scrolled away. */

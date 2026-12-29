@@ -106,6 +106,7 @@ import com.canonly.app.ui.components.RoundArtworkButton
 import com.canonly.app.ui.components.SectionHeader
 import com.canonly.app.ui.components.StatusBarBackdrop
 import com.canonly.app.ui.components.WatchlistStatusBottomSheet
+import com.canonly.app.ui.components.artworkHeight
 import com.canonly.app.ui.components.buildReportMistakeIntent
 import com.canonly.app.ui.components.posterTitleSize
 import com.canonly.app.ui.theme.AnimeTint
@@ -429,8 +430,9 @@ private fun DetailContent(
         it is EpisodeDisplayRow.SingleEpisode && it.isUpNext
     }
     val nextEpisode = anime.nextEpisodeNumber(uiState.preferences.skipFillerEnabled)
-    val heroHeightPx = with(LocalDensity.current) { DETAIL_HERO_HEIGHT.toPx() }
-    val isOverArtwork by remember {
+    val artworkHeight = artworkHeight(DETAIL_HERO_HEIGHT)
+    val heroHeightPx = with(LocalDensity.current) { artworkHeight.toPx() }
+    val isOverArtwork by remember(heroHeightPx) {
         derivedStateOf {
             listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < heroHeightPx * 0.8f
         }
@@ -1034,7 +1036,7 @@ private fun DetailHeader(
             coverImageUrl = anime.coverImageUrl,
             accentColor = anime.accentColor,
             contentDescription = "${anime.title} cover",
-            height = DETAIL_HERO_HEIGHT,
+            height = artworkHeight(DETAIL_HERO_HEIGHT),
             modifier = Modifier.testTag("detail_cover_image")
         ) {
             Column(
@@ -1043,7 +1045,7 @@ private fun DetailHeader(
                     .padding(start = 20.dp, end = 20.dp, top = 130.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                val titleSize = posterTitleSize(anime.title, TITLE_WIDTH, largest = 42f)
+                val titleSize = posterTitleSize(anime.title, TITLE_WIDTH, largest = 42f, LocalDensity.current.fontScale)
                 Text(
                     text = anime.title,
                     style = MaterialTheme.typography.displayLarge,

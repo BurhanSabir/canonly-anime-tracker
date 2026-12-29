@@ -449,16 +449,21 @@ fun DayNightToggleButton(
 /**
  * Largest size at which a title fits: long titles get smaller, and no word is cut in half.
  */
-internal fun posterTitleSize(title: String, availableWidth: Dp, largest: Float = 32f): TextUnit {
+internal fun posterTitleSize(
+    title: String,
+    availableWidth: Dp,
+    largest: Float = 32f,
+    fontScale: Float = 1f
+): TextUnit {
     val longestWord = title.split(' ').maxOf { it.length }.coerceAtLeast(1)
-    val byWord = availableWidth.value / (longestWord * TITLE_LETTER_WIDTH)
+    val byWord = availableWidth.value / (longestWord * TITLE_LETTER_WIDTH * fontScale)
     val byLength = largest * when {
         title.length <= 16 -> 1f
         title.length <= 30 -> 0.78f
         title.length <= 50 -> 0.62f
         else -> 0.53f
     }
-    return minOf(byWord, byLength).coerceIn(15f, largest).sp
+    return minOf(byWord, byLength).coerceIn(12f, largest).sp
 }
 
 // Average letter width of the title font, as a part of its size

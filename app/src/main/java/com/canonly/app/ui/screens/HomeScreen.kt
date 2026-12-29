@@ -80,6 +80,7 @@ import com.canonly.app.ui.components.RoundArtworkButton
 import com.canonly.app.ui.components.SectionHeader
 import com.canonly.app.ui.components.StatusBarBackdrop
 import com.canonly.app.ui.components.WatchlistStatusBottomSheet
+import com.canonly.app.ui.components.artworkHeight
 import com.canonly.app.ui.components.canonlySwitchColors
 import com.canonly.app.ui.components.posterTitleSize
 import com.canonly.app.ui.components.upNextNote
@@ -208,8 +209,9 @@ private fun HomeContent(
 
     val hero = uiState.heroAnime
     val listState = rememberLazyListState()
-    val heroHeightPx = with(LocalDensity.current) { HERO_HEIGHT.toPx() }
-    val isOverArtwork by remember(hero != null) {
+    val artworkHeight = artworkHeight(HERO_HEIGHT)
+    val heroHeightPx = with(LocalDensity.current) { artworkHeight.toPx() }
+    val isOverArtwork by remember(hero != null, heroHeightPx) {
         derivedStateOf {
             hero != null && listState.firstVisibleItemIndex == 0 &&
                 listState.firstVisibleItemScrollOffset < heroHeightPx * 0.8f
@@ -754,7 +756,7 @@ private fun HomeHero(
             coverImageUrl = anime.coverImageUrl,
             accentColor = anime.accentColor,
             contentDescription = "${anime.title} cover",
-            height = HERO_HEIGHT,
+            height = artworkHeight(HERO_HEIGHT),
             modifier = Modifier.clickable(onClickLabel = "Open details", onClick = onOpenDetail)
         ) {
             Row(
@@ -783,7 +785,7 @@ private fun HomeHero(
                     .padding(start = 20.dp, end = 20.dp, top = 130.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                val titleSize = posterTitleSize(anime.title, HERO_TITLE_WIDTH, largest = 46f)
+                val titleSize = posterTitleSize(anime.title, HERO_TITLE_WIDTH, largest = 46f, LocalDensity.current.fontScale)
                 Text(
                     text = anime.title,
                     style = MaterialTheme.typography.displayLarge,

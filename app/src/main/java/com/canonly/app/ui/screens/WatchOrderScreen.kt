@@ -48,6 +48,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -563,16 +565,18 @@ private fun WatchOrderContent(
                                 }
                             )
 
-                            Text(
-                                text = if (uiState.isFromGuide) {
-                                    stringResource(R.string.watch_order_source_guide)
-                                } else {
-                                    stringResource(R.string.watch_order_source_anilist)
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.mutedText,
-                                textAlign = TextAlign.Center
-                            )
+                            if (LocalConfiguration.current.screenHeightDp >= 480) {
+                                Text(
+                                    text = if (uiState.isFromGuide) {
+                                        stringResource(R.string.watch_order_source_guide)
+                                    } else {
+                                        stringResource(R.string.watch_order_source_anilist)
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.mutedText,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
                     }
                 }
@@ -619,11 +623,13 @@ private fun WatchOrderHeader(
     showProgress: Boolean,
     onBack: () -> Unit
 ) {
+    // Sideways there is little height, so the title moves next to the back button
+    val isShort = LocalConfiguration.current.screenHeightDp < 480
     ArtworkHero(
         coverImageUrl = coverImageUrl,
         accentColor = accentColor,
         contentDescription = "$title cover",
-        height = 236.dp
+        height = if (isShort) 96.dp else 236.dp
     ) {
         RoundArtworkButton(
             icon = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -637,10 +643,16 @@ private fun WatchOrderHeader(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 20.dp, end = 20.dp, top = 110.dp, bottom = 12.dp),
+                .statusBarsPadding()
+                .padding(
+                    start = if (isShort) 78.dp else 20.dp,
+                    end = 20.dp,
+                    top = if (isShort) 8.dp else 72.dp,
+                    bottom = 12.dp
+                ),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            val titleSize = posterTitleSize(title, 320.dp, largest = 34f)
+            val titleSize = posterTitleSize(title, 320.dp, largest = 34f, LocalDensity.current.fontScale)
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineLarge,

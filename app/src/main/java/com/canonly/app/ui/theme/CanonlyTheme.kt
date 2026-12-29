@@ -11,10 +11,17 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -339,7 +346,11 @@ fun CanonlyTheme(
         }
     }
 
+    val artworkScreens = remember { mutableStateListOf<ArtworkScreen>() }
+    StatusBarIcons(isNightMode, artworkScreens)
+
     CompositionLocalProvider(
+        LocalArtworkScreens provides artworkScreens,
         LocalCanonlyColors provides palette,
         LocalCanonlySpacing provides CanonlySpacing
     ) {
@@ -360,15 +371,38 @@ fun AnimeTint(accent: Color?, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalCanonlyColors provides tinted, content = content)
 }
 
-/** White status bar icons while artwork is behind them, then back to what the theme wants. */
+/** One screen that has artwork at its top. */
+@Stable
+private class ArtworkScreen {
+    var isOverArtwork by mutableStateOf(false)
+}
+
+private val LocalArtworkScreens = staticCompositionLocalOf<SnapshotStateList<ArtworkScreen>> { mutableStateListOf() }
+
+/** White status bar icons while artwork is behind them, otherwise what the theme wants. */
 @Composable
 fun StatusBarOverArtwork(isOverArtwork: Boolean) {
+    val screens = LocalArtworkScreens.current
+    val screen = remember { ArtworkScreen() }
+    SideEffect { screen.isOverArtwork = isOverArtwork }
+    DisposableEffect(screens, screen) {
+        screens.add(screen)
+        onDispose { screens.remove(screen) }
+    }
+}
+
+/**
+ * Sets the icons from the newest screen. While one screen replaces another both exist for a
+ * moment, so a screen that is leaving must not change the icons of the one that stays.
+ */
+@Composable
+private fun StatusBarIcons(isNightMode: Boolean, screens: List<ArtworkScreen>) {
     val view = LocalView.current
-    val isNight = CanonlyTheme.colors.isNight
     val activity = view.context as? ComponentActivity ?: return
-    DisposableEffect(isOverArtwork, isNight) {
-        val bars = WindowCompat.getInsetsController(activity.window, view)
-        bars.isAppearanceLightStatusBars = !isNight && !isOverArtwork
-        onDispose { bars.isAppearanceLightStatusBars = !isNight }
+    val isOverArtwork = screens.lastOrNull()?.isOverArtwork == true
+    DisposableEffect(isNightMode, isOverArtwork) {
+        WindowCompat.getInsetsController(activity.window, view).isAppearanceLightStatusBars =
+            !isNightMode && !isOverArtwork
+        onDispose { }
     }
 }

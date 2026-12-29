@@ -2184,7 +2184,7 @@ class AnimeDetailViewModel(
                 val startNum = block.first().number
                 if (startNum in expandedStarts) {
                     block.forEach { fillerEp ->
-                        rows.add(EpisodeDisplayRow.SingleEpisode(fillerEp, isUpNext = false))
+                        rows.add(EpisodeDisplayRow.SingleEpisode(fillerEp, isUpNext = fillerEp.number == upNextNum))
                     }
                 } else {
                     rows.add(

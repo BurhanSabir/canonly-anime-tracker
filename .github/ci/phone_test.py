@@ -1,0 +1,302 @@
+"""Taps through the installed app on an emulator, like a person would.
+
+Fails when the app crashes or freezes, or when an expected text or button is missing.
+Pictures go to phone-screens/. Uses the real AniList and Jikan services.
+"""
+import os
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+APP = "com.canonly.app"
+OUT = "phone-screens"
+os.makedirs(OUT, exist_ok=True)
+problems = []
+count = 0
+
+
+def adb(*args, timeout=60):
+    done = subprocess.run(["adb", *args], capture_output=True, timeout=timeout)
+    return done.stdout
+
+
+def sh(command, timeout=60):
+    return adb("shell", command, timeout=timeout).decode(errors="replace")
+
+
+def problem(text):
+    print("PROBLEM:", text, flush=True)
+    problems.append(text)
+
+
+def nodes():
+    for _ in range(4):
+        sh("uiautomator dump /sdcard/ui.xml")
+        xml = adb("exec-out", "cat", "/sdcard/ui.xml").decode(errors="replace")
+        try:
+            return list(ET.fromstring(xml[xml.index("<?xml"):]).iter("node"))
+        except (ValueError, ET.ParseError):
+            time.sleep(1)
+    return []
+
+
+def label(node):
+    return node.get("text") or node.get("content-desc") or ""
+
+
+def find(text, exact=False, wait=12, last=False):
+    end = time.time() + wait
+    while True:
+        hits = [n for n in nodes() if (label(n) == text if exact else text.lower() in label(n).lower())]
+        if hits:
+            return hits[-1 if last else 0]
+        if time.time() > end:
+            return None
+        time.sleep(1)
+
+
+def see(text, wait=12, where=""):
+    ok = find(text, wait=wait) is not None
+    print(("ok   " if ok else "MISS ") + f"see '{text}' {where}", flush=True)
+    if not ok:
+        problem(f"'{text}' was not on the screen {where}")
+    return ok
+
+
+def tap(text, exact=False, wait=12, last=False, needed=True):
+    node = find(text, exact, wait, last)
+    if node is None:
+        if needed:
+            problem(f"could not find '{text}' to tap")
+        return False
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+    sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+    print(f"tap  '{text}'", flush=True)
+    time.sleep(1.5)
+    return True
+
+
+def shot(name):
+    global count
+    count += 1
+    with open(f"{OUT}/{count:02d}_{name}.png", "wb") as file:
+        file.write(adb("exec-out", "screencap", "-p"))
+    check_alive(name)
+
+
+def check_alive(where):
+    log = sh("logcat -d -v brief AndroidRuntime:E ActivityManager:E *:S")
+    if f"Process: {APP}" in log or f"ANR in {APP}" in log:
+        problem(f"the app crashed or froze at: {where}")
+        print(log[-6000:], flush=True)
+        sh("logcat -c")
+        launch()
+    elif not sh(f"pidof {APP}").strip():
+        problem(f"the app is not running at: {where}")
+        launch()
+
+
+def launch():
+    sh(f"monkey -p {APP} -c android.intent.category.LAUNCHER 1")
+    time.sleep(6)
+
+
+def back():
+    sh("input keyevent 4")
+    time.sleep(1.5)
+
+
+def swipe_up(times=1):
+    for _ in range(times):
+        size = list(map(int, re.findall(r"\d+", sh("wm size").split(":")[-1])))
+        landscape = "mCurrentRotation=ROTATION_90" in sh("dumpsys window displays")
+        w, h = (size[1], size[0]) if landscape else size
+        sh(f"input swipe {w // 2} {int(h * 0.75)} {w // 2} {int(h * 0.3)} 350")
+        time.sleep(1.2)
+
+
+def add(query, title, status="Watching"):
+    """Searches for a show from the search screen and adds it."""
+    field = next((n for n in nodes() if n.get("class") == "android.widget.EditText"), None)
+    if field is None:
+        problem("search has no text box")
+        return
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", field.get("bounds")))
+    sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+    sh("input keyevent --longpress " + " ".join(["67"] * 25))
+    sh(f"input text '{query.replace(' ', '%s')}'")
+    time.sleep(6)
+    sh("input keyevent 111")  # closes the keyboard only
+    time.sleep(1)
+    see(title, where=f"(search for {query})")
+    shot(f"search_{query.replace(' ', '_')}")
+    if tap("Add", exact=True):
+        shot(f"add_sheet_{query.replace(' ', '_')}")
+        tap(status, exact=True)
+        tap("Add to list", exact=True)
+        time.sleep(2)
+
+
+sh("settings put global window_animation_scale 1")
+sh("logcat -c")
+launch()
+tap("Allow", exact=True, wait=3, needed=False)
+see("Your list is empty", where="(first start)")
+shot("home_empty")
+
+# Search and add three shows
+tap("Find an anime")
+shot("search_empty")
+add("naruto", "Naruto")
+add("one piece", "One Piece")
+add("attack on titan", "Attack on Titan")
+back()
+if find("Continue watching", wait=6) is None:
+    back()
+
+# Home with shows
+see("Continue watching", where="(Home)")
+see("Mark watched", where="(Home)")
+time.sleep(4)
+shot("home_night")
+swipe_up()
+shot("home_scrolled")
+swipe_up(2)
+shot("home_bottom")
+for _ in range(4):
+    sh("input swipe 540 700 540 1900 200")
+time.sleep(1)
+tap("Mark watched")
+see("UNDO", wait=4, where="(after Mark watched)")
+shot("home_marked")
+
+# Show page of Naruto, with the real filler guide
+tap("Profile", exact=True)
+tap("My list", exact=True)
+shot("my_list_night")
+tap("Naruto")
+see("Watch order", where="(show page)")
+shot("detail_night")
+see("Story guide", wait=60, where="(show page, filler guide)")
+time.sleep(8)
+shot("detail_guide")
+swipe_up()
+shot("detail_scrolled")
+if tap("All episodes"):
+    shot("detail_all_episodes")
+    tap("Story only")
+tap("What is filler", needed=False)
+shot("filler_dialog")
+back() if find("Got it", wait=2) is None else tap("Got it")
+if find("Story only", wait=3) is None:
+    problem("left the show page after closing the filler text")
+swipe_up()
+shot("detail_list")
+for _ in range(5):
+    sh("input swipe 540 700 540 1900 200")
+time.sleep(1)
+if tap("Mark episode"):
+    see("UNDO", wait=4, where="(after Mark episode)")
+    shot("detail_marked")
+tap("Watching", exact=True)
+shot("status_sheet")
+back()
+
+# Watch order and AnimeBot from the show page
+time.sleep(4)
+tap("Watch order")
+see("finished", wait=40, where="(Watch order)")
+shot("watch_order_night")
+tap("+ Side stories", needed=False)
+shot("watch_order_side")
+tap("Back", exact=True)
+see("Ask AnimeBot", where="(back from Watch order)")
+tap("Ask AnimeBot")
+shot("animebot_from_show")
+back()
+if find("Ask AnimeBot", wait=3):
+    back()
+
+# Tabs
+for tab in ("Calendar", "AnimeBot", "Profile"):
+    tap(tab, exact=True)
+    time.sleep(5)
+    shot(f"tab_{tab.lower()}_night")
+
+# Day theme. The status bar icons must be white on artwork, also after going there and back
+tap("Night theme")
+time.sleep(1)
+shot("profile_day")
+tap("Home", exact=True)
+time.sleep(2)
+shot("home_day")
+tap("Details")
+time.sleep(3)
+shot("detail_day")
+tap("Watch order")
+time.sleep(6)
+shot("watch_order_day")
+tap("Back", exact=True)
+shot("detail_day_after_back")
+swipe_up(2)
+shot("detail_day_scrolled")
+back()
+time.sleep(1)
+shot("home_day_after_back")
+for tab in ("My list", "Calendar"):
+    tap(tab, exact=True)
+    time.sleep(2)
+    shot(f"tab_{tab.replace(' ', '_').lower()}_day")
+tap("Home", exact=True)
+
+# Sideways
+sh("settings put system accelerometer_rotation 0")
+sh("settings put system user_rotation 1")
+time.sleep(4)
+shot("home_sideways")
+if find("Details", wait=2) is None:
+    swipe_up()
+tap("Details")
+time.sleep(3)
+shot("detail_sideways")
+if find("Watch order", wait=2) is None:
+    swipe_up()
+tap("Watch order")
+time.sleep(5)
+shot("watch_order_sideways")
+sh("settings put system user_rotation 0")
+time.sleep(3)
+see("Watch order", where="(after turning the phone back)")
+back()
+back()
+
+# Very large text
+sh("settings put system font_scale 1.8")
+time.sleep(4)
+shot("home_large_text")
+tap("Details")
+time.sleep(3)
+shot("detail_large_text")
+back()
+sh("settings put system font_scale 1.0")
+time.sleep(3)
+
+# No internet, from a cold start
+sh("svc wifi disable")
+sh("svc data disable")
+sh(f"am force-stop {APP}")
+launch()
+see("Continue watching", where="(offline)")
+shot("home_offline")
+tap("Details")
+time.sleep(4)
+shot("detail_offline")
+sh("svc wifi enable")
+sh("svc data enable")
+
+print(f"\n{count} pictures, {len(problems)} problems", flush=True)
+for item in problems:
+    print("::error::" + item)
+sys.exit(1 if problems else 0)
