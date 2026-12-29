@@ -304,14 +304,19 @@ see("Episode 142", where="(big number)")
 node = find("Mark watched")
 if node is not None:
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+    # A film of the number rolling from 142 to 220
+    film = subprocess.Popen(["adb", "shell", "screenrecord --time-limit 6 --size 540x1200 /sdcard/roll.mp4"])
+    time.sleep(2)
     sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
-    shot("jump_rolling")
-    time.sleep(1.5)
+    film.wait(timeout=30)
+    adb("pull", "/sdcard/roll.mp4", f"{OUT}/roll.mp4")
     see("Episode 220", where="(after the jump)")
     shot("jump_landed")
 
 # A tab opens its own first screen, even when a show page was left open in it
 tap("My list", exact=True)
+sh("input swipe 540 1000 540 1900 200")
+time.sleep(1)
 see("Last updated", where="(My list after AnimeBot)")
 
 # Tabs

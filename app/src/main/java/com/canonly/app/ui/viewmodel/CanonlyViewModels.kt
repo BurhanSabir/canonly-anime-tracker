@@ -48,6 +48,7 @@ import com.canonly.app.data.watchlist.WatchlistRepository
 import com.canonly.app.data.watchlist.WatchlistTarget
 import com.canonly.app.data.watchlist.WatchlistUndoSnapshot
 import com.canonly.app.data.watchlist.resolveAniListIdOrNull
+import com.canonly.app.data.watchlist.toAccentColor
 import com.canonly.app.data.watchlist.toWatchlistAnime
 import com.canonly.app.data.watchlist.toWatchlistTarget
 import com.canonly.app.model.AiringDay
@@ -2119,7 +2120,11 @@ class AnimeDetailViewModel(
             } else {
                 updatedEpisodes.size
             }
+            // Without internet the list still knows the cover, and the phone has the picture saved
+            val savedCover = matchedEntry?.takeIf { anime.coverImageUrl == null && it.coverImageUrl != null }
             anime.copy(
+                coverImageUrl = anime.coverImageUrl ?: savedCover?.coverImageUrl,
+                accentColor = savedCover?.toAccentColor() ?: anime.accentColor,
                 totalEpisodes = resolvedTotal,
                 episodes = updatedEpisodes,
                 isMalGuideSource = guideSnapshot.isFromMal || anime.isMalGuideSource,

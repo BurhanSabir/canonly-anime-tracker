@@ -41,7 +41,7 @@ class OfflineDetailTest {
             runTest(dispatcher) {
                 val watchlist = WatchlistRepository(InMemoryTestWatchlistDao())
                 watchlist.saveWatchlistItem(
-                    WatchlistTarget(20, "Naruto", null, 0xFFE8762DL, totalEpisodes = 220),
+                    WatchlistTarget(20, "Naruto", "https://example.com/naruto.jpg", 0xFFE8762DL, totalEpisodes = 220),
                     WatchStatus.WATCHING, null, 5, skipFillerEnabled = false
                 )
                 // Naruto has a short ID of its own, other shows use the AniList ID
@@ -53,6 +53,7 @@ class OfflineDetailTest {
                 assertEquals("Naruto", saved.uiState.value.anime?.title)
                 assertEquals(5, saved.uiState.value.anime?.currentEpisode)
                 assertNotNull(saved.uiState.value.errorMessage)
+                assertEquals("https://example.com/naruto.jpg", saved.uiState.value.anime?.coverImageUrl)
                 assertNull(unknown.uiState.value.anime)
                 assertNotNull(unknown.uiState.value.errorMessage)
                 jobs.forEach { it.cancel() }
