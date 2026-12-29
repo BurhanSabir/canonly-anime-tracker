@@ -148,10 +148,11 @@ fun Color.vividOn(isNight: Boolean): Color {
         }
         return vivid
     }
-    var value = hsv[2].coerceIn(0.5f, 0.95f)
+    var value = hsv[2].coerceIn(0.72f, 0.95f)
     val saturation = hsv[1].coerceAtLeast(0.78f)
     var deep = Color.hsv(hue, saturation, value)
-    while (deep.luminance() > 0.29f && value > 0.1f) {
+    // Between these two limits neither black nor white text is easy to read, so go a little deeper
+    while ((deep.luminance() > 0.29f || deep.luminance() in 0.175f..0.21f) && value > 0.1f) {
         value -= 0.02f
         deep = Color.hsv(hue, saturation, value.coerceAtLeast(0f))
     }
@@ -161,7 +162,7 @@ fun Color.vividOn(isNight: Boolean): Color {
 /** Black or white text, whichever is easier to read on an anime's own colour. */
 fun Color.readableInk(): Color = if (luminance() > READABLE_INK_LUMINANCE) PrintInk else Color.White
 
-private const val READABLE_INK_LUMINANCE = 0.22f
+private const val READABLE_INK_LUMINANCE = 0.19f
 
 // Per-anime editorial block accent colors
 object AnimeAccentColors {

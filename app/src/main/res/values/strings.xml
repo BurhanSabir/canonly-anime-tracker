@@ -30,7 +30,6 @@
     <string name="watch_order_alternatives_title">Alternative versions</string>
     <string name="watch_order_alternatives_note">Another adaptation of the same story. Pick one.</string>
     <string name="watch_order_recap_safe_to_skip">Recap, safe to skip</string>
-    <string name="watch_order_not_in_list">Not in your list</string>
     <string name="watch_order_add_all_plan">Add all to Plan to Watch</string>
     <string name="watch_order_release_order">Release order</string>
     <string name="watch_order_story_order">Story order</string>
@@ -40,10 +39,10 @@
     <string name="calendar_all_airing">All airing</string>
     <string name="calendar_switch_all_airing">Switch to All airing</string>
     <string name="calendar_empty_my_shows_title">None of your shows air this week</string>
-    <string name="calendar_empty_my_shows_body">Add ongoing anime as Watching or Plan to Watch, or browse all simulcasts.</string>
+    <string name="calendar_empty_my_shows_body">Add ongoing anime as Watching or Plan to Watch, or see everything that airs this week.</string>
     <string name="calendar_empty_day_body">No simulcasts scheduled for this day in the current filter.</string>
     <string name="episode_notifications_title">Episode notifications</string>
-    <string name="episode_notifications_subtitle">Alerts ~10 min after Watching episodes air plus new season announcements</string>
+    <string name="episode_notifications_subtitle">An alert soon after a new episode airs in Japan, and when a new season is announced</string>
     <string name="send_test_notification">Send test notification</string>
     <string name="notification_permission_denied">Allow notifications in Settings to receive episode alerts</string>
     <string name="notification_action_mark_watched">Mark watched</string>

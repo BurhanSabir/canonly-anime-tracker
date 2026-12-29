@@ -86,7 +86,19 @@ def shot(name):
     check_alive(name)
 
 
+def stop_if_phone_died(where):
+    """The virtual phone itself can die. That is not a fault of the app, so say which one it was."""
+    if sh("echo alive").strip() == "alive":
+        return
+    print(f"THE VIRTUAL PHONE DIED at: {where}. Last lines of its log:", flush=True)
+    for command in ("tail -30 emulator.log", "free -m", "sudo dmesg | grep -iE 'kill|oom|segfault' | tail -5", "adb devices"):
+        print(subprocess.run(command, shell=True, capture_output=True, text=True).stdout, flush=True)
+    print(f"::error::the virtual phone died at: {where}")
+    sys.exit(1)
+
+
 def check_alive(where):
+    stop_if_phone_died(where)
     log = sh("logcat -d -v brief AndroidRuntime:E ActivityManager:E *:S")
     if f"Process: {APP}" in log or f"ANR in {APP}" in log:
         problem(f"the app crashed or froze at: {where}")
@@ -267,9 +279,12 @@ if tap("Watching", exact=True):
         sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
         sh("input keyevent --longpress 67 67 67 67")
         sh("input text 141")
-        sh("input keyevent 111")
         time.sleep(1)
-    tap("Save", exact=True)
+        shot("progress_typed")
+    if not tap("Save", exact=True, wait=3, needed=False):
+        sh("input keyevent 111")  # the keyboard covers it
+        time.sleep(1)
+        tap("Save", exact=True)
     time.sleep(2)
 back()
 tap("Home", exact=True)
@@ -314,6 +329,11 @@ tap("All airing", exact=True)
 time.sleep(3)
 shot("calendar_all_airing")
 see("airs in Japan", where="(next show to air)")
+swipe_up(4)
+shot("calendar_all_airing_scrolled")
+print("     memory:", re.findall(r"TOTAL PSS: +\d+", sh(f"dumpsys meminfo {APP}")), flush=True)
+for _ in range(6):
+    sh("input swipe 540 700 540 1900 150")
 tap("My shows", exact=True)
 tap("Home", exact=True)
 time.sleep(2)

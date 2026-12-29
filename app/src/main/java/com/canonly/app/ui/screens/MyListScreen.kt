@@ -447,7 +447,12 @@ private fun MyListShowTile(
                 RollingEpisodeNumber(
                     show = anime.id,
                     number = nextEpisode,
-                    size = if (nextEpisode > 999) 40.dp else 52.dp,
+                    // Longer numbers are smaller, so they never reach the tick
+                    size = when {
+                        nextEpisode > 999 -> 32.dp
+                        nextEpisode > 99 -> 42.dp
+                        else -> 52.dp
+                    },
                     color = Color.White,
                     modifier = Modifier
                         .align(Alignment.BottomStart)

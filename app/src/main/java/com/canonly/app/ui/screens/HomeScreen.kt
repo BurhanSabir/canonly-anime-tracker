@@ -680,8 +680,8 @@ private fun RecommendedRow(
 
 internal fun skipFillerSummary(episodes: Int, hours: Int): String = when {
     episodes <= 0 -> "On for every show you watch"
-    hours <= 0 -> "$episodes filler episodes skipped in your shows"
-    else -> "$episodes filler episodes, $hours hours saved"
+    hours <= 0 -> "$episodes filler episodes in your shows"
+    else -> "$episodes filler episodes in your shows, about $hours hours"
 }
 
 @Composable

@@ -3147,9 +3147,9 @@ class WatchOrderViewModel(
             WatchStatus.PLAN_TO_WATCH -> "Plan to Watch"
             WatchStatus.ON_HOLD -> "On Hold · Ep $currentEpisode"
             WatchStatus.DROPPED -> "Dropped · Ep $currentEpisode"
-            WatchStatus.NONE -> "Not in your list"
+            WatchStatus.NONE -> null
         }
-        return (metaParts + statusLabel).joinToString(" · ")
+        return (metaParts + listOfNotNull(statusLabel)).joinToString(" · ")
     }
 }
 

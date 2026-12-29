@@ -28,11 +28,19 @@ Big cover art and a clean page, like a streaming app with Apple's calm. No theme
 no invented accent colour: earlier manga and themed designs were rejected.
 
 - The app itself is black, white and grey. All other colour comes from the anime's own cover.
+- The signature is the big episode number (`RollingEpisodeNumber`). It rolls when an episode is marked,
+  so a filler jump can be seen: 142 rolls past 77 filler episodes to 220. Do not add a second effect
+  that competes with it.
+- Home is a deck (`HomeDeck.kt`): swipe between the shows being watched, with a row of small covers
+  below. Shows with nothing left to watch go last and offer "Move to Completed".
+- My list is a wall of covers. Calendar opens with the next show to air.
 - `ArtworkHero` puts the cover edge to edge at the top of Home, the show page and Watch order.
   Text on it is white in both themes.
 - `AnimeTint` gives a show's own page a soft night tint. Only the hue comes from the cover, so
   contrast stays the same for every show. In the day the page stays white.
-- One main button per screen, in `primary` (white at night, near black in the day). Other buttons
+- One main button per screen. On a show it takes the show's colour through `withAccent()`, which keeps
+  the text readable for every cover (`HomeDeckTest` checks this). Elsewhere it is `primary` (white at
+  night, near black in the day). Other buttons
   use `surface` or `surfaceMuted`. `danger` is only for deleting and errors.
 - No outlines or shadows on cards: they are told apart by their fill. Long lists use thin `lines`.
 - One font, Inter. `DisplayFontFamily` (extra bold, large sizes) is for screen titles and big
@@ -42,6 +50,7 @@ no invented accent colour: earlier manga and themed designs were rejected.
 - Long anime titles use `posterTitleSize()`, so no word is cut.
 - Look at both themes after a UI change: every branch push draws all main screens and saves the
   pictures on the `ui-screens` branch, in a folder named after the branch.
+- App icon: a C with a skip mark, coral on near black. Coral is only for the icon and the splash.
 - Use the tokens in `ui/theme/CanonlyTheme.kt` and the parts in `ui/components/ArtworkComponents.kt`
   and `MangaComponents.kt` (old file name, new look). Do not hard-code new colours or fonts.
 - Touch targets are at least 48dp.
@@ -83,6 +92,11 @@ The owner works without a laptop, so builds run on GitHub Actions
 Push a branch, check the run with `gh run list` and `gh run view --log-failed`, and merge
 only when it passes. Each run has two APKs: `canonly-debug-apk`, and `canonly-fast-apk`, which
 is optimised like the Play Store build. Use the fast one to judge speed and scrolling.
+
+`phone-test.yml` runs the fast APK on an Android emulator with real AniList and Jikan data. The script
+`.github/ci/phone_test.py` taps through the app (search, add, mark, offline, restart, sideways, large
+text) and lists what failed. A failed step can be a mistake in the script, so look at the picture. Its
+pictures go to the `phone-screens` branch: they show real covers, so delete that branch after looking.
 
 Repository secrets used by the build:
 - `GOOGLE_SERVICES_JSON`: full text of the Firebase `google-services.json`. Without it a

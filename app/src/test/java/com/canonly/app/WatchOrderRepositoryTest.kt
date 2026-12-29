@@ -391,11 +391,11 @@ class WatchOrderRepositoryTest {
                 assertEquals(3, initial.totalMainCount)
                 assertEquals(2, initial.missingMainCount)
 
-                // Step 1 (JJK S1) completed, Step 2 (JJK 0) is current and Not in your list
+                // Step 1 (JJK S1) completed, Step 2 (JJK 0) is current and not in the list
                 assertTrue(initial.visibleSteps[0].isCompleted)
                 assertTrue(initial.visibleSteps[0].subtitle.contains("Completed"))
                 assertTrue(initial.visibleSteps[1].isCurrent)
-                assertTrue(initial.visibleSteps[1].subtitle.contains("Not in your list"))
+                assertFalse(initial.visibleSteps[1].subtitle.contains("Ep "))
                 assertEquals("anilist_131573", initial.continueTargetAnimeId)
                 assertEquals("Continue: Jujutsu Kaisen 0", initial.nextContinueLabel)
 

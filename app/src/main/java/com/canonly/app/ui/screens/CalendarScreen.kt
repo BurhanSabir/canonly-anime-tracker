@@ -166,7 +166,7 @@ fun CalendarScreen(
                         val subtitlePrefix = if (uiState.filterMode == CalendarFilterMode.MY_SHOWS) {
                             "My shows"
                         } else {
-                            "All simulcasts"
+                            "All airing"
                         }
                         val rangePart = uiState.dateRangeLabel.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
                         Text(

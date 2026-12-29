@@ -48,7 +48,7 @@ class HomeCardsTest {
     fun skipFillerTextIsNotAboutOneAnime() {
         assertFalse(skipFillerSummary(0, 0).contains("Naruto"))
         assertTrue(skipFillerSummary(91, 34).contains("91 filler episodes"))
-        assertTrue(skipFillerSummary(91, 34).contains("34 hours saved"))
+        assertTrue(skipFillerSummary(91, 34).contains("about 34 hours"))
     }
 
     private companion object {

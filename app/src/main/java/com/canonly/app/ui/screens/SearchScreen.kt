@@ -588,15 +588,8 @@ private fun SearchResultCard(
     val yearLabel = if (anime.year > 0) anime.year.toString() else "TBA"
     val episodesLabel = if (anime.totalEpisodes > 0) "${anime.totalEpisodes} eps" else "Ongoing"
     val metaLine = "$yearLabel · ${anime.format} · $episodesLabel"
-    val genreLine = buildString {
-        if (anime.genres.isNotEmpty()) {
-            append(anime.genres.take(2).joinToString(" · "))
-        }
-        anime.averageScore?.let { score ->
-            if (isNotEmpty()) append(" · ")
-            append("${score}%")
-        }
-    }
+    // The score comes first, so a long genre never hides it
+    val genreLine = (listOfNotNull(anime.averageScore?.let { "$it%" }) + anime.genres.take(2)).joinToString(" · ")
     val inList = anime.watchStatus != WatchStatus.NONE
     val buttonBg = if (inList) colors.invertedSurface else colors.surfaceMuted
     val buttonFg = if (inList) {
@@ -656,8 +649,8 @@ private fun SearchResultCard(
                         Text(
                             text = when {
                                 anime.isLongShowWithNoMalFillerMarked -> stringResource(R.string.no_filler_marked_mal)
-                                anime.skippableCount > 0 -> "${anime.canonCount} canon · ${anime.skippableCount} filler"
-                                else -> "${anime.canonCount} canon · 0 filler"
+                                anime.skippableCount > 0 -> "${anime.skippableCount} filler to skip"
+                                else -> "No filler"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.text,
