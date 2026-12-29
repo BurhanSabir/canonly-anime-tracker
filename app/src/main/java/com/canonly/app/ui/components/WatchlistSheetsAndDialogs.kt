@@ -307,9 +307,9 @@ fun WatchlistStatusBottomSheet(
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        BasicTextField(
-                                            value = draftEpisodeText,
-                                            onValueChange = { raw ->
+                                        EpisodeNumberField(
+                                            text = draftEpisodeText,
+                                            onTextChange = { raw ->
                                                 val digits = raw.filter { it.isDigit() }
                                                 if (digits.isEmpty()) {
                                                     draftEpisodeText = ""
@@ -333,16 +333,6 @@ fun WatchlistStatusBottomSheet(
                                                     }
                                                 }
                                             },
-                                            singleLine = true,
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                            textStyle = TextStyle(
-                                                fontFamily = DisplayFontFamily,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                fontSize = 18.sp,
-                                                color = colors.text,
-                                                textAlign = TextAlign.Center
-                                            ),
-                                            cursorBrush = SolidColor(colors.primary),
                                             modifier = Modifier
                                                 .width(52.dp)
                                                 .testTag("sheet_ep_input")

@@ -31,10 +31,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -62,7 +63,8 @@ fun ArtworkHero(
     contentDescription: String,
     height: Dp,
     modifier: Modifier = Modifier,
-    artworkShift: () -> Float = { 0f },
+    shape: Shape = RectangleShape,
+    artworkShift: (() -> Float)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val colors = CanonlyTheme.colors
@@ -91,10 +93,12 @@ fun ArtworkHero(
     // a thin line of it from showing under the fade.
     val coverEnd = if (colors.isNight) 3.dp else 0.dp
     Box(
-        modifier = modifier
+        // One clip only: it also keeps the cover from showing as a thin line under the fade
+        modifier = Modifier
+            .clip(shape)
+            .then(modifier)
             .fillMaxWidth()
             .defaultMinSize(minHeight = height)
-            .clipToBounds() // Without this the cover can show as a thin line under the fade
     ) {
         Box(
             modifier = Modifier
@@ -115,7 +119,9 @@ fun ArtworkHero(
                 modifier = Modifier
                     .matchParentSize()
                     .padding(bottom = coverEnd)
-                    .graphicsLayer { translationX = size.width * artworkShift() }
+                    .then(
+                        if (artworkShift == null) Modifier else Modifier.graphicsLayer { translationX = size.width * artworkShift() }
+                    )
             )
         }
         Box(modifier = Modifier.matchParentSize().background(fade))
