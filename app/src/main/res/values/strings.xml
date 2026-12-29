@@ -95,7 +95,7 @@
     <string name="about_open_source_licenses">Open-source licenses</string>
     <string name="about_open_source_licenses_subtitle">Libraries and notices used in Canonly</string>
     <string name="about_attribution_title">Data &amp; Attribution</string>
-    <string name="about_attribution_body">Anime data from AniList. Episode and filler data from MyAnimeList via Tenrai. Canonly is not affiliated with either.</string>
+    <string name="about_attribution_body">Anime data from AniList. Episode and filler data from MyAnimeList via Tenrai. Canonly is not affiliated with any of them.</string>
     <string name="about_privacy_url">https://canonly.web.app/privacy</string>
     <string name="about_delete_account_url">https://canonly.web.app/delete-account</string>
     <string name="action_back">Back</string>

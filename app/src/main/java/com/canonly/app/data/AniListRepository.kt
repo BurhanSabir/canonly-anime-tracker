@@ -120,9 +120,12 @@ class AniListRepository(
             val directDtos = dtos.filter { dto ->
                 contentFilter.isAllowed(mapDtoToAnime(dto, WatchStatus.NONE))
             }
-            val safeDtos = SearchTitleHints.exactTitlesFirst(query, withPartialNameMatches(query.trim(), filter, directDtos)) { dto ->
-                listOfNotNull(dto.title?.english, dto.title?.romaji)
-            }
+            val safeDtos = SearchTitleHints.bestFirst(
+                query = query,
+                items = withPartialNameMatches(query.trim(), filter, directDtos),
+                popularityOf = { it.popularity ?: 0 },
+                titlesOf = { listOfNotNull(it.title?.english, it.title?.romaji) }
+            )
             searchDtoCache[normalizedKey] = safeDtos
             summaryDtoCache.update { current ->
                 current + safeDtos.associateBy { it.id }
@@ -145,14 +148,16 @@ class AniListRepository(
         directDtos: List<AniListMediaDto>
     ): List<AniListMediaDto> {
         if (query.length < MIN_PARTIAL_QUERY_LENGTH) return directDtos
-        val hasDirectMatch = directDtos.any { dto ->
-            listOfNotNull(dto.title?.english, dto.title?.romaji)
-                .any { SearchTitleHints.matchesWordStart(query, it) }
-        }
-        if (hasDirectMatch) return directDtos
-
+        val directTitles = directDtos.flatMap { listOfNotNull(it.title?.english, it.title?.romaji) }
         val completed = SearchTitleHints.complete(query)
             ?.takeIf { SearchTitleHints.normalize(it) != SearchTitleHints.normalize(query) }
+        // "demon sl" finds a film but not the show itself, so one match is not enough when we know
+        // which name is being typed.
+        val hasDirectMatch = directTitles.any { SearchTitleHints.matchesWordStart(query, it) }
+        val hasWholeTitle = completed == null ||
+            directTitles.any { SearchTitleHints.normalize(it) == SearchTitleHints.normalize(completed) }
+        if (hasDirectMatch && hasWholeTitle) return directDtos
+
         // AniList also knows other names ("AOT"), so keep its results when we have nothing better.
         if (completed == null && directDtos.isNotEmpty()) return directDtos
 

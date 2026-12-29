@@ -351,9 +351,11 @@ fun CalendarScreen(
                             }
                         }
                     } else {
-                        // The next show to air is the big one. The rest follow by time.
+                        // The best known show that is still to come is the big one. The rest follow by time.
                         val nowSeconds = System.currentTimeMillis() / 1_000L
-                        val upNext = selectedDay.entries.firstOrNull { (it.airingAtSeconds ?: 0L) > nowSeconds }
+                        val upNext = selectedDay.entries
+                            .filter { (it.airingAtSeconds ?: 0L) > nowSeconds }
+                            .maxByOrNull { it.popularity }
                         if (upNext != null) {
                             item(key = "next_${upNext.id}") {
                                 NextToAirCard(

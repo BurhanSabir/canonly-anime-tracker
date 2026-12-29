@@ -153,7 +153,7 @@ fun Color.vividOn(isNight: Boolean): Color {
     val saturation = hsv[1].coerceAtLeast(0.78f)
     var deep = Color.hsv(hue, saturation, value)
     // Between these two limits neither black nor white text is easy to read, so go a little deeper
-    while ((deep.luminance() > 0.29f || deep.luminance() in 0.175f..0.21f) && value > 0.1f) {
+    while ((deep.luminance() > 0.245f || deep.luminance() in 0.175f..0.21f) && value > 0.1f) {
         value -= 0.02f
         deep = Color.hsv(hue, saturation, value.coerceAtLeast(0f))
     }

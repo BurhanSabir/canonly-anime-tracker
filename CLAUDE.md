@@ -15,8 +15,8 @@ suggestions, and AnimeBot (Gemini chat).
 - No people or character images in the app's own design (icon, onboarding, empty states).
   Anime cover images from AniList are fine.
 - No manga support for now. No ads: that decision is deferred.
-- Skip Filler and Hide Episode Titles are ON by default.
-- Never guess filler lists, episode numbers or watch orders. Use AniList, Jikan or a
+- Skip Filler is ON by default. Hide Episode Titles is OFF: episode names are shown unless the user hides them.
+- Never guess filler lists, episode numbers or watch orders. Use AniList, Tenrai or a
   checked source, and say so when unsure.
 - The app works without an account. Google is the only sign-in; it is needed for cloud sync
   and AnimeBot.
@@ -24,23 +24,32 @@ suggestions, and AnimeBot (Gemini chat).
 
 ## Design
 
-Big cover art and a clean page, like a streaming app with Apple's calm. No theme, no metaphor and
-no invented accent colour: earlier manga and themed designs were rejected.
+Big cover art and a clean page, like a streaming app with Apple's calm. No theme and no metaphor:
+earlier manga and themed designs were rejected.
 
-- The app itself is black, white and grey. All other colour comes from the anime's own cover.
+- Soft greys and ONE accent: the coral of the app icon (`primary`). It marks the main action, what is
+  selected and switches that are on. On a show, the cover's own colour takes its place. No pure black
+  page and no pure white page: Burhan found both hard on the eyes.
+- Every page starts with `ScreenHeader`: one row, title 26sp, the skip mark from the icon after it.
+  Never give a page its own title size or a second line. Home has `FloatingHomeBar` instead, which
+  stays above the covers on a solid ground. Search has its text box in that place.
+- Pages with nothing to show use `EmptyState`, in the middle of the free space.
 - The signature is the big episode number (`RollingEpisodeNumber`). It rolls when an episode is marked,
   so a filler jump can be seen: 142 rolls past 77 filler episodes to 220. Do not add a second effect
   that competes with it.
 - Home is a deck (`HomeDeck.kt`): swipe between the shows being watched, with a row of small covers
-  below. Shows with nothing left to watch go last and offer "Move to Completed".
-- My list is a wall of covers. Calendar opens with the next show to air.
+  below. Shows with nothing left to watch go last and offer "Move to Completed". With no show to
+  continue, `DiscoverDeck.kt` shows covers of good first shows, so Home is never empty. Its list
+  (`STARTER_IDS`) is chosen by hand: covers led by male characters, by Burhan's wish for the first screen.
+- "Airing soon" on Home has at most ten covers: the user's shows, then the best known ones.
+- My list is a wall of covers. Calendar opens with the next show to air; its rows have the name
+  first and the time on the right. It loads two weeks, and up to four when the days are scrolled.
 - `ArtworkHero` puts the cover edge to edge at the top of Home, the show page and Watch order.
   Text on it is white in both themes.
 - `AnimeTint` gives a show's own page a soft night tint. Only the hue comes from the cover, so
-  contrast stays the same for every show. In the day the page stays white.
+  contrast stays the same for every show. In the day the page stays light grey.
 - One main button per screen. On a show it takes the show's colour through `withAccent()`, which keeps
-  the text readable for every cover (`HomeDeckTest` checks this). Elsewhere it is `primary` (white at
-  night, near black in the day). Other buttons
+  the text readable for every cover (`HomeDeckTest` checks this). Elsewhere it is coral. Other buttons
   use `surface` or `surfaceMuted`. `danger` is only for deleting and errors.
 - No outlines or shadows on cards: they are told apart by their fill. Long lists use thin `lines`.
 - One font, Inter. `DisplayFontFamily` (extra bold, large sizes) is for screen titles and big
@@ -50,7 +59,7 @@ no invented accent colour: earlier manga and themed designs were rejected.
 - Long anime titles use `posterTitleSize()`, so no word is cut.
 - Look at both themes after a UI change: every branch push draws all main screens and saves the
   pictures on the `ui-screens` branch, in a folder named after the branch.
-- App icon: a C with a skip mark, coral on near black. Coral is only for the icon and the splash.
+- App icon: a C with a skip mark, coral on near black.
 - Use the tokens in `ui/theme/CanonlyTheme.kt` and the parts in `ui/components/ArtworkComponents.kt`
   and `MangaComponents.kt` (old file name, new look). Do not hard-code new colours or fonts.
 - Touch targets are at least 48dp.
@@ -63,8 +72,11 @@ no invented accent colour: earlier manga and themed designs were rejected.
 - `data/ContentFilter.kt`: the always-on content block.
 - `data/anilist/`: AniList GraphQL for search, detail, airing, relations, suggestions and
   watch order. AniList responses are cached in memory only, never saved to disk.
-- `data/jikan/`: episode and filler data. All calls go through `JikanRateLimiter`
-  (3 per second, 60 per minute).
+- `data/jikan/`: episode names and filler data. The public Jikan service closed on 1 October 2026, so
+  the address is now Tenrai (`api.tenrai.org/v1`), which has the same format. All calls go through
+  `JikanRateLimiter` (4 per second, 110 per minute). It is a free service run by volunteers: when it
+  fails, the show page must still list the episodes (names from AniList) and offer "Try again".
+- `data/watchlist/WatchlistDetailsRepair.kt`: fills in shows that were saved without a cover.
 - `data/watchlist/`: Room database (version 4), the source of truth for the user's list.
 - `data/sync/`: Google sign-in and Firestore sync. Deletes are tombstones (`isDeleted`),
   uploads use `needsSync`, downloads use the `serverUpdatedAt` cursor.
@@ -93,7 +105,7 @@ Push a branch, check the run with `gh run list` and `gh run view --log-failed`, 
 only when it passes. Each run has two APKs: `canonly-debug-apk`, and `canonly-fast-apk`, which
 is optimised like the Play Store build. Use the fast one to judge speed and scrolling.
 
-`phone-test.yml` runs the fast APK on an Android emulator with real AniList and Jikan data. The script
+`phone-test.yml` runs the fast APK on an Android emulator with real AniList and Tenrai data. The script
 `.github/ci/phone_test.py` taps through the app (search, add, mark, offline, restart, sideways, large
 text) and lists what failed. A failed step can be a mistake in the script, so look at the picture. Its
 pictures go to the `phone-screens` branch: they show real covers, so delete that branch after looking.

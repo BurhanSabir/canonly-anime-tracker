@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -244,7 +245,12 @@ fun MyListScreen(
 @Composable
 private fun MyListTabs(uiState: MyListUiState, onSelectTab: (MyListTab) -> Unit) {
     val colors = CanonlyTheme.colors
+    val listState = rememberLazyListState()
+    val selectedIndex = MyListTab.entries.indexOf(uiState.selectedTab)
+    // The chosen tab, and part of the one before it, are always on screen
+    LaunchedEffect(selectedIndex) { listState.animateScrollToItem((selectedIndex - 1).coerceAtLeast(0)) }
     LazyRow(
+        state = listState,
         contentPadding = PaddingValues(horizontal = CanonlyTheme.spacing.screenHorizontal, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {

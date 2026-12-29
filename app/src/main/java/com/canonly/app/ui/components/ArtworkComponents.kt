@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,7 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -143,15 +142,19 @@ fun artworkHeight(wanted: Dp): Dp {
     return minOf(wanted, windowHeight * 0.62f).coerceAtLeast(160.dp)
 }
 
-/** Page colour behind the status bar once the artwork has scrolled away. */
+/**
+ * Solid page colour behind the status bar, and [extraHeight] more, once the artwork has scrolled
+ * away. It is not see-through: text would shine through the bar above it.
+ */
 @Composable
-fun StatusBarBackdrop(visible: Boolean, modifier: Modifier = Modifier) {
+fun StatusBarBackdrop(visible: Boolean, modifier: Modifier = Modifier, extraHeight: Dp = 0.dp) {
     if (!visible) return
-    Spacer(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .windowInsetsTopHeight(WindowInsets.statusBars)
-            .background(CanonlyTheme.colors.background.copy(alpha = 0.94f))
+            .background(CanonlyTheme.colors.background)
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .height(extraHeight)
     )
 }
 

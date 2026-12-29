@@ -53,12 +53,24 @@ internal object SearchTitleHints {
         return typed.isNotEmpty() && " ${normalize(title)}".contains(" $typed")
     }
 
-    /** Moves results whose full name is exactly what was typed to the top. The rest keep their order. */
-    fun <T> exactTitlesFirst(query: String, items: List<T>, titlesOf: (T) -> List<String>): List<T> {
+    /**
+     * Best known first within three groups: the exact name, names with a word that starts like the
+     * typed text, and the rest (AniList also finds other names, such as "AOT").
+     */
+    fun <T> bestFirst(query: String, items: List<T>, popularityOf: (T) -> Int, titlesOf: (T) -> List<String>): List<T> {
         val typed = normalize(query)
         if (typed.isEmpty()) return items
-        val (exact, others) = items.partition { item -> titlesOf(item).any { normalize(it) == typed } }
-        return exact + others
+        val meant = listOfNotNull(typed, complete(query)?.let(::normalize))
+        return items.sortedWith(
+            compareBy<T> { item ->
+                val titles = titlesOf(item)
+                when {
+                    titles.any { normalize(it) == typed } -> 0
+                    titles.any { title -> meant.any { matchesWordStart(it, title) } } -> 1
+                    else -> 2
+                }
+            }.thenByDescending(popularityOf)
+        )
     }
 
     internal fun normalize(text: String): String =

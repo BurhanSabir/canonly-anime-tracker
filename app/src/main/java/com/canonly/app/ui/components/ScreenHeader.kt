@@ -116,7 +116,7 @@ fun FloatingHomeBar(onOpenSearch: () -> Unit, modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .testTag("home_floating_bar"),
         shape = RoundedCornerShape(20.dp),
-        color = colors.background.copy(alpha = 0.95f)
+        color = colors.background
     ) {
         Row(
             modifier = Modifier.padding(start = 16.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),

@@ -225,8 +225,8 @@ for query, wanted in (("aot", "attack on titan"), ("demon sl", "demon slayer"), 
     type_search(query)
     names = results()
     print(f"     {query}: {names}", flush=True)
-    if not any(wanted.replace("-", " ") in name.lower().replace("-", " ") for name in names):
-        problem(f"search for '{query}' does not find '{wanted}'")
+    if not names or wanted.replace("-", " ") not in names[0].lower().replace("-", " "):
+        problem(f"search for '{query}' does not start with '{wanted}', but with {names[:1]}")
 for query, first in (("attack on titan", "Attack on Titan"), ("bleach", "Bleach"), ("death note", "DEATH NOTE")):
     type_search(query)
     names = results()
@@ -516,7 +516,9 @@ sh("settings put system accelerometer_rotation 0")
 sh("settings put system user_rotation 1")
 time.sleep(4)
 shot("home_sideways")
-if find("Details", wait=2) is None:
+for _ in range(4):
+    if find("Details", wait=1) is not None:
+        break
     swipe_up()
 tap("Details")
 time.sleep(3)

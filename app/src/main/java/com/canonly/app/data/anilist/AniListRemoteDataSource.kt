@@ -484,6 +484,7 @@ class AniListRemoteDataSource(
                   }
                   genres
                   averageScore
+                  popularity
                 }
               }
             }

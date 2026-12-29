@@ -447,7 +447,7 @@ fun HomeScreen(
             }
         }
 
-        StatusBarBackdrop(visible = !isOverArtwork)
+        StatusBarBackdrop(visible = !isOverArtwork, extraHeight = 70.dp)
 
         FloatingHomeBar(
             onOpenSearch = onOpenSearch,
