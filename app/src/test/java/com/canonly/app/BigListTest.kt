@@ -39,9 +39,12 @@ import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -75,6 +78,7 @@ class BigListTest {
     private val rowsRead = AtomicInteger()
     private val queries = AtomicInteger()
     private val mainThread = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var db: CanonlyDatabase
     private lateinit var dao: WatchlistDao
     private lateinit var watchlist: WatchlistRepository
@@ -100,11 +104,13 @@ class BigListTest {
                     JikanEpisodePage(page, false, page, emptyList())
             }
         )
-        watchlist = WatchlistRepository(dao, episodeGuideProvider = guides::getMergedGuideEpisodes)
+        // Built as in the app, where all screens share one query for the list
+        watchlist = WatchlistRepository(dao, episodeGuideProvider = guides::getMergedGuideEpisodes, sharingScope = appScope)
     }
 
     @After
     fun tearDown() {
+        appScope.cancel()
         db.close()
         Dispatchers.resetMain()
         mainThread.close()
