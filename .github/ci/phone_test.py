@@ -493,6 +493,9 @@ tap("Calendar", exact=True)
 tap("All airing", exact=True)
 time.sleep(3)
 shot("calendar_all_airing")
+if find("airs in Japan", wait=6) is None:
+    # Late in the day every show of today has aired, so there is no next one. Tomorrow always has one.
+    tap(time.strftime("%a", time.gmtime(time.time() + 86_400)), exact=True)
 see("airs in Japan", where="(next show to air)")
 for _ in range(3):
     sh("input swipe 950 520 100 520 200")
