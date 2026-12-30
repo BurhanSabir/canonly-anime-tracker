@@ -672,7 +672,7 @@ private fun SearchResultCard(
                     text = metaLine,
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.mutedText,
-                    maxLines = 1,
+                    maxLines = 2, // "Not out yet" does not fit next to the button
                     overflow = TextOverflow.Ellipsis
                 )
                 if (anime.hasFillerGuide) {
