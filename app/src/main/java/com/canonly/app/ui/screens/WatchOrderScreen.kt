@@ -563,6 +563,8 @@ private fun WatchOrderContent(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            val isFinished = uiState.totalMainCount > 0 &&
+                                uiState.completedMainCount == uiState.totalMainCount
                             MangaActionButton(
                                 text = uiState.nextContinueLabel,
                                 onClick = {
@@ -578,7 +580,7 @@ private fun WatchOrderContent(
                                 leadingIcon = {
                                     Icon(
                                         // Nothing left to play once every main part is finished
-                                        imageVector = if (uiState.continueTargetAnimeId == null) Icons.Rounded.Check else Icons.Rounded.PlayArrow,
+                                        imageVector = if (isFinished) Icons.Rounded.Check else Icons.Rounded.PlayArrow,
                                         contentDescription = null,
                                         tint = colors.onPrimary,
                                         modifier = Modifier.size(18.dp)

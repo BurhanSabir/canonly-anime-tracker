@@ -102,7 +102,7 @@
     <string name="about_report_problem">Report a problem</string>
     <string name="about_report_problem_subtitle">Email us, with app and phone version</string>
     <string name="about_open_source_licenses">Open-source licenses</string>
-    <string name="about_open_source_licenses_subtitle">Libraries and notices used in Canonly</string>
+    <string name="about_open_source_licenses_subtitle">Libraries used in Canonly</string>
     <string name="about_privacy_url">https://canonly.web.app/privacy</string>
     <string name="about_delete_account_url">https://canonly.web.app/delete-account</string>
     <string name="action_back">Back</string>
