@@ -51,7 +51,7 @@ class WatchlistDetailsRepair(
                 anilistId = media.id,
                 title = title,
                 coverImageUrl = cover,
-                accentColor = AniListTextUtils.parseAniListColor(media.coverImage?.color, media.id)
+                accentColor = AniListTextUtils.parseAniListColor(media.coverImage.color, media.id)
                     .toArgb().toLong() and 0xFFFFFFFFL,
                 totalEpisodes = media.episodes
             )

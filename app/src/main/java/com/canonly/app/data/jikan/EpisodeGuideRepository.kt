@@ -198,7 +198,7 @@ class EpisodeGuideRepository(
             (now - mem.fetchedAt) < maxAge
         if (isMemoryFresh && !forceRefresh) {
             // If just added to watchlist, persist existing fresh in-memory guide to Room
-            val persistedEps = cleanGuide(anilistId, mem!!.episodes)
+            val persistedEps = cleanGuide(anilistId, mem.episodes)
             dao.saveEpisodeGuidesIfWatchlisted(
                 anilistId = anilistId,
                 episodes = persistedEps.toEntities(safeMalId, anilistId, mem.fetchedAt)

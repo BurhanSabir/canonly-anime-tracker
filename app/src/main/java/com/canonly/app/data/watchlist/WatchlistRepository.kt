@@ -610,11 +610,11 @@ class WatchlistRepository(
                 coverImageUrl = coverImageUrl,
                 accentColor = accentColor,
                 totalEpisodes = totalEpisodes,
-                currentEpisode = if (isPastTheEnd) totalEpisodes!! else entry.currentEpisode,
+                currentEpisode = if (isPastTheEnd) totalEpisodes else entry.currentEpisode,
                 needsSync = true
             ),
             episodesToInsert = emptyList(),
-            deleteFromEpisode = if (isPastTheEnd) totalEpisodes!! + 1 else null
+            deleteFromEpisode = if (isPastTheEnd) totalEpisodes + 1 else null
         )
         onLocalMutation()
     }
