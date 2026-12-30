@@ -166,7 +166,10 @@ class ScreenGalleryTest {
     private fun prefs(night: Boolean) = AppPreferences(isNightMode = night)
 
     private fun rec(id: String, reason: String?) =
-        RecommendedAnimeItem(anime = anime(id), anilistId = id.hashCode(), reasonText = reason)
+        RecommendedAnimeItem(
+            anime = anime(id), anilistId = id.hashCode(), reasonText = reason,
+            reasonSeedTitle = reason?.removePrefix("Because you liked ")
+        )
 
     private fun airing(id: String, note: String, bell: Boolean) = anime(id).let {
         AiringEntry(
@@ -290,6 +293,27 @@ class ScreenGalleryTest {
                 episodes = emptyList(), format = "Movie", totalEpisodes = 1, knownTotalEpisodes = 1, description = null
             ),
             night
+        )
+    }
+
+    /** Every kind of episode row, with names of one and two lines, and a show with content warnings. */
+    @Test
+    @Config(sdk = [36], qualifiers = "w360dp-h1700dp-xhdpi")
+    fun detailEpisodeRows() = shoot("23_detail_episode_rows") { night ->
+        val names = listOf(
+            "Mash Burnedead and the Body of the Gods", "Mash Burnedead and the Challenging Magic User",
+            "The Story of Daigo", "A Recap", "The Next One, with a Name That Needs Two Lines", "Killing Magic"
+        )
+        val episodes = names.mapIndexed { i, name ->
+            val type = when (i) { 2 -> EpisodeType.FILLER; 3 -> EpisodeType.RECAP; else -> EpisodeType.CANON }
+            Episode(i + 1, name, 24, type, isWatched = i < 4)
+        }
+        ShowPage(
+            AnimeDetailUiState(
+                anime = watched("frieren", 4).copy(episodes = episodes, contentWarnings = listOf("Gore", "Body Horror")),
+                isLoading = false, preferences = prefs(night),
+                displayRows = episodes.map { EpisodeDisplayRow.SingleEpisode(it, isUpNext = it.number == 5) }
+            )
         )
     }
 

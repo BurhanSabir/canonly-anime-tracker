@@ -55,6 +55,12 @@ earlier manga and themed designs were rejected.
 - One font, Inter. `DisplayFontFamily` (extra bold, large sizes) is for screen titles and big
   numbers; `TextFontFamily` for everything else. Each weight is a real font file.
 - Story and filler are told apart by shape too: tall blocks and a thin line in `FillerMapBar`.
+- Episode rows: name in 14sp, below it `SmallTag`s. "Story" has the show's colour, "Watched" is green (`done`),
+  filler and recap stay grey as in the map bar, and "Up next" is the only filled tag.
+- An icon next to text is level with the middle of the first line, also with large text.
+- Covers in a row have one line for the name and one below it, so all cards have the same height.
+- Never name AniList, MyAnimeList or Tenrai on a screen (Burhan's wish; neither AniList nor Tenrai asks for
+  a credit, checked 31 Dec 2026). The one exception is the import sheet, where users pick their own account there.
 - Plain words, whole sentences: "Then skip 77 filler episodes to reach 220."
 - Long anime titles use `posterTitleSize()`, so no word is cut.
 - Look at both themes after a UI change: every branch push draws all main screens and saves the

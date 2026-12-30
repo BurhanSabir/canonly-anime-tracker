@@ -146,7 +146,7 @@ fun AboutScreen(
                         AboutActionRow(
                             icon = Icons.Rounded.Policy,
                             title = stringResource(R.string.about_privacy_policy),
-                            subtitle = AboutConstants.PRIVACY_POLICY_URL,
+                            subtitle = AboutConstants.PRIVACY_POLICY_URL.removePrefix("https://"),
                             trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
                             testTag = "about_privacy_row",
                             onClick = {
@@ -160,7 +160,7 @@ fun AboutScreen(
                         AboutActionRow(
                             icon = Icons.Rounded.DeleteOutline,
                             title = stringResource(R.string.about_account_deletion),
-                            subtitle = AboutConstants.ACCOUNT_DELETION_URL,
+                            subtitle = AboutConstants.ACCOUNT_DELETION_URL.removePrefix("https://"),
                             trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
                             testTag = "about_account_deletion_row",
                             onClick = {
@@ -211,28 +211,6 @@ fun AboutScreen(
                             trailingIcon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                             testTag = "about_licenses_row",
                             onClick = onOpenLicenses
-                        )
-                    }
-                }
-            }
-
-            item {
-                MangaPanelCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("about_attribution_card"),
-                    contentPadding = PaddingValues(16.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = stringResource(R.string.about_attribution_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.text
-                        )
-                        Text(
-                            text = stringResource(R.string.about_attribution_body),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.mutedText
                         )
                     }
                 }

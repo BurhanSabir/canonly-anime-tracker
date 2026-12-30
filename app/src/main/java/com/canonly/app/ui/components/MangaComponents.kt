@@ -69,6 +69,7 @@ import com.canonly.app.model.Episode
 import com.canonly.app.model.EpisodeType
 import com.canonly.app.ui.theme.CanonlyTheme
 import com.canonly.app.ui.theme.DisplayFontFamily
+import com.canonly.app.ui.theme.PrintInk
 import com.canonly.app.ui.theme.readableInk
 import kotlinx.coroutines.delay
 
@@ -308,6 +309,30 @@ fun MangaCoverArtwork(
             )
         }
     }
+}
+
+/**
+ * A small coloured label, such as "Story" or "Watched". Its fill is a soft shade of [color].
+ * [isStrong] fills it completely, for the one label on a page that matters most.
+ */
+@Composable
+fun SmallTag(text: String, color: Color, modifier: Modifier = Modifier, isStrong: Boolean = false) {
+    val ink = when {
+        isStrong -> color.readableInk()
+        CanonlyTheme.colors.isNight -> color
+        else -> lerp(color, PrintInk, 0.25f) // Small letters on a light page need a deeper colour
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp, lineHeight = 14.sp),
+        color = ink,
+        maxLines = 1,
+        softWrap = false,
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (isStrong) color else color.copy(alpha = 0.15f))
+            .padding(horizontal = 7.dp, vertical = 3.dp)
+    )
 }
 
 /** A run of episodes in a row that are all story, or all filler and recap. */

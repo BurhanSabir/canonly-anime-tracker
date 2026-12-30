@@ -819,27 +819,22 @@ private fun RecommendedCoverTile(
             text = anime.title,
             style = MaterialTheme.typography.labelLarge,
             color = colors.text,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        if (showReason && !item.reasonText.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = item.reasonText,
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.mutedText,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        } else {
-            Text(
-                text = listOfNotNull(anime.episodeCountLabel, anime.averageScore?.let { "$it%" }).joinToString(" · "),
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.mutedText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        // One line for the name and one for the rest, so all cards in the row have the same height.
+        // "Picked from shows you liked" is above the row, so the show's name is enough here.
+        val reason = item.reasonSeedTitle?.takeIf { it.isNotBlank() }?.let { "Like $it" }
+            ?: item.reasonText?.takeIf { it.isNotBlank() }
+        Text(
+            text = reason?.takeIf { showReason }
+                ?: listOfNotNull(anime.episodeCountLabel, anime.averageScore?.let { "$it%" }).joinToString(" · "),
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.mutedText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp)
+        )
     }
 }
 

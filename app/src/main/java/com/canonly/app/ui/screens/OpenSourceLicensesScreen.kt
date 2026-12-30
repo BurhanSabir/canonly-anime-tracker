@@ -122,7 +122,7 @@ fun OpenSourceLicensesScreen(
                                 color = colors.mutedText
                             )
                             Text(
-                                text = lib.url,
+                                text = lib.url.removePrefix("https://").removeSuffix("/"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.primary
                             )

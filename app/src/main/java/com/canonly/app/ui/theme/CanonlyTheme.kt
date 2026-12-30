@@ -59,6 +59,8 @@ data class CanonlyColors(
     /** Only for things that delete or go wrong. */
     val danger: Color,
     val onDanger: Color,
+    /** Green, only for the small "Watched" tag. */
+    val done: Color,
     val lines: Color,
     val border: Color,
     /** Cards are told apart by their fill, so ordinary cards have no outline. */
@@ -78,6 +80,7 @@ val LightCanonlyColors = CanonlyColors(
     onPrimary = Color(0xFFFFFFFF),
     danger = Color(0xFFB3261E),
     onDanger = Color(0xFFFFFFFF),
+    done = Color(0xFF1F7A4A),
     lines = Color(0xFFD5D9E1),
     border = Color(0xFFB4BAC6),
     cardBorder = Color.Transparent,
@@ -96,6 +99,7 @@ val NightCanonlyColors = CanonlyColors(
     onPrimary = PrintInk,
     danger = Color(0xFFFF8A80),
     onDanger = PrintInk,
+    done = Color(0xFF7DD3A0),
     lines = Color(0xFF2A2E37),
     border = Color(0xFF505663),
     cardBorder = Color.Transparent,

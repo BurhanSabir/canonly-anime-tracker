@@ -112,6 +112,7 @@ import com.canonly.app.ui.components.QuickRatingBottomSheet
 import com.canonly.app.ui.components.ReportMistakeDialog
 import com.canonly.app.ui.components.RoundArtworkButton
 import com.canonly.app.ui.components.SectionHeader
+import com.canonly.app.ui.components.SmallTag
 import com.canonly.app.ui.components.WatchlistStatusBottomSheet
 import com.canonly.app.ui.components.artworkHeight
 import com.canonly.app.ui.components.buildReportMistakeIntent
@@ -899,7 +900,7 @@ private fun DetailFansAlsoLikedTile(
             text = rec.title,
             style = MaterialTheme.typography.labelLarge,
             color = colors.text,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Text(
@@ -1155,14 +1156,16 @@ private fun DetailHeader(
                         modifier = Modifier.testTag("detail_content_warnings"),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Warning,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier
-                                .padding(top = 2.dp)
-                                .size(16.dp)
-                        )
+                        // As high as one line of the text, so both stay level, also with large text or two lines
+                        val lineHeight = with(LocalDensity.current) { WARNING_LINE_HEIGHT.toDp() }
+                        Box(modifier = Modifier.height(lineHeight), contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Warning,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                         Text(
                             text = "${stringResource(R.string.content_warnings_prefix)} ${anime.contentWarnings.joinToString(", ")}",
                             style = MaterialTheme.typography.labelLarge,
@@ -1208,6 +1211,9 @@ private fun DetailHeader(
         }
     }
 }
+
+// How high one line of labelLarge is drawn
+private val WARNING_LINE_HEIGHT = 17.sp
 
 // The narrowest phone we design for is 360dp, less the side margins
 private val TITLE_WIDTH = 320.dp
@@ -1303,12 +1309,17 @@ private fun StoryGuideSection(
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             QuietLink(text = "What is filler?", onClick = onShowFillerGuide, modifier = Modifier.testTag("what_is_filler_button"))
             QuietLink(
                 text = stringResource(R.string.report_mistake),
                 onClick = onOpenReportMistake,
-                modifier = Modifier.testTag("detail_report_mistake_button")
+                modifier = Modifier.testTag("detail_report_mistake_button"),
+                isMinor = true
             )
         }
 
@@ -1363,14 +1374,18 @@ private fun MapLegend(text: String, isStory: Boolean) {
 }
 
 @Composable
-private fun QuietLink(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun QuietLink(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, isMinor: Boolean = false) {
     Surface(
         onClick = onClick,
         modifier = modifier.defaultMinSize(minHeight = 48.dp),
         color = Color.Transparent
     ) {
         Box(contentAlignment = Alignment.CenterStart) {
-            Text(text = text, style = MaterialTheme.typography.labelLarge, color = CanonlyTheme.colors.text)
+            Text(
+                text = text,
+                style = if (isMinor) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelLarge,
+                color = if (isMinor) CanonlyTheme.colors.mutedText else CanonlyTheme.colors.text
+            )
         }
     }
 }
@@ -1390,12 +1405,6 @@ private fun EpisodeRowItem(
         EpisodeType.FILLER -> "Filler"
         EpisodeType.RECAP -> "Recap"
     }
-    val subText = when {
-        isUpNext -> "Up next"
-        !showsType -> if (episode.isWatched) "Watched" else "${episode.durationMinutes} min"
-        episode.isWatched -> "$typeName, watched"
-        else -> "$typeName, ${episode.durationMinutes} min"
-    }
     val isQuiet = episode.isWatched || (episode.type != EpisodeType.CANON && !isUpNext)
 
     Column {
@@ -1405,27 +1414,49 @@ private fun EpisodeRowItem(
                 .fillMaxWidth()
                 .clickable(onClick = onEpisodeClick)
                 .defaultMinSize(minHeight = 64.dp)
-                .testTag("episode_row_${episode.number}"),
+                .testTag("episode_row_${episode.number}")
+                .padding(vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
                 text = episode.number.toString(),
-                style = if (isUpNext) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+                style = if (isUpNext) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
                 color = if (isQuiet) colors.mutedText else colors.text,
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.defaultMinSize(minWidth = 50.dp)
+                modifier = Modifier.defaultMinSize(minWidth = 40.dp)
             )
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(
                     text = if (hideTitles) "Episode ${episode.number}" else episode.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.labelLarge,
                     color = if (isQuiet) colors.mutedText else colors.text,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(text = subText, style = MaterialTheme.typography.bodyMedium, color = colors.mutedText)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (isUpNext) SmallTag(text = "Up next", color = colors.primary, isStrong = true)
+                    if (showsType) {
+                        SmallTag(
+                            text = typeName,
+                            color = if (episode.type == EpisodeType.CANON) colors.primary else colors.mutedText
+                        )
+                    }
+                    if (episode.isWatched) {
+                        SmallTag(text = "Watched", color = colors.done)
+                    } else {
+                        Text(
+                            text = "${episode.durationMinutes} min",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.mutedText,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
             Surface(
                 onClick = if (isUpNext) onQuickMark else onEpisodeClick,

@@ -846,10 +846,10 @@ fun buildReportMistakeMailtoString(
     episodeNumber: Int,
     recipientEmail: String = "support@canonly.app"
 ): String {
-    val subject = "Filler guide mistake: $animeTitle (AniList #$anilistId, Ep $episodeNumber)"
+    val subject = "Filler guide mistake: $animeTitle (Ep $episodeNumber)"
     val body = buildString {
         appendLine("Anime: $animeTitle")
-        appendLine("AniList ID: $anilistId")
+        appendLine("Show number: $anilistId")
         appendLine("Episode: $episodeNumber")
         appendLine()
         appendLine("Describe the correction (Canon / Filler / Recap):")
@@ -865,10 +865,10 @@ fun buildReportMistakeIntent(
     episodeNumber: Int,
     recipientEmail: String = "support@canonly.app"
 ): Intent {
-    val subject = "Filler guide mistake: $animeTitle (AniList #$anilistId, Ep $episodeNumber)"
+    val subject = "Filler guide mistake: $animeTitle (Ep $episodeNumber)"
     val body = buildString {
         appendLine("Anime: $animeTitle")
-        appendLine("AniList ID: $anilistId")
+        appendLine("Show number: $anilistId")
         appendLine("Episode: $episodeNumber")
         appendLine()
         appendLine("Describe the correction (Canon / Filler / Recap):")
@@ -928,7 +928,7 @@ fun ReportMistakeDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = "Pick the episode number for $animeTitle (AniList #$anilistId) to pre-fill an email to support.",
+                    text = "Pick the episode of $animeTitle. This opens an email to us.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.mutedText
                 )

@@ -577,7 +577,8 @@ private fun WatchOrderContent(
                                     .testTag("watch_order_continue_button"),
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = Icons.Rounded.PlayArrow,
+                                        // Nothing left to play once every main part is finished
+                                        imageVector = if (uiState.continueTargetAnimeId == null) Icons.Rounded.Check else Icons.Rounded.PlayArrow,
                                         contentDescription = null,
                                         tint = colors.onPrimary,
                                         modifier = Modifier.size(18.dp)
@@ -585,13 +586,9 @@ private fun WatchOrderContent(
                                 }
                             )
 
-                            if (LocalConfiguration.current.screenHeightDp >= 480) {
+                            if (uiState.isFromGuide && LocalConfiguration.current.screenHeightDp >= 480) {
                                 Text(
-                                    text = if (uiState.isFromGuide) {
-                                        stringResource(R.string.watch_order_source_guide)
-                                    } else {
-                                        stringResource(R.string.watch_order_source_anilist)
-                                    },
+                                    text = stringResource(R.string.watch_order_source_guide),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = colors.mutedText,
                                     textAlign = TextAlign.Center
