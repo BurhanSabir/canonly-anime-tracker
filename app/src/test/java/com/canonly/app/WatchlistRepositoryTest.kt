@@ -213,7 +213,7 @@ class WatchlistRepositoryTest {
         // Naruto filler in 1..141: Ep 26 (1) + 97 (1) + 101..106 (6) + 136..140 (5) = 13 skipped eps
         assertEquals(128, stats.totalEpisodesWatched)
         assertEquals(13, stats.totalFillerSkipped)
-        assertEquals((14 * 23) / 60, stats.totalHoursSaved)
+        assertEquals((13 * 23) / 60, stats.totalHoursSaved)
 
         // Unmark from Ep 135 onward clears 135 and 141, drops currentEpisode to 134
         val unmark = watchlistRepo.unmarkFromEpisode(target, fromEpisode = 135)
