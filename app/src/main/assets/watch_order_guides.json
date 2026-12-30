@@ -90,7 +90,7 @@
     {
       "id": "monogatari",
       "title": "Monogatari",
-      "matchIds": [],
+      "matchIds": [143663],
       "release": [
         {"anilistId": 5081, "group": "main", "note": "Start here."},
         {"anilistId": 11597, "group": "main"},

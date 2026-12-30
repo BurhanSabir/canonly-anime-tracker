@@ -139,7 +139,7 @@ class WatchOrderRepository(
             .filter { it.relationType.equals("ALTERNATIVE", ignoreCase = true) }
             .mapNotNull { edge ->
                 val node = edge.node ?: return@mapNotNull null
-                if (isAnimeType(node) && contentFilter.isAllowed(node) && node.id !in guideNodeIds) {
+                if (isAnimeType(node) && contentFilter.isAllowed(node) && node.id !in guideNodeIds && node.id !in guide.matchIds) {
                     node
                 } else {
                     null
