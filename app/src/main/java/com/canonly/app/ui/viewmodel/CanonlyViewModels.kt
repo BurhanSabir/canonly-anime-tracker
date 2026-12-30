@@ -52,6 +52,7 @@ import com.canonly.app.data.watchlist.toAccentColor
 import com.canonly.app.data.watchlist.toWatchlistAnime
 import com.canonly.app.data.watchlist.toWatchlistTarget
 import com.canonly.app.data.watchlist.upToTotal
+import com.canonly.app.data.watchlist.withMissingEpisodes
 import com.canonly.app.model.AiringDay
 import com.canonly.app.model.AiringEntry
 import com.canonly.app.model.AiringPick
@@ -722,7 +723,12 @@ sealed interface SearchContentState {
         val results: List<Anime>,
         val isTrending: Boolean,
         /** True while newer results are on the way. The old ones stay visible until then. */
-        val isRefreshing: Boolean = false
+        val isRefreshing: Boolean = false,
+        /** The search that these results answer. The list starts from the top when it changes. */
+        val searchKey: String = "",
+        val hasMore: Boolean = false,
+        val isLoadingMore: Boolean = false,
+        val hasLoadMoreFailed: Boolean = false
     ) : SearchContentState
     data object Empty : SearchContentState
     data class Error(val message: String) : SearchContentState
@@ -757,51 +763,97 @@ class SearchViewModel(
     private val sheetTargetFlow = MutableStateFlow<WatchlistTarget?>(null)
     private val showRemoveConfirmFlow = MutableStateFlow(false)
     private val pendingRatingPromptFlow = MutableStateFlow<PendingRatingPrompt?>(null)
+    // Carries how many results were on screen, so one scroll never loads two pages
+    private val loadMoreRequests = MutableSharedFlow<Int>(extraBufferCapacity = 1)
     private var lastCompletedQuery: String = ""
-    private var lastResults: SearchContentState.Success? = null
+    private var lastLoaded: LoadedSearch? = null
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val searchContentFlow: Flow<SearchContentState> =
         combine(queryFlow, chipFlow, retryTrigger) { query, chip, retry ->
-            Triple(query, chip, retry)
-        }.flatMapLatest { (query, chip, _) ->
-            flow {
-                val trimmed = query.trim()
-                val shouldDebounce = trimmed.isNotEmpty() && trimmed != lastCompletedQuery
-                if (shouldDebounce && debounceMillis > 0L) {
-                    delay(debounceMillis)
-                }
-                // Keep the old results on screen, so the list does not flash while typing
-                // Trending shows are not results, so they do not stay when a search starts
-                val kept = lastResults?.takeIf { !it.isTrending || trimmed.isEmpty() }
-                emit(kept?.copy(isRefreshing = true) ?: SearchContentState.Loading)
-                val result = repository.searchAnime(trimmed, chip.apiFilter)
-                lastCompletedQuery = trimmed
-                lastResults = null
-                result.fold(
-                    onSuccess = { items ->
-                        val safeItems = contentFilter.filterAnimeList(items)
-                        if (safeItems.isEmpty()) {
-                            emit(SearchContentState.Empty)
-                        } else {
-                            val success = SearchContentState.Success(
-                                results = safeItems,
-                                isTrending = trimmed.isEmpty()
-                            )
-                            lastResults = success
-                            emit(success)
-                        }
-                    },
-                    onFailure = { error ->
-                        val message = when (error) {
-                            is AniListRateLimitException -> "Too many requests, try again in a moment"
-                            else -> "No internet. Tap to retry"
-                        }
-                        emit(SearchContentState.Error(message))
+            SearchKey(query.trim(), chip, retry)
+        }.distinctUntilChanged().flatMapLatest(::searchContent)
+
+    private fun searchContent(key: SearchKey): Flow<SearchContentState> = flow {
+        // Coming back from a show page: keep all loaded pages, so the list stays where it was
+        var loaded = lastLoaded?.takeIf { it.key == key } ?: run {
+            val shouldDebounce = key.query.isNotEmpty() && key.query != lastCompletedQuery
+            if (shouldDebounce && debounceMillis > 0L) {
+                delay(debounceMillis)
+            }
+            // Keep the old results on screen, so the list does not flash while typing
+            // Trending shows are not results, so they do not stay when a search starts
+            val kept = lastLoaded?.content?.takeIf { !it.isTrending || key.query.isEmpty() }
+            emit(kept?.copy(isRefreshing = true, hasMore = false) ?: SearchContentState.Loading)
+            val first = loadPage(key, after = 0, shown = emptyList())
+            lastCompletedQuery = key.query
+            lastLoaded = null
+            first.fold(
+                onSuccess = { page ->
+                    LoadedSearch(
+                        key = key,
+                        lastPage = page.number,
+                        content = SearchContentState.Success(
+                            results = page.items,
+                            isTrending = key.query.isEmpty(),
+                            searchKey = key.toString(),
+                            hasMore = page.hasMore
+                        )
+                    )
+                },
+                onFailure = { error ->
+                    val message = when (error) {
+                        is AniListRateLimitException -> "Too many requests, try again in a moment"
+                        else -> "No internet. Tap to retry"
                     }
-                )
+                    emit(SearchContentState.Error(message))
+                    return@flow
+                }
+            )
+        }
+        if (loaded.content.results.isEmpty()) {
+            emit(SearchContentState.Empty)
+            return@flow
+        }
+        lastLoaded = loaded
+        emit(loaded.content)
+
+        loadMoreRequests.collect { shownCount ->
+            val content = loaded.content
+            if (!content.hasMore || shownCount != content.results.size) return@collect
+            emit(content.copy(isLoadingMore = true, hasLoadMoreFailed = false))
+            loaded = loadPage(key, after = loaded.lastPage, shown = content.results).fold(
+                onSuccess = { page ->
+                    LoadedSearch(
+                        key = key,
+                        lastPage = page.number,
+                        content = content.copy(
+                            results = content.results + page.items,
+                            hasMore = page.hasMore,
+                            hasLoadMoreFailed = false
+                        )
+                    )
+                },
+                onFailure = { loaded.copy(content = content.copy(hasLoadMoreFailed = true)) }
+            )
+            lastLoaded = loaded
+            emit(loaded.content)
+        }
+    }
+
+    /** The next page that has something new. Pages can overlap when the order changes on AniList. */
+    private suspend fun loadPage(key: SearchKey, after: Int, shown: List<Anime>): Result<LoadedPage> {
+        val shownIds = shown.mapTo(HashSet()) { it.id }
+        for (number in after + 1..after + MAX_PAGES_PER_REQUEST) {
+            val page = repository.searchAnimePage(key.query, key.chip.apiFilter, number)
+                .getOrElse { return Result.failure(it) }
+            val newItems = contentFilter.filterAnimeList(page.items).filter { shownIds.add(it.id) }
+            if (newItems.isNotEmpty() || !page.hasMore) {
+                return Result.success(LoadedPage(newItems, number, page.hasMore))
             }
         }
+        return Result.success(LoadedPage(emptyList(), after + MAX_PAGES_PER_REQUEST, hasMore = false))
+    }
 
     val uiState: StateFlow<SearchUiState> = combine(
         combine(
@@ -885,6 +937,28 @@ class SearchViewModel(
     fun rememberCurrentSearch() = recentSearchesStore.add(queryFlow.value)
 
     fun clearRecentSearches() = recentSearchesStore.clear()
+
+    /** The end of the list is near. Also the "Try again" button below the list. */
+    fun loadMore() {
+        val content = uiState.value.contentState as? SearchContentState.Success ?: return
+        if (content.hasMore && !content.isLoadingMore && !content.isRefreshing) {
+            loadMoreRequests.tryEmit(content.results.size)
+        }
+    }
+
+    private data class SearchKey(val query: String, val chip: SearchFilterChip, val retry: Int)
+
+    private data class LoadedSearch(
+        val key: SearchKey,
+        val lastPage: Int,
+        val content: SearchContentState.Success
+    )
+
+    private class LoadedPage(val items: List<Anime>, val number: Int, val hasMore: Boolean)
+
+    private companion object {
+        const val MAX_PAGES_PER_REQUEST = 3
+    }
 
     private data class SearchInputs(
         val preferences: AppPreferences,
@@ -2161,7 +2235,14 @@ class AnimeDetailViewModel(
                 anime.episodes
             }
             // Some guides run on into later seasons that AniList lists as their own shows
-            val updatedEpisodes = rawGuide.upToTotal(anime.knownTotalEpisodes).map { ep ->
+            val ownEpisodes = rawGuide.upToTotal(anime.knownTotalEpisodes)
+            // Wait for the last page, or a long show would first fill up with rows that have no name
+            val allEpisodes = if (guideSnapshot.isLoadingMore) {
+                ownEpisodes
+            } else {
+                ownEpisodes.withMissingEpisodes(anime.maxAiredEpisode)
+            }
+            val updatedEpisodes = allEpisodes.map { ep ->
                 ep.copy(title = anime.nameOf(ep), isWatched = ep.number in watchedSet)
             }
             val resolvedTotal = if (anime.totalEpisodes > 0) {

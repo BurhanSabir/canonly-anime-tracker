@@ -22,6 +22,8 @@
     <string name="delete_account_confirm_message">This deletes your cloud backup, removes your Firebase account, and clears the watchlist on this phone.</string>
     <string name="guide_failed_title">Could not load the filler marks</string>
     <string name="guide_failed_body">The episode service did not answer. You can still tick episodes.</string>
+    <string name="guide_upcoming_title">Not out yet</string>
+    <string name="guide_upcoming_body">Episodes show here when the anime starts.</string>
     <string name="loading_episodes">Loading episodes\u2026</string>
     <string name="no_filler_marked_mal">No filler marked yet</string>
     <string name="report_mistake">Report a mistake</string>
@@ -35,6 +37,9 @@
     <string name="watch_order_add_all_plan">Add all to Plan to Watch</string>
     <string name="watch_order_release_order">Release order</string>
     <string name="watch_order_story_order">Story order</string>
+    <string name="search_more_loading">Loading more</string>
+    <string name="search_more_failed">Could not load more anime.</string>
+    <string name="search_more_retry">Try again</string>
     <string name="watch_order_best_order">Best order</string>
     <plurals name="watch_order_hidden">
         <item quantity="one">%d title of this series is not shown, because Canonly blocks ecchi and adult anime.</item>

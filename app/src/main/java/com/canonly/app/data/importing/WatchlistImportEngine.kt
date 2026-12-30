@@ -192,7 +192,7 @@ class WatchlistImportEngine(
         return WatchlistTarget(
             anilistId = id,
             title = displayTitle,
-            coverImageUrl = coverImage?.extraLarge ?: coverImage?.large,
+            coverImageUrl = coverImage?.bestUrl,
             accentColor = accentArgb,
             totalEpisodes = resolvedTotal
         )

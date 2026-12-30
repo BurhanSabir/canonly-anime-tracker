@@ -38,7 +38,7 @@ class EpisodeNamesAndSyncTest {
     @Test
     fun episodeNamesComeFromTheStreamingTitles() {
         val names = AniListTextUtils.episodeNames(
-            listOf("Episode 2 - That Day", "Episode 1 - To You, 2,000 Years From Now", "Trailer", null), totalEpisodes = 25
+            listOf("Episode 2 - That Day", "Episode 1 - To You, 2,000 Years From Now", "Trailer", null), totalEpisodes = 2
         )
         assertEquals(mapOf(1 to "To You, 2,000 Years From Now", 2 to "That Day"), names)
     }
@@ -47,6 +47,13 @@ class EpisodeNamesAndSyncTest {
     fun namesWithNumbersFromAnotherSeasonAreNotUsed() {
         val titles = listOf("Episode 25 - Hidden Inventory", "Episode 26 - Hidden Inventory 2")
         assertTrue(AniListTextUtils.episodeNames(titles, totalEpisodes = 23).isEmpty())
+
+        // AniList gives Tokyo Ghoul √A the names of the first season
+        val firstSeason = listOf("Episode 1 - Tragedy", "Episode 2 - Incubation")
+        assertTrue(AniListTextUtils.episodeNames(firstSeason, totalEpisodes = 2, hasPrequel = true).isEmpty())
+        // Only some of the names: often those of another season
+        assertTrue(AniListTextUtils.episodeNames(firstSeason, totalEpisodes = 12).isEmpty())
+        assertEquals(2, AniListTextUtils.episodeNames(firstSeason, totalEpisodes = 12, isAiring = true).size)
         assertTrue(AniListTextUtils.isEpisodeNumberOnly("Episode #5"))
         assertFalse(AniListTextUtils.isEpisodeNumberOnly("Episode of Luffy"))
     }

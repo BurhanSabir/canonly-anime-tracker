@@ -12,6 +12,7 @@ import com.canonly.app.model.AppPreferences
 import com.canonly.app.model.BotMessage
 import com.canonly.app.model.NextAiringInfo
 import com.canonly.app.model.WatchStatus
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -36,7 +37,13 @@ class AniListRepository(
 ) : AnimeRepository {
 
     // In-memory only API caches
-    private val searchDtoCache = ConcurrentHashMap<Pair<String, AniListSearchFilter>, List<AniListMediaDto>>()
+    private val searchCache: MutableMap<SearchPageKey, CachedSearchPage> = Collections.synchronizedMap(
+        // Keeps the pages that were used last. Without a limit, a long session would keep every search.
+        object : LinkedHashMap<SearchPageKey, CachedSearchPage>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<SearchPageKey, CachedSearchPage>?) =
+                size > MAX_CACHED_SEARCH_PAGES
+        }
+    )
     private val summaryDtoCache = MutableStateFlow<Map<Int, AniListMediaDto>>(emptyMap())
     private val detailDtoCache = MutableStateFlow<Map<Int, AniListMediaDto>>(emptyMap())
     private val airingDtoCache = MutableStateFlow<Map<Int, AniListMediaDto>>(emptyMap())
@@ -109,33 +116,51 @@ class AniListRepository(
         query: String,
         filter: AniListSearchFilter
     ): Result<List<Anime>> {
-        val normalizedKey = query.trim().lowercase() to filter
-        val cached = searchDtoCache[normalizedKey]
-        if (cached != null) {
-            return Result.success(mapDtoListWithStatus(cached))
-        }
+        return searchAnimePage(query, filter, page = 1).map { it.items }
+    }
 
-        return try {
-            val dtos = remoteDataSource.searchOrTrending(query, filter)
-            val directDtos = dtos.filter { dto ->
-                contentFilter.isAllowed(mapDtoToAnime(dto, WatchStatus.NONE))
-            }
-            val safeDtos = SearchTitleHints.bestFirst(
+    override suspend fun searchAnimePage(
+        query: String,
+        filter: AniListSearchFilter,
+        page: Int
+    ): Result<AnimePage> = try {
+        val loaded = loadSearchPage(query.trim(), filter, page)
+        Result.success(AnimePage(items = mapDtoListWithStatus(loaded.media), hasMore = loaded.hasMore))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Result.failure(e)
+    }
+
+    private suspend fun loadSearchPage(query: String, filter: AniListSearchFilter, page: Int): CachedSearchPage {
+        val key = SearchPageKey(query.lowercase(), filter, page)
+        searchCache[key]
+            ?.takeIf { clock() - it.fetchedAt < SEARCH_MAX_AGE_MS }
+            ?.let { return it }
+
+        // Later pages must continue the search that filled page 1: "narut" was completed to "Naruto"
+        val searchText = if (page == 1) query else loadSearchPage(query, filter, page = 1).searchText
+        val result = remoteDataSource.searchPage(searchText, filter, page)
+        val direct = SearchMatches(
+            media = result.media.filter { contentFilter.isAllowed(it) },
+            hasMore = result.hasNextPage,
+            searchText = searchText
+        )
+        val matches = if (page == 1) withPartialNameMatches(query, filter, direct) else direct
+        val loaded = CachedSearchPage(
+            media = SearchTitleHints.bestFirst(
                 query = query,
-                items = withPartialNameMatches(query.trim(), filter, directDtos),
+                items = matches.media,
                 popularityOf = { it.popularity ?: 0 },
                 titlesOf = { listOfNotNull(it.title?.english, it.title?.romaji) }
-            )
-            searchDtoCache[normalizedKey] = safeDtos
-            summaryDtoCache.update { current ->
-                current + safeDtos.associateBy { it.id }
-            }
-            Result.success(mapDtoListWithStatus(safeDtos))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            Result.failure(e)
-        }
+            ),
+            hasMore = matches.hasMore,
+            searchText = matches.searchText,
+            fetchedAt = clock()
+        )
+        searchCache[key] = loaded
+        summaryDtoCache.update { current -> current + loaded.media.associateBy { it.id } }
+        return loaded
     }
 
     /**
@@ -145,9 +170,13 @@ class AniListRepository(
     private suspend fun withPartialNameMatches(
         query: String,
         filter: AniListSearchFilter,
-        directDtos: List<AniListMediaDto>
-    ): List<AniListMediaDto> {
-        if (query.length < MIN_PARTIAL_QUERY_LENGTH) return directDtos
+        direct: SearchMatches
+    ): SearchMatches {
+        if (query.length < MIN_PARTIAL_QUERY_LENGTH) {
+            // AniList leaves out words such as "no" and "the", so two letters can find nothing
+            if (query.length < 2 || direct.media.isNotEmpty()) return direct
+        }
+        val directDtos = direct.media
         val directTitles = directDtos.flatMap { listOfNotNull(it.title?.english, it.title?.romaji) }
         val completed = SearchTitleHints.complete(query)
             ?.takeIf { SearchTitleHints.normalize(it) != SearchTitleHints.normalize(query) }
@@ -156,26 +185,39 @@ class AniListRepository(
         val hasDirectMatch = directTitles.any { SearchTitleHints.matchesWordStart(query, it) }
         val hasWholeTitle = completed == null ||
             directTitles.any { SearchTitleHints.normalize(it) == SearchTitleHints.normalize(completed) }
-        if (hasDirectMatch && hasWholeTitle) return directDtos
+        if (hasDirectMatch && hasWholeTitle) return direct
 
         // AniList also knows other names ("AOT"), so keep its results when we have nothing better.
-        if (completed == null && directDtos.isNotEmpty()) return directDtos
+        if (completed == null && directDtos.isNotEmpty()) return direct
 
-        val extra = try {
-            val fromTitle = completed
-                ?.let { remoteDataSource.searchOrTrending(it, filter) }
-                .orEmpty()
-            fromTitle.ifEmpty {
-                // This second service has a strict limit and can queue. Better no extra results than a long wait.
-                withTimeoutOrNull(PARTIAL_SEARCH_LIMIT_MS) { searchByPartialName(query, filter) }.orEmpty()
-            }
+        val fromTitle = try {
+            completed?.let { remoteDataSource.searchPage(it, filter, page = 1) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
+        val titleMatches = fromTitle?.media.orEmpty().filter { contentFilter.isAllowed(it) }
+        if (completed != null && fromTitle != null && titleMatches.isNotEmpty()) {
+            return SearchMatches(
+                media = (titleMatches + directDtos).distinctBy { it.id },
+                hasMore = fromTitle.hasNextPage,
+                searchText = completed
+            )
+        }
+
+        if (query.length < MIN_PARTIAL_QUERY_LENGTH) return direct
+        val byPartialName = try {
+            // This second service has a strict limit and can queue. Better no extra results than a long wait.
+            withTimeoutOrNull(PARTIAL_SEARCH_LIMIT_MS) { searchByPartialName(query, filter) }.orEmpty()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
             emptyList()
         }
-        val safeExtra = extra.filter { contentFilter.isAllowed(mapDtoToAnime(it, WatchStatus.NONE)) }
-        return (safeExtra + directDtos).distinctBy { it.id }
+        return direct.copy(
+            media = (byPartialName.filter { contentFilter.isAllowed(it) } + directDtos).distinctBy { it.id }
+        )
     }
 
     private suspend fun searchByPartialName(
@@ -269,7 +311,7 @@ class AniListRepository(
         val displayTitle = dto.title?.english?.takeIf { it.isNotBlank() }
             ?: dto.title?.romaji?.takeIf { it.isNotBlank() }
             ?: sample.title
-        val coverUrl = dto.coverImage?.extraLarge ?: dto.coverImage?.large
+        val coverUrl = dto.coverImage?.bestUrl
         val accent = if (dto.coverImage?.color != null) {
             AniListTextUtils.parseAniListColor(dto.coverImage.color, dto.id)
         } else {
@@ -321,7 +363,7 @@ class AniListRepository(
             ?: dto.title?.romaji?.takeIf { it.isNotBlank() }
             ?: "Anime #${dto.id}"
         val year = dto.seasonYear ?: dto.startDate?.year ?: 0
-        val coverUrl = dto.coverImage?.extraLarge ?: dto.coverImage?.large
+        val coverUrl = dto.coverImage?.bestUrl
         val accent = AniListTextUtils.parseAniListColor(dto.coverImage?.color, dto.id)
         val strippedDesc = AniListTextUtils.stripHtmlTags(dto.description)
         val seasonText = AniListTextUtils.formatSeasonLabel(
@@ -368,7 +410,12 @@ class AniListRepository(
     }
 
     private fun episodeNames(dto: AniListMediaDto): Map<Int, String> =
-        AniListTextUtils.episodeNames(dto.streamingEpisodes.orEmpty().map { it.title }, dto.episodes)
+        AniListTextUtils.episodeNames(
+            titles = dto.streamingEpisodes.orEmpty().map { it.title },
+            totalEpisodes = dto.episodes,
+            isAiring = dto.status.equals("RELEASING", ignoreCase = true),
+            hasPrequel = dto.relations?.edges.orEmpty().any { it.relationType.equals("PREQUEL", ignoreCase = true) }
+        )
 
     /** Lets a show page open at once with the cover and name that a list already showed. */
     override fun rememberSummaries(media: Collection<AniListMediaDto>) {
@@ -419,7 +466,25 @@ class AniListRepository(
         return extractAniListId(animeId)
     }
 
+    private data class SearchPageKey(val query: String, val filter: AniListSearchFilter, val page: Int)
+
+    private data class SearchMatches(
+        val media: List<AniListMediaDto>,
+        val hasMore: Boolean,
+        /** What AniList was asked for. It can be a completed name instead of the typed text. */
+        val searchText: String
+    )
+
+    private class CachedSearchPage(
+        val media: List<AniListMediaDto>,
+        val hasMore: Boolean,
+        val searchText: String,
+        val fetchedAt: Long
+    )
+
     companion object {
+        private const val MAX_CACHED_SEARCH_PAGES = 80
+        private const val SEARCH_MAX_AGE_MS = 15L * 60L * 1_000L
         private const val ANILIST_ID_PREFIX = "anilist_"
         private const val MIN_PARTIAL_QUERY_LENGTH = 3
         private const val PARTIAL_SEARCH_LIMIT_MS = 3_500L

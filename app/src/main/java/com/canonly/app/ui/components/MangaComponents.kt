@@ -30,7 +30,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -41,18 +44,19 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -64,8 +68,9 @@ import coil.request.ImageRequest
 import com.canonly.app.model.Episode
 import com.canonly.app.model.EpisodeType
 import com.canonly.app.ui.theme.CanonlyTheme
-import com.canonly.app.ui.theme.readableInk
 import com.canonly.app.ui.theme.DisplayFontFamily
+import com.canonly.app.ui.theme.readableInk
+import kotlinx.coroutines.delay
 
 /**
  * Plain filled card with rounded corners.
@@ -209,6 +214,49 @@ internal fun coverUrlForWidth(coverImageUrl: String?, widthPx: Float): String? {
     }
 }
 
+private const val COVER_RETRIES = 2
+private const val COVER_RETRY_DELAY_MS = 2_000L
+
+/**
+ * A cover from the internet. When the download fails it tries again a little later, so a short loss
+ * of signal does not leave an empty cover on the screen.
+ */
+@Composable
+internal fun CoverImage(
+    url: String,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    alignment: Alignment = Alignment.Center,
+    filterQuality: FilterQuality = FilterQuality.Low,
+    onReady: () -> Unit = {}
+) {
+    val context = LocalContext.current
+    var attempt by remember(url) { mutableIntStateOf(0) }
+    var hasFailed by remember(url) { mutableStateOf(false) }
+    LaunchedEffect(url, hasFailed) {
+        if (hasFailed && attempt < COVER_RETRIES) {
+            delay(COVER_RETRY_DELAY_MS * (attempt + 1))
+            hasFailed = false
+            attempt++
+        }
+    }
+    val request = remember(context, url) {
+        ImageRequest.Builder(context).data(url).crossfade(true).build()
+    }
+    key(url, attempt) {
+        AsyncImage(
+            model = request,
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            alignment = alignment,
+            filterQuality = filterQuality,
+            onSuccess = { onReady() },
+            onError = { hasFailed = true },
+            modifier = modifier
+        )
+    }
+}
+
 /**
  * Anime cover using Coil when an AniList cover URL is available.
  * CoverPlaceholder is shown only until the image is ready, or when there is no image.
@@ -227,7 +275,6 @@ fun MangaCoverArtwork(
     displayWidth: Dp = 64.dp
 ) {
     val shape = RoundedCornerShape(cornerRadius)
-    val context = LocalContext.current
     val widthPx = with(LocalDensity.current) { displayWidth.toPx() }
     val imageUrl = remember(coverImageUrl, widthPx) { coverUrlForWidth(coverImageUrl, widthPx) }
     var isImageReady by remember(imageUrl) { mutableStateOf(false) }
@@ -246,17 +293,10 @@ fun MangaCoverArtwork(
             )
         }
         if (imageUrl != null) {
-            val request = remember(context, imageUrl) {
-                ImageRequest.Builder(context)
-                    .data(imageUrl)
-                    .crossfade(true)
-                    .build()
-            }
-            AsyncImage(
-                model = request,
+            CoverImage(
+                url = imageUrl,
                 contentDescription = contentDescription,
-                contentScale = ContentScale.Crop,
-                onSuccess = { isImageReady = true },
+                onReady = { isImageReady = true },
                 modifier = Modifier.fillMaxSize()
             )
         }

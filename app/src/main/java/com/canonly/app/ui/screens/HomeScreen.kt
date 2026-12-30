@@ -832,10 +832,8 @@ private fun RecommendedCoverTile(
                 overflow = TextOverflow.Ellipsis
             )
         } else {
-            val epsPart = if (anime.totalEpisodes > 0) "${anime.totalEpisodes} eps" else "Ongoing"
-            val scorePart = anime.averageScore?.let { " · $it%" }.orEmpty()
             Text(
-                text = "$epsPart$scorePart",
+                text = listOfNotNull(anime.episodeCountLabel, anime.averageScore?.let { "$it%" }).joinToString(" · "),
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.mutedText,
                 maxLines = 1,

@@ -286,6 +286,7 @@ fun CanonlyApp(
                     onClearRecentSearches = vm::clearRecentSearches,
                     onSelectChip = vm::selectChip,
                     onRetry = vm::retry,
+                    onLoadMore = vm::loadMore,
                     onOpenAnimeDetail = { animeId ->
                         navController.navigate(CanonlyRoutes.animeDetail(animeId))
                     },

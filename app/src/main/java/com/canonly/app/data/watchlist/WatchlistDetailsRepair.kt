@@ -43,7 +43,7 @@ class WatchlistDetailsRepair(
 
     suspend fun repair(ids: List<Int>) {
         remoteDataSource.fetchMediaByIdsBatch(ids).filter { contentFilter.isAllowed(it) }.forEach { media ->
-            val cover = media.coverImage?.extraLarge ?: media.coverImage?.large ?: return@forEach
+            val cover = media.coverImage?.bestUrl ?: return@forEach
             val title = media.title?.english?.takeIf { it.isNotBlank() }
                 ?: media.title?.romaji?.takeIf { it.isNotBlank() }
                 ?: return@forEach

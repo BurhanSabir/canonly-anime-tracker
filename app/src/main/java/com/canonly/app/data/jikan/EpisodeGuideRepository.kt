@@ -3,6 +3,7 @@ package com.canonly.app.data.jikan
 import com.canonly.app.data.watchlist.EpisodeGuideEntity
 import com.canonly.app.data.watchlist.WatchlistDao
 import com.canonly.app.data.watchlist.WatchlistTarget
+import com.canonly.app.data.watchlist.withMissingEpisodes
 import com.canonly.app.model.Episode
 import com.canonly.app.model.EpisodeType
 import java.util.concurrent.ConcurrentHashMap
@@ -56,11 +57,11 @@ class EpisodeGuideRepository(
 
             groupedRoom.forEach { (aniId, rows) ->
                 val baseEps = rows.map { it.toEpisode(durationMinutes = 23) }
-                result[aniId] = overridesStore.applyCorrections(aniId, baseEps)
+                result[aniId] = cleanGuide(aniId, baseEps)
             }
             memMap.forEach { (aniId, snap) ->
                 if (aniId !in result && snap.episodes.isNotEmpty()) {
-                    result[aniId] = overridesStore.applyCorrections(aniId, snap.episodes)
+                    result[aniId] = cleanGuide(aniId, snap.episodes)
                 }
             }
             result
@@ -75,10 +76,10 @@ class EpisodeGuideRepository(
             when {
                 // During active progressive multi-page loading, prefer the latest accumulated memory state
                 mem != null && (mem.isLoadingMore || mem.episodes.size > roomRows.size) -> {
-                    mem.copy(episodes = overridesStore.applyCorrections(anilistId, mem.episodes))
+                    mem.copy(episodes = cleanGuide(anilistId, mem.episodes))
                 }
                 roomRows.isNotEmpty() -> {
-                    val roomEpisodes = overridesStore.applyCorrections(
+                    val roomEpisodes = cleanGuide(
                         anilistId,
                         roomRows.map { it.toEpisode(durationMinutes = 23) }
                     )
@@ -92,7 +93,7 @@ class EpisodeGuideRepository(
                     )
                 }
                 mem != null -> {
-                    mem.copy(episodes = overridesStore.applyCorrections(anilistId, mem.episodes))
+                    mem.copy(episodes = cleanGuide(anilistId, mem.episodes))
                 }
                 else -> EpisodeGuideSnapshot()
             }
@@ -108,7 +109,7 @@ class EpisodeGuideRepository(
             mem != null -> mem.episodes
             else -> emptyList()
         }
-        return overridesStore.applyCorrections(anilistId, base)
+        return cleanGuide(anilistId, base)
     }
 
     fun hasCorrectionsFor(anilistId: Int): Boolean = overridesStore.hasCorrectionsFor(anilistId)
@@ -178,7 +179,7 @@ class EpisodeGuideRepository(
         val roomFetchedAt = roomRows.maxOfOrNull { it.fetchedAt } ?: 0L
         val isRoomFresh = roomRows.isNotEmpty() && (now - roomFetchedAt) < maxAge
         if (isRoomFresh && !forceRefresh) {
-            val eps = overridesStore.applyCorrections(
+            val eps = cleanGuide(
                 anilistId,
                 roomRows.map { it.toEpisode(durationMinutes ?: 23) }
             )
@@ -202,7 +203,7 @@ class EpisodeGuideRepository(
             (now - mem.fetchedAt) < maxAge
         if (isMemoryFresh && !forceRefresh) {
             // If just added to watchlist, persist existing fresh in-memory guide to Room
-            val persistedEps = overridesStore.applyCorrections(anilistId, mem!!.episodes)
+            val persistedEps = cleanGuide(anilistId, mem!!.episodes)
             dao.saveEpisodeGuidesIfWatchlisted(
                 anilistId = anilistId,
                 episodes = persistedEps.toEntities(safeMalId, anilistId, mem.fetchedAt)
@@ -260,7 +261,7 @@ class EpisodeGuideRepository(
             }
 
             fun publish(isLoadingMore: Boolean): List<Episode> {
-                val episodes = overridesStore.applyCorrections(anilistId, accumulated.values.sortedBy { it.number })
+                val episodes = cleanGuide(anilistId, accumulated.values.sortedBy { it.number })
                 memorySnapshots.update { current ->
                     current + (anilistId to EpisodeGuideSnapshot(
                         episodes = episodes,
@@ -321,6 +322,10 @@ class EpisodeGuideRepository(
             }
         }
     }
+
+    /** Fixes known mistakes and fills holes, so an episode the service forgot is not jumped over. */
+    private fun cleanGuide(anilistId: Int, episodes: List<Episode>): List<Episode> =
+        overridesStore.applyCorrections(anilistId, episodes).withMissingEpisodes()
 
     private fun EpisodeGuideEntity.toEpisode(durationMinutes: Int): Episode {
         val epType = when {

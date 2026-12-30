@@ -139,7 +139,7 @@ class AiringScheduleRepository(
         val title = media.title?.english?.takeIf { it.isNotBlank() }
             ?: media.title?.romaji?.takeIf { it.isNotBlank() }
             ?: "Anime #${media.id}"
-        val coverUrl = media.coverImage?.extraLarge ?: media.coverImage?.large
+        val coverUrl = media.coverImage?.bestUrl
 
         return ScheduledAiringEpisode(
             scheduleId = dto.id,

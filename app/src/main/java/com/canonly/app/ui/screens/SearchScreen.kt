@@ -43,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +59,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -89,6 +92,7 @@ fun SearchScreen(
     onClearRecentSearches: () -> Unit = {},
     onSelectChip: (SearchFilterChip) -> Unit,
     onRetry: () -> Unit,
+    onLoadMore: () -> Unit = {},
     onOpenAnimeDetail: (String) -> Unit,
     onOpenWatchlistSheet: (Anime) -> Unit,
     onSaveWatchlistSheet: (WatchStatus, Int?, Int) -> Unit,
@@ -107,6 +111,7 @@ fun SearchScreen(
         is SearchContentState.Success -> when {
             state.isRefreshing -> "Searching..."
             state.isTrending -> "Find a show by any part of its name"
+            state.hasMore -> "More than ${state.results.size} results"
             state.results.size == 1 -> "1 result"
             else -> "${state.results.size} results"
         }
@@ -335,10 +340,11 @@ fun SearchScreen(
                                     textAlign = TextAlign.Center
                                 )
                                 Text(
-                                    text = if (uiState.selectedChip == SearchFilterChip.ALL) {
-                                        "Check the spelling or try another name."
-                                    } else {
-                                        "You are only searching in ${uiState.selectedChip.label}."
+                                    text = when {
+                                        uiState.selectedChip != SearchFilterChip.ALL ->
+                                            "You are only searching in ${uiState.selectedChip.label}."
+                                        uiState.query.trim().length == 1 -> "Type a few more letters."
+                                        else -> "Check the spelling or try another name."
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = colors.mutedText,
@@ -410,15 +416,27 @@ fun SearchScreen(
 
                 is SearchContentState.Success -> {
                     val listState = rememberLazyListState()
-                    val resultIds = remember(content.results) { content.results.joinToString(",") { it.id } }
-                    var shownIds by rememberSaveable { mutableStateOf(resultIds) }
+                    var shownKey by rememberSaveable { mutableStateOf(content.searchKey) }
                     // The list holds on to the row it shows, so better results that arrive above
-                    // that row would stay out of sight. Other results always start from the top.
+                    // that row would stay out of sight. A new search always starts from the top.
                     SideEffect {
-                        if (shownIds != resultIds) {
-                            shownIds = resultIds
+                        if (shownKey != content.searchKey) {
+                            shownKey = content.searchKey
                             listState.requestScrollToItem(0)
                         }
+                    }
+                    // Loads the next page a little before the end, so scrolling does not stop
+                    val resultCount = content.results.size
+                    val isNearEnd by remember(listState, resultCount) {
+                        derivedStateOf {
+                            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                            lastVisible >= resultCount - LOAD_MORE_DISTANCE
+                        }
+                    }
+                    val canLoadMore = content.hasMore && !content.isLoadingMore &&
+                        !content.isRefreshing && !content.hasLoadMoreFailed
+                    LaunchedEffect(isNearEnd, canLoadMore, resultCount) {
+                        if (isNearEnd && canLoadMore) onLoadMore()
                     }
                     LazyColumn(
                         state = listState,
@@ -466,6 +484,11 @@ fun SearchScreen(
                                 }
                             )
                         }
+                        if (content.hasMore) {
+                            item(key = "load_more") {
+                                LoadMoreFooter(hasFailed = content.hasLoadMoreFailed, onRetry = onLoadMore)
+                            }
+                        }
                     }
                 }
             }
@@ -498,6 +521,47 @@ fun SearchScreen(
             onSaveRating = onSaveQuickRating,
             onSkip = onSkipQuickRating
         )
+    }
+}
+
+/** How many rows before the end the next page starts to load. */
+private const val LOAD_MORE_DISTANCE = 8
+
+@Composable
+private fun LoadMoreFooter(hasFailed: Boolean, onRetry: () -> Unit) {
+    val colors = CanonlyTheme.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 72.dp)
+            .padding(vertical = 8.dp)
+            .testTag("search_load_more"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
+    ) {
+        if (hasFailed) {
+            Text(
+                text = stringResource(R.string.search_more_failed),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.mutedText
+            )
+            MangaActionButton(
+                text = stringResource(R.string.search_more_retry),
+                onClick = onRetry,
+                containerColor = colors.surface,
+                contentColor = colors.text,
+                modifier = Modifier.testTag("search_load_more_retry")
+            )
+        } else {
+            val label = stringResource(R.string.search_more_loading)
+            CircularProgressIndicator(
+                color = colors.primary,
+                strokeWidth = 3.dp,
+                modifier = Modifier
+                    .size(28.dp)
+                    .semantics { contentDescription = label }
+            )
+        }
     }
 }
 
@@ -562,9 +626,8 @@ private fun SearchResultCard(
     onOpenSheet: () -> Unit
 ) {
     val colors = CanonlyTheme.colors
-    val yearLabel = if (anime.year > 0) anime.year.toString() else "TBA"
-    val episodesLabel = if (anime.totalEpisodes > 0) "${anime.totalEpisodes} eps" else "Ongoing"
-    val metaLine = "$yearLabel · ${anime.format} · $episodesLabel"
+    val metaLine = listOfNotNull(anime.year.takeIf { it > 0 }?.toString(), anime.format, anime.episodeCountLabel)
+        .joinToString(" · ")
     // The score comes first, so a long genre never hides it
     val genreLine = (listOfNotNull(anime.averageScore?.let { "$it%" }) + anime.genres.take(2)).joinToString(" · ")
     val inList = anime.watchStatus != WatchStatus.NONE

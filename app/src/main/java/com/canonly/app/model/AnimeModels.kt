@@ -253,9 +253,22 @@ data class Anime(
             return (remainingCanon * dur) / 60
         }
 
+    val isUpcoming: Boolean
+        get() = airingStatus == AIRING_STATUS_UPCOMING
+
+    /** "12 eps", "Not out yet" or "Ongoing". Null when nobody knows. */
+    val episodeCountLabel: String?
+        get() = when {
+            isUpcoming -> "Not out yet"
+            totalEpisodes == 1 -> "1 ep"
+            totalEpisodes > 1 -> "$totalEpisodes eps"
+            airingStatus == "Releasing" || airingStatus == "Hiatus" -> "Ongoing"
+            else -> null
+        }
+
     /** The last episode that can be watched now: never more than what has aired. */
     val maxAiredEpisode: Int?
-        get() = lowerEpisodeLimit(
+        get() = if (isUpcoming) 0 else lowerEpisodeLimit(
             knownTotalEpisodes,
             nextAiringEpisode?.let { (it.episode - 1).coerceAtLeast(0) }
         )
@@ -287,6 +300,8 @@ data class Anime(
             return episodes.none { it.number > next.number && it.type != EpisodeType.CANON }
         }
 }
+
+const val AIRING_STATUS_UPCOMING = "Upcoming"
 
 enum class CalendarFilterMode(val label: String) {
     MY_SHOWS("My shows"),

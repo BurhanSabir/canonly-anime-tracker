@@ -390,9 +390,8 @@ private fun ForYouSuggestionRowCard(
 ) {
     val colors = CanonlyTheme.colors
     val anime = item.anime
-    val epsLabel = if (anime.totalEpisodes > 0) "${anime.totalEpisodes} eps" else "Ongoing"
-    val scoreLabel = anime.averageScore?.let { " · $it%" }.orEmpty()
-    val metaLine = "${anime.format} · $epsLabel$scoreLabel"
+    val metaLine = listOfNotNull(anime.format, anime.episodeCountLabel, anime.averageScore?.let { "$it%" })
+        .joinToString(" · ")
     val addBg = colors.primary
     val addFg = colors.onPrimary
 

@@ -483,7 +483,7 @@ class WatchOrderRepository(
             month = startDate?.month,
             day = startDate?.day,
             seasonLabel = seasonText,
-            coverImageUrl = coverImage?.extraLarge ?: coverImage?.large,
+            coverImageUrl = coverImage?.bestUrl,
             accentColor = AniListTextUtils.parseAniListColor(coverImage?.color, id),
             kind = kind,
             note = note

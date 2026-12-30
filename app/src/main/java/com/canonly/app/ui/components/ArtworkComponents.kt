@@ -38,14 +38,10 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.canonly.app.ui.theme.CanonlyTheme
 
 // Covers are tall. This keeps the upper part, where the title art and faces are.
@@ -67,7 +63,6 @@ fun ArtworkHero(
     content: @Composable BoxScope.() -> Unit
 ) {
     val colors = CanonlyTheme.colors
-    val context = LocalContext.current
     val url = coverImageUrl?.takeIf { it.isNotBlank() }
     val end = if (colors.isNight) colors.background else Color.Black
     val fade = remember(end, colors.isNight) {
@@ -106,13 +101,9 @@ fun ArtworkHero(
                 .background(Brush.verticalGradient(listOf(accentColor, lerp(accentColor, Color.Black, 0.7f))))
         )
         if (url != null) {
-            val request = remember(context, url) {
-                ImageRequest.Builder(context).data(url).crossfade(true).build()
-            }
-            AsyncImage(
-                model = request,
+            CoverImage(
+                url = url,
                 contentDescription = contentDescription,
-                contentScale = ContentScale.Crop,
                 alignment = COVER_FOCUS,
                 filterQuality = FilterQuality.High,
                 modifier = Modifier

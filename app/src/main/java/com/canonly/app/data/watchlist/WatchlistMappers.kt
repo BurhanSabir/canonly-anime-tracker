@@ -6,6 +6,8 @@ import com.canonly.app.data.AniListRepository
 import com.canonly.app.data.anilist.AniListTextUtils
 import com.canonly.app.model.Anime
 import com.canonly.app.model.Episode
+import com.canonly.app.model.EpisodeType
+import com.canonly.app.model.lowerEpisodeLimit
 
 fun Anime.resolveAniListIdOrNull(): Int? {
     return anilistId
@@ -16,7 +18,7 @@ fun Anime.resolveAniListIdOrNull(): Int? {
 fun Anime.toWatchlistTarget(): WatchlistTarget? {
     val resolvedId = resolveAniListIdOrNull() ?: return null
     // An ongoing show has no known total. The length of its guide is not a total.
-    val maxAired = nextAiringEpisode?.let { (it.episode - 1).coerceAtLeast(0) }
+    val maxAired = if (isUpcoming) 0 else nextAiringEpisode?.let { (it.episode - 1).coerceAtLeast(0) }
     return WatchlistTarget(
         anilistId = resolvedId,
         title = title,
@@ -54,6 +56,29 @@ fun ListEntryEntity.toWatchlistTarget(
 fun List<Episode>.upToTotal(totalEpisodes: Int?): List<Episode> =
     if (totalEpisodes == null || totalEpisodes <= 0) this else filter { it.number <= totalEpisodes }
 
+private const val MAX_LISTED_EPISODES = 5_000
+
+/**
+ * Adds the episodes that the episode service does not list, so nothing is jumped over as if it were
+ * filler. They get a number and no name. [lastEpisode] is the last one that has aired, when known.
+ */
+fun List<Episode>.withMissingEpisodes(lastEpisode: Int? = null): List<Episode> {
+    if (isEmpty()) return this
+    val last = maxOf(maxOf { it.number }, lastEpisode ?: 0)
+    if (size >= last || last > MAX_LISTED_EPISODES) return this
+    val duration = first().durationMinutes
+    val byNumber = associateBy { it.number }
+    return (1..last).map { number ->
+        byNumber[number] ?: Episode(
+            number = number,
+            title = "Episode $number",
+            durationMinutes = duration,
+            type = EpisodeType.CANON,
+            isWatched = false
+        )
+    }
+}
+
 fun ListEntryEntity.toAccentColor(): Color = Color(accentColor.toInt())
 
 fun ListEntryEntity.toWatchlistAnime(
@@ -67,7 +92,7 @@ fun ListEntryEntity.toWatchlistAnime(
         guideEpisodes.isNotEmpty() -> guideEpisodes
         sampleBase != null && sampleBase.hasFillerGuide -> sampleBase.episodes
         else -> emptyList()
-    }.upToTotal(totalEpisodes)
+    }.upToTotal(totalEpisodes).withMissingEpisodes(lowerEpisodeLimit(totalEpisodes, maxAiredEpisode))
     val resolvedEpisodes = baseEpisodes.map { ep ->
         ep.copy(isWatched = ep.number in watchedEpisodeNumbers)
     }

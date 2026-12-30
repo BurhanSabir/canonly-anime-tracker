@@ -41,6 +41,15 @@ interface AnimeRepository {
         filter: AniListSearchFilter
     ): Result<List<Anime>> = Result.success(animeCatalog.value)
 
+    /** Search results a page at a time, starting at page 1. An empty [query] gives what is trending. */
+    suspend fun searchAnimePage(
+        query: String,
+        filter: AniListSearchFilter,
+        page: Int
+    ): Result<AnimePage> = searchAnime(query, filter).map { found ->
+        AnimePage(items = if (page == 1) found else emptyList(), hasMore = false)
+    }
+
     suspend fun fetchAnimeDetail(animeId: String): Result<Anime?> =
         Result.success(animeCatalog.value.firstOrNull { it.id == animeId })
 
@@ -60,3 +69,8 @@ interface AnimeRepository {
 
     fun askAnimeBot(question: String)
 }
+
+data class AnimePage(
+    val items: List<Anime>,
+    val hasMore: Boolean
+)

@@ -579,7 +579,8 @@ private fun DetailContent(
                             }
                         )
                     } else {
-                        EpisodeStepperCard(anime = anime, onStepEpisode = onStepEpisode)
+                        // Nothing to count before the first episode
+                        if (!anime.isUpcoming) EpisodeStepperCard(anime = anime, onStepEpisode = onStepEpisode)
 
                         when {
                             // Names are here already: show them, and say that the filler marks are coming
@@ -607,6 +608,7 @@ private fun DetailContent(
                             )
                             uiState.hasGuideFailed || anime.isFillerGuideEligible -> GuideMissingNote(
                                 hasFailed = uiState.hasGuideFailed,
+                                isUpcoming = anime.isUpcoming,
                                 onRetry = onRetryGuide
                             )
                         }
@@ -871,8 +873,7 @@ private fun DetailFansAlsoLikedTile(
 ) {
     val colors = CanonlyTheme.colors
     val rec = item.anime
-    val epsPart = if (rec.totalEpisodes > 0) "${rec.totalEpisodes} eps" else "Ongoing"
-    val scorePart = rec.averageScore?.let { " · $it%" }.orEmpty()
+    val factLine = listOfNotNull(rec.episodeCountLabel, rec.averageScore?.let { "$it%" }).joinToString(" · ")
 
     Column(
         modifier = Modifier
@@ -902,7 +903,7 @@ private fun DetailFansAlsoLikedTile(
             overflow = TextOverflow.Ellipsis
         )
         Text(
-            text = "$epsPart$scorePart",
+            text = factLine,
             style = MaterialTheme.typography.labelSmall,
             color = colors.mutedText,
             maxLines = 1,
@@ -1020,8 +1021,13 @@ private fun EpisodeStepperCard(
 
 /** Says honestly why there are no filler marks: the service failed, or nobody has made a guide yet. */
 @Composable
-private fun GuideMissingNote(hasFailed: Boolean, onRetry: () -> Unit) {
+private fun GuideMissingNote(hasFailed: Boolean, isUpcoming: Boolean, onRetry: () -> Unit) {
     val colors = CanonlyTheme.colors
+    val (title, body) = when {
+        isUpcoming -> R.string.guide_upcoming_title to R.string.guide_upcoming_body
+        hasFailed -> R.string.guide_failed_title to R.string.guide_failed_body
+        else -> R.string.filler_guide_coming_soon to R.string.filler_guide_missing_body
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1030,18 +1036,18 @@ private fun GuideMissingNote(hasFailed: Boolean, onRetry: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
-            text = stringResource(if (hasFailed) R.string.guide_failed_title else R.string.filler_guide_coming_soon),
+            text = stringResource(title),
             style = MaterialTheme.typography.titleLarge,
             color = colors.text,
             textAlign = TextAlign.Center
         )
         Text(
-            text = stringResource(if (hasFailed) R.string.guide_failed_body else R.string.filler_guide_missing_body),
+            text = stringResource(body),
             style = MaterialTheme.typography.bodyLarge,
             color = colors.mutedText,
             textAlign = TextAlign.Center
         )
-        if (hasFailed) {
+        if (hasFailed && !isUpcoming) {
             MangaActionButton(
                 text = "Try again",
                 onClick = onRetry,
@@ -1087,9 +1093,10 @@ internal fun detailFacts(anime: Anime): String = listOfNotNull(
     anime.seasonLabel?.takeIf { it.isNotBlank() } ?: anime.year.takeIf { it > 0 }?.toString() ?: "Date not known",
     anime.format.takeIf { it.isNotBlank() },
     when {
+        anime.isUpcoming -> "Not out yet"
         anime.totalEpisodes == 1 -> anime.episodeDurationMinutes?.let { "$it min" }
         anime.totalEpisodes > 1 -> "${anime.totalEpisodes} episodes"
-        else -> "Ongoing"
+        else -> anime.episodeCountLabel
     },
     anime.averageScore?.let { "$it% score" }
 ).joinToString(", ")

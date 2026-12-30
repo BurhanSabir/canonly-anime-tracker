@@ -40,6 +40,11 @@ data class AniListPageDto(
     val airingSchedules: List<AniListAiringScheduleDto> = emptyList()
 )
 
+data class AniListSearchPage(
+    val media: List<AniListMediaDto>,
+    val hasNextPage: Boolean
+)
+
 @Serializable
 data class AniListAiringScheduleDto(
     val id: Int,
@@ -126,7 +131,11 @@ data class AniListCoverImageDto(
     val extraLarge: String? = null,
     val large: String? = null,
     val color: String? = null
-)
+) {
+    /** The sharpest cover. Null when AniList only has its grey "no picture" file: the app draws its own. */
+    val bestUrl: String?
+        get() = listOf(extraLarge, large).firstOrNull { !it.isNullOrBlank() && !it.contains("/default.") }
+}
 
 @Serializable
 data class AniListFuzzyDateDto(
