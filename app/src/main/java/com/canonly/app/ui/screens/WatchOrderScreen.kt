@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
@@ -443,7 +444,10 @@ private fun WatchOrderContent(
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Text(
-                                                text = stringResource(R.string.watch_order_story_order),
+                                                text = stringResource(
+                                                    if (uiState.isStoryOrderBest) R.string.watch_order_best_order
+                                                    else R.string.watch_order_story_order
+                                                ),
                                                 style = MaterialTheme.typography.labelLarge,
                                                 color = colors.text
                                             )
@@ -494,6 +498,21 @@ private fun WatchOrderContent(
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
+                                    )
+                                }
+                            }
+
+                            if (uiState.hiddenCount > 0) {
+                                item(key = "hidden_note") {
+                                    Text(
+                                        text = pluralStringResource(
+                                            R.plurals.watch_order_hidden, uiState.hiddenCount, uiState.hiddenCount
+                                        ),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.mutedText,
+                                        modifier = Modifier
+                                            .padding(top = 12.dp)
+                                            .testTag("watch_order_hidden_note")
                                     )
                                 }
                             }

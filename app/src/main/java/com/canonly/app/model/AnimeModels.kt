@@ -111,7 +111,11 @@ data class FranchiseWatchOrder(
     val releaseTimeline: List<WatchOrderNodeItem>,
     val storyTimeline: List<WatchOrderNodeItem> = emptyList(),
     val alternatives: List<WatchOrderNodeItem> = emptyList(),
-    val isFromGuide: Boolean = false
+    val isFromGuide: Boolean = false,
+    /** True when a new viewer should follow [storyTimeline], for example Fate, where release order spoils the story. */
+    val isStoryOrderBest: Boolean = false,
+    /** Titles of this series that the content filter leaves out. The page says how many, never which. */
+    val hiddenCount: Int = 0
 ) {
     val hasDualOrder: Boolean
         get() = releaseTimeline.isNotEmpty() && storyTimeline.isNotEmpty()

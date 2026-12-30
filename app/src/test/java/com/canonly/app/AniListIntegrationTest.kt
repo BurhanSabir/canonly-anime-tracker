@@ -335,7 +335,7 @@ class AniListIntegrationTest {
         assertNotNull(narutoDetail)
         assertEquals("naruto", narutoDetail!!.id)
         assertTrue(narutoDetail.hasSampleFillerGuide)
-        assertEquals(91, narutoDetail.skippableCount)
+        assertEquals(90, narutoDetail.skippableCount)
         assertEquals("Ninja story & canon guide.", narutoDetail.description)
 
         val narutoViaAniId = repo.fetchAnimeDetail("anilist_20").getOrThrow()

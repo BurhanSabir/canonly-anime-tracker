@@ -35,6 +35,11 @@
     <string name="watch_order_add_all_plan">Add all to Plan to Watch</string>
     <string name="watch_order_release_order">Release order</string>
     <string name="watch_order_story_order">Story order</string>
+    <string name="watch_order_best_order">Best order</string>
+    <plurals name="watch_order_hidden">
+        <item quantity="one">%d title of this series is not shown, because Canonly blocks ecchi and adult anime.</item>
+        <item quantity="other">%d titles of this series are not shown, because Canonly blocks ecchi and adult anime.</item>
+    </plurals>
     <string name="watch_order_source_anilist">Watch order data: AniList</string>
     <string name="watch_order_source_guide">Hand-checked guide</string>
     <string name="calendar_my_shows">My shows</string>

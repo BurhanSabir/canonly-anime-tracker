@@ -257,7 +257,7 @@ class SampleAnimeRepository(
             "naruto" in q -> BotMessage(
                 id = id,
                 sender = BotSender.BOT,
-                text = "Naruto has 91 skippable filler/recap episodes out of 220. Watch through Ep 135, skip 136–141, watch Ep 142, skip 143–219, then finish on Ep 220 before Shippuden.",
+                text = "Naruto has 90 skippable filler/recap episodes out of 220. The two big blocks are 136–140 and 143–219. Finish on Ep 220 before Shippuden.",
                 fillerEmbed = BotFillerEmbed(
                     animeId = "naruto",
                     title = "Source: Naruto filler guide",
@@ -349,7 +349,7 @@ class SampleAnimeRepository(
         BotMessage(
             id = "m2",
             sender = BotSender.BOT,
-            text = "No. 91 of the 220 episodes are filler or recap. Skip 136–141 and 143–219: watch Ep 142, jump to Ep 220, then start Shippuden.",
+            text = "No. 90 of the 220 episodes are filler or recap. Skip 136–140 and 143–219: watch Ep 141 and 142, jump to Ep 220, then start Shippuden.",
             fillerEmbed = BotFillerEmbed(
                 animeId = "naruto",
                 title = "Source: Naruto filler guide",
@@ -468,18 +468,18 @@ class SampleAnimeRepository(
                 WatchOrderEntry("hxh_r1", 7, "Recap Episodes (13 & 26)", "Summary clips", WatchOrderKind.RECAP_SKIP)
             )
 
-            // 2. Naruto (2002) — 220 eps: 129 Canon, 91 Filler/Recap -> 35 hrs saved (loaded from filler_overrides.json)
+            // 2. Naruto (2002) — 220 eps: 130 Canon, 90 Filler/Recap (loaded from filler_overrides.json)
             val narutoEpisodes = overridesStore.buildFallbackEpisodes(
                 anilistId = 20,
                 totalEpisodes = 220,
                 titlePrefix = "Episode"
             )
             val narutoOrder = listOf(
-                WatchOrderEntry("nar_1", 1, "Naruto (Part 1)", "TV · 129 canon eps · you are here", WatchOrderKind.MAIN, isCurrent = true),
+                WatchOrderEntry("nar_1", 1, "Naruto (Part 1)", "TV · 130 canon eps · you are here", WatchOrderKind.MAIN, isCurrent = true),
                 WatchOrderEntry("nar_2", 2, "Naruto Shippuden", "TV · 500 eps (skip 205 filler)", WatchOrderKind.MAIN),
                 WatchOrderEntry("nar_3", 3, "The Last: Naruto the Movie", "Canon film · after Ep 493", WatchOrderKind.MAIN),
                 WatchOrderEntry("nar_s1", 4, "Land of Snow / Road to Ninja", "Anime-original films", WatchOrderKind.SIDE_STORY),
-                WatchOrderEntry("nar_r1", 5, "Filler Blocks (136–141, 143–219)", "91 skippable episodes", WatchOrderKind.RECAP_SKIP)
+                WatchOrderEntry("nar_r1", 5, "Filler Blocks (136–140, 143–219)", "90 skippable episodes", WatchOrderKind.RECAP_SKIP)
             )
 
             // 3. Attack on Titan (2013) — 25 eps in this season, 7 main watch order steps (2 of 7 done)
@@ -500,10 +500,10 @@ class SampleAnimeRepository(
                 WatchOrderEntry("aot_r1", 9, "Recap movies (3)", "Retell seasons 1–2", WatchOrderKind.RECAP_SKIP)
             )
 
-            // 4. One Piece (1999) — 1122 eps with classic filler arcs from filler_overrides.json
+            // 4. One Piece (1999) — 1180 eps with classic filler arcs from filler_overrides.json
             val opEpisodes = overridesStore.buildFallbackEpisodes(
                 anilistId = 21,
-                totalEpisodes = 1122,
+                totalEpisodes = 1180,
                 titlePrefix = "Episode"
             )
             val opOrder = listOf(
@@ -511,9 +511,9 @@ class SampleAnimeRepository(
                 WatchOrderEntry("op_2", 2, "Alabasta & Skypiea Sagas", "TV · Episodes 62–195", WatchOrderKind.MAIN),
                 WatchOrderEntry("op_3", 3, "Water 7 & Enies Lobby", "TV · Episodes 207–325", WatchOrderKind.MAIN),
                 WatchOrderEntry("op_4", 4, "Summit War Saga", "TV · Episodes 385–516", WatchOrderKind.MAIN),
-                WatchOrderEntry("op_5", 5, "New World & Wano / Egghead", "TV · Episodes 517–1122", WatchOrderKind.MAIN),
+                WatchOrderEntry("op_5", 5, "New World & Wano / Egghead", "TV · Episodes 517–1180", WatchOrderKind.MAIN),
                 WatchOrderEntry("op_s1", 6, "One Piece Film: Red & Stampede", "Non-canon theatrical films", WatchOrderKind.SIDE_STORY),
-                WatchOrderEntry("op_r1", 7, "Filler & Recap Arcs", "Skip 95+ non-canon episodes", WatchOrderKind.RECAP_SKIP)
+                WatchOrderEntry("op_r1", 7, "Filler & Recap Arcs", "Skip 104 filler and recap episodes", WatchOrderKind.RECAP_SKIP)
             )
 
             // 5. Fullmetal Alchemist: Brotherhood (2009) — 64 eps from filler_overrides.json
@@ -694,7 +694,7 @@ class SampleAnimeRepository(
                     watchOrder = narutoOrder,
                     watchStatus = WatchStatus.NONE,
                     isCoreCatalog = true,
-                    synopsisNote = "129 canon episodes and 91 skippable filler/recap episodes.",
+                    synopsisNote = "130 canon episodes and 90 skippable filler/recap episodes.",
                     anilistId = 20,
                     malId = 20
                 ),
@@ -723,7 +723,7 @@ class SampleAnimeRepository(
                     format = "TV",
                     genres = listOf("Action", "Adventure"),
                     accentColor = AnimeAccentColors.OnePiece,
-                    totalEpisodes = 1122,
+                    totalEpisodes = 1180,
                     episodes = opEpisodes,
                     watchOrder = opOrder,
                     watchStatus = WatchStatus.NONE,

@@ -7,26 +7,27 @@ import kotlinx.serialization.json.Json
 import java.io.File
 
 /**
- * Loads bundled hand-checked episode overrides (`assets/filler_overrides.json`) keyed by
- * `anilistId -> episodeNumber -> canon/filler/recap`. Overrides always win over Jikan data.
+ * Two bundled lists, both keyed by `anilistId -> episodeNumber -> canon/filler/recap`:
+ *
+ * - `assets/filler_overrides.json` is a copy of the live marks for six well-known shows. It is only
+ *   a backup for when the live guide has not loaded. Live marks always win over it.
+ * - `assets/filler_corrections.json` holds the few marks where a second source shows that the live
+ *   one is wrong. Only these win over live data, so keep the list short.
  */
 class FillerOverridesStore(
-    private val overridesByAnime: Map<Int, Map<Int, EpisodeType>>
+    private val overridesByAnime: Map<Int, Map<Int, EpisodeType>>,
+    private val correctionsByAnime: Map<Int, Map<Int, EpisodeType>> = emptyMap()
 ) {
-    fun hasOverrideAnime(anilistId: Int): Boolean = anilistId in overridesByAnime
+    fun hasCorrectionsFor(anilistId: Int): Boolean = anilistId in correctionsByAnime
 
     fun overridesFor(anilistId: Int): Map<Int, EpisodeType> = overridesByAnime[anilistId].orEmpty()
 
-    fun applyOverrides(anilistId: Int, episodes: List<Episode>): List<Episode> {
-        val overrides = overridesByAnime[anilistId] ?: return episodes
-        if (overrides.isEmpty() || episodes.isEmpty()) return episodes
+    /** Live [episodes] with the few known mistakes fixed. */
+    fun applyCorrections(anilistId: Int, episodes: List<Episode>): List<Episode> {
+        val corrections = correctionsByAnime[anilistId] ?: return episodes
         return episodes.map { ep ->
-            val overrideType = overrides[ep.number]
-            if (overrideType != null && overrideType != ep.type) {
-                ep.copy(type = overrideType)
-            } else {
-                ep
-            }
+            val type = corrections[ep.number]
+            if (type != null && type != ep.type) ep.copy(type = type) else ep
         }
     }
 
@@ -50,43 +51,42 @@ class FillerOverridesStore(
     }
 
     companion object {
-        private const val ASSET_FILE_NAME = "filler_overrides.json"
+        private const val BACKUP_FILE_NAME = "filler_overrides.json"
+        private const val CORRECTIONS_FILE_NAME = "filler_corrections.json"
         private val json = Json { ignoreUnknownKeys = true }
 
         fun fromContext(context: Context): FillerOverridesStore {
-            val raw = runCatching {
-                context.assets.open(ASSET_FILE_NAME).bufferedReader().use { it.readText() }
+            fun read(name: String): String? = runCatching {
+                context.assets.open(name).bufferedReader().use { it.readText() }
             }.getOrNull()
-            return if (raw != null) fromJson(raw) else createDefault()
+            val backup = read(BACKUP_FILE_NAME) ?: return createDefault()
+            return FillerOverridesStore(parse(backup), parse(read(CORRECTIONS_FILE_NAME).orEmpty()))
         }
 
-        fun createDefault(): FillerOverridesStore {
-            val stream = FillerOverridesStore::class.java.classLoader
-                ?.getResourceAsStream(ASSET_FILE_NAME)
-            if (stream != null) {
-                val raw = stream.bufferedReader().use { it.readText() }
-                return fromJson(raw)
+        fun createDefault(): FillerOverridesStore = FillerOverridesStore(
+            overridesByAnime = parse(readWithoutContext(BACKUP_FILE_NAME)),
+            correctionsByAnime = parse(readWithoutContext(CORRECTIONS_FILE_NAME))
+        )
+
+        /** For unit tests, which have no Android assets. */
+        private fun readWithoutContext(name: String): String {
+            FillerOverridesStore::class.java.classLoader?.getResourceAsStream(name)?.let { stream ->
+                return stream.bufferedReader().use { it.readText() }
             }
-            val candidatePaths = listOf(
-                "src/main/assets/$ASSET_FILE_NAME",
-                "app/src/main/assets/$ASSET_FILE_NAME"
-            )
-            for (path in candidatePaths) {
-                val file = File(path)
-                if (file.isFile) {
-                    return fromJson(file.readText())
-                }
-            }
-            return FillerOverridesStore(emptyMap())
+            return listOf("src/main/assets/$name", "app/src/main/assets/$name")
+                .map(::File)
+                .firstOrNull { it.isFile }
+                ?.readText()
+                .orEmpty()
         }
 
-        fun fromJson(rawJson: String): FillerOverridesStore {
-            if (rawJson.isBlank()) return FillerOverridesStore(emptyMap())
+        private fun parse(rawJson: String): Map<Int, Map<Int, EpisodeType>> {
+            if (rawJson.isBlank()) return emptyMap()
             val parsed = runCatching {
                 json.decodeFromString<Map<String, Map<String, String>>>(rawJson)
             }.getOrElse { emptyMap() }
 
-            val mapped = buildMap<Int, Map<Int, EpisodeType>> {
+            return buildMap {
                 parsed.forEach { (aniIdRaw, epMapRaw) ->
                     val aniId = aniIdRaw.toIntOrNull() ?: return@forEach
                     val epMap = buildMap<Int, EpisodeType> {
@@ -104,7 +104,6 @@ class FillerOverridesStore(
                     put(aniId, epMap)
                 }
             }
-            return FillerOverridesStore(mapped)
         }
     }
 }

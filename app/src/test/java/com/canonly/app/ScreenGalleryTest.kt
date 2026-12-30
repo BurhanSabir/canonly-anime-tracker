@@ -35,6 +35,7 @@ import com.canonly.app.model.EpisodeType
 import com.canonly.app.model.RecommendedAnimeItem
 import com.canonly.app.model.WatchOrderEntry
 import com.canonly.app.model.WatchOrderKind
+import com.canonly.app.model.WatchOrderMode
 import com.canonly.app.model.WatchStatus
 import com.canonly.app.ui.components.WatchlistStatusBottomSheet
 import com.canonly.app.ui.screens.AboutScreen
@@ -348,7 +349,7 @@ class ScreenGalleryTest {
                     BotMessage("1", BotSender.USER, "Do I really need to watch Naruto filler?"),
                     BotMessage(
                         "2", BotSender.BOT,
-                        "No. 91 of the 220 episodes are filler. Skip 136-141 and 143-219, then start Shippuden.",
+                        "No. 90 of the 220 episodes are filler or recap. Skip 136-140 and 143-219, then start Shippuden.",
                         animeCards = listOf(anime("naruto").let {
                             BotAnimeCard(it.id, 20, it.title, "TV", 2002, it.coverImageUrl, it.accentColor)
                         })
@@ -377,6 +378,32 @@ class ScreenGalleryTest {
                 } + WatchOrderEntry("r", 0, "Recap movies", "Recap, safe to skip", WatchOrderKind.RECAP_SKIP),
                 completedMainCount = 2, totalMainCount = 7, missingMainCount = 3,
                 nextContinueLabel = "Continue: Season 3 Part 1", isNightMode = night
+            ),
+            onBack = {}, onSetIncludeSideStories = {}
+        )
+    }
+
+    /** A guide with a best order for new viewers, notes, and titles that the content filter leaves out. */
+    @Test
+    fun watchOrderBestOrder() = shoot("7b_watch_order_best") { night ->
+        val steps = listOf(
+            "Fate/stay night: Unlimited Blade Works" to "Start here.",
+            "Fate/stay night: Unlimited Blade Works 2nd Season" to null,
+            "Fate/stay night [Heaven's Feel] I. presage flower" to "The same war with a different story. Watch after Unlimited Blade Works.",
+            "Fate/Zero" to "Set before Fate/stay night. It means more when you know how that story goes."
+        )
+        WatchOrderScreen(
+            uiState = WatchOrderUiState(
+                anime = anime("naruto"), title = "Fate/Zero", accentColor = Color(0xFF35507A), isLoading = false,
+                isFromGuide = true, hasDualOrder = true, isStoryOrderBest = true, hiddenCount = 2,
+                selectedOrderMode = WatchOrderMode.STORY,
+                visibleSteps = steps.mapIndexed { i, (t, note) ->
+                    WatchOrderEntry(
+                        id = "f$i", stepNumber = i + 1, title = t, subtitle = "TV · 13 eps", kind = WatchOrderKind.MAIN,
+                        isCurrent = i == 0, coverImageUrl = "https://covers.test/aot$i", note = note
+                    )
+                },
+                totalMainCount = 4, nextContinueLabel = "Continue: ${steps.first().first}", isNightMode = night
             ),
             onBack = {}, onSetIncludeSideStories = {}
         )

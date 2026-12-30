@@ -2919,6 +2919,8 @@ data class WatchOrderUiState(
     val isStandalone: Boolean = false,
     val isFromGuide: Boolean = false,
     val hasDualOrder: Boolean = false,
+    val isStoryOrderBest: Boolean = false,
+    val hiddenCount: Int = 0,
     val selectedOrderMode: WatchOrderMode = WatchOrderMode.RELEASE,
     val includeSideStories: Boolean = false,
     val visibleSteps: List<WatchOrderEntry> = emptyList(),
@@ -2983,7 +2985,8 @@ class WatchOrderViewModel(
             result.fold(
                 onSuccess = { loaded ->
                     franchiseFlow.value = loaded
-                    if (loaded.releaseTimeline.isEmpty() && loaded.storyTimeline.isNotEmpty()) {
+                    val onlyStory = loaded.releaseTimeline.isEmpty() && loaded.storyTimeline.isNotEmpty()
+                    if (onlyStory || loaded.isStoryOrderBest) {
                         orderModeFlow.value = WatchOrderMode.STORY
                     }
                 },
@@ -3143,6 +3146,8 @@ class WatchOrderViewModel(
             isStandalone = !loading && !effectiveBlocked && error == null && franchise?.hasNoSequelsOrPrequels == true,
             isFromGuide = franchise?.isFromGuide == true,
             hasDualOrder = franchise?.hasDualOrder == true,
+            isStoryOrderBest = franchise?.isStoryOrderBest == true,
+            hiddenCount = franchise?.hiddenCount ?: 0,
             selectedOrderMode = effectiveMode,
             includeSideStories = includeSide,
             visibleSteps = mappedSteps,

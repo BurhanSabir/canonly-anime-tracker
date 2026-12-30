@@ -323,6 +323,37 @@ for query, title in (("bleach", "Bleach"), ("mashle", "MASHLE: MAGIC AND MUSCLES
     named = [t for t in listed if len(t) > 12 and not t.lower().startswith(("episode ", "mark episode", "story,", "skip "))]
     if len(named) < 3:
         problem(f"{title} shows no episode names")
+
+# The hand-made watch orders, with real AniList data. "first" is the show that must be at the top.
+for query, title, first, note in (
+    ("fate zero", "Fate/Zero", "Fate/stay night: Unlimited Blade Works", "Best order"),
+    ("dragon ball z", "Dragon Ball Z", "Dragon Ball", "Best order"),
+    ("bakemonogatari", "Bakemonogatari", "Bakemonogatari", "Start here"),
+    ("one piece", "ONE PIECE", "ONE PIECE", "Hand-checked guide"),
+    ("psycho-pass", "PSYCHO-PASS", "PSYCHO-PASS", "Best order"),
+    ("fullmetal alchemist brotherhood", "Fullmetal Alchemist: Brotherhood", "Fullmetal Alchemist: Brotherhood", "New here?"),
+):
+    name = query.replace(" ", "_")
+    open_show(query, title)
+    time.sleep(3)
+    if not tap("Watch order"):
+        shot(f"guide_{name}_missing")
+        continue
+    see("Hand-checked guide", wait=40, where=f"(watch order of {title})")
+    see(note, wait=3, where=f"(watch order of {title})")
+    listed = [label(n) for n in nodes() if label(n)]
+    print(f"     {title}:", listed[:40], flush=True)
+    if not any(first in text for text in listed):
+        problem(f"{first} is not on the first page of the watch order of {title}")
+    shot(f"guide_{name}")
+    tap("+ Side stories", needed=False)
+    swipe_up(2)
+    shot(f"guide_{name}_side")
+    if query == "bakemonogatari":
+        swipe_up(3)
+        see("Canonly blocks ecchi", wait=3, where="(Bakemonogatari, end of the list)")
+        shot(f"guide_{name}_end")
+    back()
 for _ in range(4):
     if find("Home", exact=True, wait=1) is not None:
         break

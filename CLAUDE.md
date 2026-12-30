@@ -92,10 +92,17 @@ earlier manga and themed designs were rejected.
 - `data/SampleAnimeRepository.kt`: left from step 1, but `AniListRepository` still uses it.
   Do not delete it without checking its uses.
 
-Hand-made data is in `app/src/main/assets/`: `filler_overrides.json` and
-`watch_order_guides.json`, both keyed by AniList ID. A hand-made watch order REPLACES the
-automatic one, so it must list every season and movie. Sequels that start after the whole guide are added by
-the app.
+Hand-made data is in `app/src/main/assets/`, all keyed by AniList ID:
+
+- `filler_overrides.json`: a copy of the live filler marks for six well-known shows (last copied 30 Dec 2026).
+  It is only a backup for when the live guide has not loaded. Live marks win over it.
+- `filler_corrections.json`: marks that win over live data. Add one only when a second source shows that
+  the live mark is wrong. Now it has one: episode 1 of Fullmetal Alchemist: Brotherhood is not filler.
+- `watch_order_guides.json`: 16 watch orders. A guide REPLACES the automatic order, so it must list every
+  season and movie, also blocked ones: the app hides those and says how many. `story` must have the same titles
+  as `release`. `storyIsBestOrder` opens the page on "Best order", for series where release order is a poor first
+  watch (Fate, Dragon Ball, Psycho-Pass). Later sequels and movies are added by the app. Check each ID on
+  AniList and each "watch after" note against a source, and leave the note out when sources do not settle it.
 
 ## Build and test
 
