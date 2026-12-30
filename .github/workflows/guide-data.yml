@@ -11,7 +11,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - run: python3 audit.py
+      - run: python3 rel.py
       - run: |
           git config user.name "github-actions"
           git config user.email "actions@users.noreply.github.com"
