@@ -399,6 +399,7 @@ class RecommendationsRepository(
 
     companion object {
         private const val MAX_STORED_FOR_YOU_PICKS = 40
+        private const val MAX_CACHED_DETAILS = 60
 
         /**
          * Chosen by hand, because the first of these fills the whole front page: easy first shows,

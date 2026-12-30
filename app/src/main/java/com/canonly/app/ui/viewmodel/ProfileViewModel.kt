@@ -9,6 +9,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.canonly.app.data.AnimeRepository
 import com.canonly.app.data.importing.ListImportWorker
+import com.canonly.app.data.jikan.EpisodeGuideRepository
 import com.canonly.app.data.sync.AccountSyncController
 import com.canonly.app.data.sync.AuthUser
 import com.canonly.app.data.sync.DeleteAccountResult
@@ -80,6 +81,7 @@ class ProfileViewModel(
     private val repository: AnimeRepository,
     private val watchlistRepository: WatchlistRepository,
     private val accountSyncController: AccountSyncController = NoOpAccountSyncController,
+    private val episodeGuideRepository: EpisodeGuideRepository? = null,
     private val notificationPreferencesStore: NotificationPreferencesStore? = null,
     private val appContext: Context? = null
 ) : ViewModel() {
@@ -440,9 +442,8 @@ class ProfileViewModel(
             return
         }
         viewModelScope.launch {
-            val entries = watchlistRepository.entries.first()
-            val targetEntry = entries.firstOrNull { !it.isDeleted && it.watchStatus == WatchStatus.WATCHING }
-                ?: entries.firstOrNull { !it.isDeleted }
+            val entries = watchlistRepository.getEntries()
+            val targetEntry = entries.firstOrNull { it.watchStatus == WatchStatus.WATCHING } ?: entries.firstOrNull()
             val anilistId = targetEntry?.anilistId ?: 113415
             val title = targetEntry?.title ?: "Jujutsu Kaisen"
             val nextEp = (targetEntry?.currentEpisode ?: 4) + 1

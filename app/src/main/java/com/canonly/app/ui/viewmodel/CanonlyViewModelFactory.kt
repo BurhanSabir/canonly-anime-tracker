@@ -71,6 +71,7 @@ class CanonlyViewModelFactory(private val animeId: String = "") : ViewModelProvi
                     repository = repository,
                     watchlistRepository = watchlistRepository,
                     accountSyncController = accountSyncController,
+                    episodeGuideRepository = episodeGuideRepository,
                     notificationPreferencesStore = notificationPreferencesStore,
                     appContext = appContext
                 )
