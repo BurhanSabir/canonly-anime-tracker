@@ -95,13 +95,12 @@ class CanonlyUpNextWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         CanonlyContainer.init(context.applicationContext)
-        val skipFiller = CanonlyContainer.preferencesStore?.preferencesFlow?.first()?.skipFillerEnabled
-            ?: CanonlyContainer.repository.preferences.value.skipFillerEnabled
+        val skipFiller = CanonlyContainer.preferencesStore.preferencesFlow.first().skipFillerEnabled
         val state = UpNextWidgetStateBuilder.load(
             dao = CanonlyContainer.watchlistDao,
             skipFillerEnabled = skipFiller,
             guideProvider = { anilistId ->
-                CanonlyContainer.episodeGuideRepository?.getMergedGuideEpisodes(anilistId).orEmpty()
+                CanonlyContainer.episodeGuideRepository.getMergedGuideEpisodes(anilistId)
                     .ifEmpty {
                         CanonlyContainer.repository.animeCatalog.value
                             .firstOrNull { it.anilistId == anilistId && it.hasSampleFillerGuide }
@@ -158,8 +157,7 @@ class MarkNextEpisodeWidgetAction : ActionCallback {
         if (anilistId <= 0) return
 
         CanonlyContainer.init(context.applicationContext)
-        val skipFiller = CanonlyContainer.preferencesStore?.preferencesFlow?.first()?.skipFillerEnabled
-            ?: CanonlyContainer.repository.preferences.value.skipFillerEnabled
+        val skipFiller = CanonlyContainer.preferencesStore.preferencesFlow.first().skipFillerEnabled
 
         WidgetMarkWatchedHandler.markNextWatched(
             anilistId = anilistId,

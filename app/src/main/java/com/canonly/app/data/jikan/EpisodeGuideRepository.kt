@@ -3,9 +3,11 @@ package com.canonly.app.data.jikan
 import com.canonly.app.data.watchlist.EpisodeGuideEntity
 import com.canonly.app.data.watchlist.WatchlistDao
 import com.canonly.app.data.watchlist.WatchlistTarget
+import com.canonly.app.data.watchlist.observeInParts
 import com.canonly.app.data.watchlist.withMissingEpisodes
 import com.canonly.app.model.Episode
 import com.canonly.app.model.EpisodeType
+import com.canonly.app.util.withNewest
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -19,7 +21,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -50,22 +55,22 @@ class EpisodeGuideRepository(
     private val memorySnapshots = MutableStateFlow<Map<Int, EpisodeGuideSnapshot>>(emptyMap())
     private val inFlightJobs = ConcurrentHashMap<Int, Job>()
 
-    val watchlistGuidesByAnimeFlow: Flow<Map<Int, List<Episode>>> =
-        dao.observeAllEpisodeGuides().combine(memorySnapshots) { roomRows, memMap ->
-            val groupedRoom = roomRows.groupBy { it.anilistId }
-            val result = LinkedHashMap<Int, List<Episode>>()
-
-            groupedRoom.forEach { (aniId, rows) ->
-                val baseEps = rows.map { it.toEpisode(durationMinutes = 23) }
-                result[aniId] = cleanGuide(aniId, baseEps)
+    /** The guides of these shows, by AniList ID: the saved one, or else what was loaded a moment ago. */
+    fun observeGuides(anilistIds: Collection<Int>): Flow<Map<Int, List<Episode>>> {
+        val ids = anilistIds.toSet()
+        if (ids.isEmpty()) return flowOf(emptyMap())
+        val saved = observeInParts(ids, dao::observeEpisodeGuidesOf).map { rows ->
+            rows.groupBy { it.anilistId }.mapValues { (id, ofShow) ->
+                cleanGuide(id, ofShow.map { it.toEpisode(durationMinutes = 23) })
             }
-            memMap.forEach { (aniId, snap) ->
-                if (aniId !in result && snap.episodes.isNotEmpty()) {
-                    result[aniId] = cleanGuide(aniId, snap.episodes)
-                }
-            }
-            result
-        }.flowOn(ioDispatcher)
+        }
+        val loaded = memorySnapshots.map { all ->
+            ids.associateWith { id -> all[id]?.episodes.orEmpty() }.filterValues { it.isNotEmpty() }
+        }.distinctUntilChanged()
+        return combine(saved, loaded) { fromList, fromMemory -> fromMemory + fromList }
+            .distinctUntilChanged()
+            .flowOn(ioDispatcher)
+    }
 
     fun observeGuideSnapshot(anilistId: Int): Flow<EpisodeGuideSnapshot> {
         return combine(
@@ -154,15 +159,7 @@ class EpisodeGuideRepository(
         forceRefresh: Boolean = false
     ) {
         if (!isEligible(malId, format, knownTotalEpisodes)) {
-            memorySnapshots.update { current ->
-                current + (anilistId to EpisodeGuideSnapshot(
-                    episodes = emptyList(),
-                    isInitialLoading = false,
-                    isLoadingMore = false,
-                    hasAttemptedFetch = true,
-                    isFromMal = false
-                ))
-            }
+            remember(anilistId) { EpisodeGuideSnapshot(hasAttemptedFetch = true) }
             return
         }
         val safeMalId = malId ?: return
@@ -183,15 +180,13 @@ class EpisodeGuideRepository(
                 anilistId,
                 roomRows.map { it.toEpisode(durationMinutes ?: 23) }
             )
-            memorySnapshots.update { current ->
-                current + (anilistId to EpisodeGuideSnapshot(
+            remember(anilistId) {
+                EpisodeGuideSnapshot(
                     episodes = eps,
-                    isInitialLoading = false,
-                    isLoadingMore = false,
                     hasAttemptedFetch = true,
                     isFromMal = true,
                     fetchedAt = roomFetchedAt
-                ))
+                )
             }
             return
         }
@@ -233,14 +228,12 @@ class EpisodeGuideRepository(
         durationMinutes: Int,
         hasCachedRows: Boolean
     ) {
-        val existingMem = memorySnapshots.value[anilistId]
-        memorySnapshots.update { current ->
-            val prev = existingMem ?: EpisodeGuideSnapshot()
-            current + (anilistId to prev.copy(
+        remember(anilistId) { prev ->
+            prev.copy(
                 isInitialLoading = prev.episodes.isEmpty() && !hasCachedRows,
                 hasFailed = false,
                 isLoadingMore = prev.episodes.isNotEmpty() || hasCachedRows
-            ))
+            )
         }
 
         val accumulated = LinkedHashMap<Int, Episode>()
@@ -262,15 +255,14 @@ class EpisodeGuideRepository(
 
             fun publish(isLoadingMore: Boolean): List<Episode> {
                 val episodes = cleanGuide(anilistId, accumulated.values.sortedBy { it.number })
-                memorySnapshots.update { current ->
-                    current + (anilistId to EpisodeGuideSnapshot(
+                remember(anilistId) {
+                    EpisodeGuideSnapshot(
                         episodes = episodes,
-                        isInitialLoading = false,
                         isLoadingMore = isLoadingMore,
                         hasAttemptedFetch = true,
                         isFromMal = episodes.isNotEmpty(),
                         fetchedAt = clock()
-                    ))
+                    )
                 }
                 return episodes
             }
@@ -310,16 +302,22 @@ class EpisodeGuideRepository(
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: Throwable) {
-            memorySnapshots.update { current ->
-                val prev = current[anilistId] ?: EpisodeGuideSnapshot()
-                current + (anilistId to prev.copy(
+            remember(anilistId) { prev ->
+                prev.copy(
                     isInitialLoading = false,
                     isLoadingMore = false,
                     hasAttemptedFetch = true,
                     hasFailed = true,
                     fetchedAt = 0L // Not complete: load again next time
-                ))
+                )
             }
+        }
+    }
+
+    private fun remember(anilistId: Int, change: (EpisodeGuideSnapshot) -> EpisodeGuideSnapshot) {
+        memorySnapshots.update { current ->
+            val updated = change(current[anilistId] ?: EpisodeGuideSnapshot())
+            current.withNewest(mapOf(anilistId to updated), limit = MAX_GUIDES_IN_MEMORY)
         }
     }
 
@@ -362,6 +360,7 @@ class EpisodeGuideRepository(
         const val CACHE_TTL_MS: Long = 7L * 24L * 60L * 60L * 1_000L
         private const val ONGOING_CACHE_TTL_MS: Long = 24L * 60L * 60L * 1_000L
         private const val MAX_PAGES_LIMIT = 50
+        private const val MAX_GUIDES_IN_MEMORY = 100
 
         fun isEligible(malId: Int?, format: String?, knownTotalEpisodes: Int?): Boolean {
             if (malId == null || malId <= 0) return false

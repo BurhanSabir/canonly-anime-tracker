@@ -42,7 +42,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -51,7 +50,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.Response
@@ -475,12 +473,7 @@ class JikanFillerGuideTest {
                 assertEquals(18, adv.skippedCount)
 
                 // Profile stats include Bleach's 18 skipped filler episodes
-                val profileVm = ProfileViewModel(
-                    repository = fakeAnimeRepo,
-                    watchlistRepository = watchlistRepo,
-                    contentFilter = ContentFilter(),
-                    episodeGuideRepository = guideRepo
-                )
+                val profileVm = ProfileViewModel(repository = fakeAnimeRepo, watchlistRepository = watchlistRepo)
                 val profileJob = launch { profileVm.uiState.collect {} }
                 advanceUntilIdle()
                 assertEquals(18, profileVm.uiState.value.totalFillerSkipped)

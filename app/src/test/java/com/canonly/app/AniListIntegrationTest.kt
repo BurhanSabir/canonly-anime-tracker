@@ -26,18 +26,20 @@ import com.canonly.app.data.watchlist.ListEntryEntity
 import com.canonly.app.data.watchlist.WatchedEpisodeEntity
 import com.canonly.app.data.watchlist.WatchlistDao
 import com.canonly.app.data.watchlist.WatchlistRepository
+import com.canonly.app.data.watchlist.WatchlistStats
 import com.canonly.app.model.WatchStatus
 import com.canonly.app.ui.viewmodel.AnimeDetailViewModel
 import com.canonly.app.ui.viewmodel.SearchContentState
 import com.canonly.app.ui.viewmodel.SearchFilterChip
 import com.canonly.app.ui.viewmodel.SearchViewModel
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -55,7 +57,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.Response
-import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AniListIntegrationTest {
@@ -495,18 +496,37 @@ internal class InMemoryTestWatchlistDao : WatchlistDao {
             list.firstOrNull { it.anilistId == anilistId && !it.isDeleted }
         }
 
-    override fun observeAllWatchedEpisodes(): Flow<List<WatchedEpisodeEntity>> =
-        watchedFlow.map { list -> list.sortedBy { it.episodeNumber } }
+    override suspend fun getActiveEntries(): List<ListEntryEntity> = observeAllEntries().first()
+
+    override fun observeWatchedEpisodesOf(anilistIds: List<Int>): Flow<List<WatchedEpisodeEntity>> =
+        watchedFlow.map { list -> list.filter { it.anilistId in anilistIds }.sortedBy { it.episodeNumber } }
+
+    override fun observeStats(): Flow<WatchlistStats> =
+        combine(entriesFlow, watchedFlow, guidesFlow) { entries, watched, guides ->
+            val active = entries.filter { !it.isDeleted }.associateBy { it.anilistId }
+            val ticks = watched.mapTo(HashSet()) { it.anilistId to it.episodeNumber }
+            WatchlistStats(
+                totalEpisodesWatched = watched.count { it.anilistId in active },
+                totalFillerSkipped = guides.count { ep ->
+                    (ep.isFiller || ep.isRecap) &&
+                        ep.episodeNumber <= (active[ep.anilistId]?.currentEpisode ?: 0) &&
+                        (ep.anilistId to ep.episodeNumber) !in ticks
+                }
+            )
+        }
+
+    override suspend fun getPendingSyncWatchedEpisodes(): List<WatchedEpisodeEntity> {
+        val waiting = entriesFlow.value.filter { it.needsSync && !it.isDeleted }.mapTo(HashSet()) { it.anilistId }
+        return watchedFlow.value.filter { it.anilistId in waiting }.sortedBy { it.episodeNumber }
+    }
 
     override fun observeWatchedEpisodes(anilistId: Int): Flow<List<WatchedEpisodeEntity>> =
         watchedFlow.map { list ->
             list.filter { it.anilistId == anilistId }.sortedBy { it.episodeNumber }
         }
 
-    override fun observeAllEpisodeGuides(): Flow<List<EpisodeGuideEntity>> =
-        guidesFlow.map { list ->
-            list.sortedWith(compareBy<EpisodeGuideEntity> { it.anilistId }.thenBy { it.episodeNumber })
-        }
+    override fun observeEpisodeGuidesOf(anilistIds: List<Int>): Flow<List<EpisodeGuideEntity>> =
+        guidesFlow.map { list -> list.filter { it.anilistId in anilistIds }.sortedBy { it.episodeNumber } }
 
     override fun observeEpisodeGuides(anilistId: Int): Flow<List<EpisodeGuideEntity>> =
         guidesFlow.map { list ->

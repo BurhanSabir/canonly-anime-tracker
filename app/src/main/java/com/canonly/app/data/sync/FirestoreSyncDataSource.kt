@@ -66,7 +66,15 @@ class FirestoreSyncDataSource(
             }
     }
 
-    suspend fun pushPayloads(uid: String, payloads: List<PendingSyncPayload>): Result<Unit> {
+    /**
+     * Uploads in parts and calls [onSaved] after each one. When the connection drops half-way, the next try
+     * sends only what is left.
+     */
+    suspend fun pushPayloads(
+        uid: String,
+        payloads: List<PendingSyncPayload>,
+        onSaved: suspend (List<PendingSyncPayload>) -> Unit
+    ): Result<Unit> {
         if (payloads.isEmpty()) return Result.success(Unit)
         val basePath = "users/$uid/list"
         return try {
@@ -84,6 +92,7 @@ class FirestoreSyncDataSource(
                     batch.set(docRef, map)
                 }
                 batch.commit().await()
+                onSaved(chunk)
             }
             Result.success(Unit)
         } catch (e: CancellationException) {

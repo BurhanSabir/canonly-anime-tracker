@@ -12,13 +12,16 @@ import com.canonly.app.model.AppPreferences
 import com.canonly.app.model.BotMessage
 import com.canonly.app.model.NextAiringInfo
 import com.canonly.app.model.WatchStatus
-import java.util.Collections
+import com.canonly.app.util.lastUsedMap
+import com.canonly.app.util.withNewest
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -37,13 +40,7 @@ class AniListRepository(
 ) : AnimeRepository {
 
     // In-memory only API caches
-    private val searchCache: MutableMap<SearchPageKey, CachedSearchPage> = Collections.synchronizedMap(
-        // Keeps the pages that were used last. Without a limit, a long session would keep every search.
-        object : LinkedHashMap<SearchPageKey, CachedSearchPage>(16, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<SearchPageKey, CachedSearchPage>?) =
-                size > MAX_CACHED_SEARCH_PAGES
-        }
-    )
+    private val searchCache = lastUsedMap<SearchPageKey, CachedSearchPage>(MAX_CACHED_SEARCH_PAGES)
     private val summaryDtoCache = MutableStateFlow<Map<Int, AniListMediaDto>>(emptyMap())
     private val detailDtoCache = MutableStateFlow<Map<Int, AniListMediaDto>>(emptyMap())
     private val airingDtoCache = MutableStateFlow<Map<Int, AniListMediaDto>>(emptyMap())
@@ -54,6 +51,10 @@ class AniListRepository(
     override val botMessages: StateFlow<List<BotMessage>> = sampleRepository.botMessages
     override val botQuestionsRemaining: StateFlow<Int> = sampleRepository.botQuestionsRemaining
     override val preferences: StateFlow<AppPreferences> = sampleRepository.preferences
+
+    private fun rememberSummary(dtos: Collection<AniListMediaDto>) {
+        summaryDtoCache.update { it.withNewest(dtos.associateBy { dto -> dto.id }, limit = MAX_CACHED_SUMMARIES) }
+    }
 
     override val cachedMaxAiredEpisodes: Flow<Map<Int, Int>> = combine(
         summaryDtoCache,
@@ -68,7 +69,7 @@ class AniListRepository(
                 }
             }
         }
-    }
+    }.distinctUntilChanged()
 
     private fun lastAiredEpisode(dto: AniListMediaDto): Int? {
         val next = dto.nextAiringEpisode ?: return null
@@ -100,7 +101,8 @@ class AniListRepository(
             val sampleMatch = canonicalSampleId?.let { id ->
                 sampleList.firstOrNull { it.id == id }
             }
-
+            sampleMatch to dto
+        }.distinctUntilChanged().map { (sampleMatch, dto) ->
             val resolved = when {
                 sampleMatch != null && dto != null -> mergeDtoIntoSample(sampleMatch, dto)
                 sampleMatch != null -> sampleMatch
@@ -159,7 +161,7 @@ class AniListRepository(
             fetchedAt = clock()
         )
         searchCache[key] = loaded
-        summaryDtoCache.update { current -> current + loaded.media.associateBy { it.id } }
+        rememberSummary(loaded.media)
         return loaded
     }
 
@@ -278,8 +280,8 @@ class AniListRepository(
                         Result.failure(AnimeBlockedException())
                     } else {
                         detailFetchedAt[dto.id] = clock()
-                        detailDtoCache.update { it + (dto.id to dto) }
-                        summaryDtoCache.update { it + (dto.id to dto) }
+                        detailDtoCache.update { it.withNewest(mapOf(dto.id to dto), limit = MAX_CACHED_DETAILS) }
+                        rememberSummary(listOf(dto))
                         Result.success(merged)
                     }
                 }
@@ -419,8 +421,9 @@ class AniListRepository(
 
     /** Lets a show page open at once with the cover and name that a list already showed. */
     override fun rememberSummaries(media: Collection<AniListMediaDto>) {
-        val allowed = media.filter { contentFilter.isAllowed(it) }
-        summaryDtoCache.update { current -> allowed.associateBy { it.id } + current }
+        // A show that is known already stays as it is: a list has fewer details than the show's own page
+        val known = summaryDtoCache.value
+        rememberSummary(media.filter { it.id !in known && contentFilter.isAllowed(it) })
     }
 
     override fun toggleNightMode() = sampleRepository.toggleNightMode()
@@ -484,6 +487,8 @@ class AniListRepository(
 
     companion object {
         private const val MAX_CACHED_SEARCH_PAGES = 80
+        private const val MAX_CACHED_SUMMARIES = 600
+        private const val MAX_CACHED_DETAILS = 60
         private const val SEARCH_MAX_AGE_MS = 15L * 60L * 1_000L
         private const val ANILIST_ID_PREFIX = "anilist_"
         private const val MIN_PARTIAL_QUERY_LENGTH = 3

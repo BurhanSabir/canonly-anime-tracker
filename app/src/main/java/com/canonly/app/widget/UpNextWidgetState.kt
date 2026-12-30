@@ -8,7 +8,6 @@ import com.canonly.app.data.anilist.AniListTextUtils
 import com.canonly.app.data.jikan.EpisodeGuideRepository
 import com.canonly.app.data.watchlist.AdvanceResult
 import com.canonly.app.data.watchlist.ListEntryEntity
-import com.canonly.app.data.watchlist.WatchedEpisodeEntity
 import com.canonly.app.data.watchlist.WatchlistDao
 import com.canonly.app.data.watchlist.WatchlistRepository
 import com.canonly.app.data.watchlist.WatchlistTarget
@@ -43,9 +42,8 @@ object UpNextWidgetStateBuilder {
         skipFillerEnabled: Boolean,
         guideProvider: suspend (Int) -> List<Episode>
     ): UpNextWidgetState {
-        val watchingEntries = dao.getAllEntriesIncludingDeleted()
-            .filter { !it.isDeleted && it.watchStatus == WatchStatus.WATCHING }
-            .sortedByDescending { it.updatedAt }
+        val watchingEntries = dao.getActiveEntries()
+            .filter { it.watchStatus == WatchStatus.WATCHING }
             .take(3)
 
         if (watchingEntries.isEmpty()) {

@@ -1,7 +1,5 @@
 package com.canonly.app.ai
 
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import com.canonly.app.data.AniListRepository
 import com.canonly.app.data.AnimeBlockedException
 import com.canonly.app.data.AnimeRepository
@@ -283,8 +281,7 @@ class AnimeBotToolExecutor(
 
     suspend fun getUserProgress(anilistId: Int): ToolExecutionResult {
         val hideTitles = animeRepository.preferences.value.hideEpisodeTitles
-        val entry = watchlistRepository.entries.first()
-            .firstOrNull { !it.isDeleted && it.anilistId == anilistId }
+        val entry = watchlistRepository.getEntry(anilistId)
         val payload = if (entry == null) {
             buildJsonObject {
                 put("anilistId", anilistId)
@@ -316,7 +313,7 @@ class AnimeBotToolExecutor(
                 }
             )
         }
-        val entries = watchlistRepository.entries.first()
+        val entries = watchlistRepository.getEntries()
         val watchlistIds = entries.filter { !it.isDeleted }.mapTo(HashSet()) { it.anilistId }
         val recs = recommendationsRepository.fetchFansAlsoLikedForDetail(
             anilistId = basedOnAnilistId,

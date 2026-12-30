@@ -7,6 +7,7 @@ import com.canonly.app.data.anilist.AniListMediaDto
 import com.canonly.app.data.anilist.AniListMediaListEntryDto
 import com.canonly.app.data.anilist.AniListTextUtils
 import com.canonly.app.data.anilist.AniListUserNotFoundException
+import com.canonly.app.data.watchlist.ImportedShow
 import com.canonly.app.data.watchlist.WatchlistRepository
 import com.canonly.app.data.watchlist.WatchlistTarget
 import com.canonly.app.model.WatchStatus
@@ -53,55 +54,17 @@ class WatchlistImportEngine(
         val total = items.size
         onProgress(0, total)
 
-        var imported = 0
-        var alreadyInList = 0
-        var notSupported = 0
-        val notFound = 0
-
-        items.forEachIndexed { index, (entry, statusRaw) ->
-            val media = entry.media
-            if (media == null) {
-                onProgress(index + 1, total)
-                return@forEachIndexed
-            }
-
-            if (!contentFilter.isAllowed(media)) {
-                notSupported++
-                onProgress(index + 1, total)
-                return@forEachIndexed
-            }
-
-            val status = mapAniListStatus(statusRaw)
-            if (status == WatchStatus.NONE) {
-                onProgress(index + 1, total)
-                return@forEachIndexed
-            }
-
-            val inserted = watchlistRepository.importEntryIfAbsent(
-                target = media.toWatchlistTarget(),
-                status = status,
+        val media = items.mapNotNull { (entry, _) -> entry.media }
+        val shows = items.mapNotNull { (entry, statusRaw) ->
+            val anime = entry.media?.takeIf { contentFilter.isAllowed(it) } ?: return@mapNotNull null
+            ImportedShow(
+                target = anime.toWatchlistTarget(),
+                status = mapAniListStatus(statusRaw),
                 rating = normalizeAniListScore(entry.score, scoreFormat),
-                episodeProgress = (entry.progress ?: 0).coerceAtLeast(0),
-                notifyMutation = false
+                episodeProgress = entry.progress ?: 0
             )
-            if (inserted) {
-                imported++
-            } else {
-                alreadyInList++
-            }
-            onProgress(index + 1, total)
         }
-
-        if (imported > 0) {
-            watchlistRepository.notifyWatchlistChanged()
-        }
-
-        return ImportSummary(
-            importedCount = imported,
-            alreadyInListCount = alreadyInList,
-            notSupportedCount = notSupported,
-            notFoundCount = notFound
-        )
+        return save(shows, total, notFound = 0, notSupported = media.count { !contentFilter.isAllowed(it) }, onProgress)
     }
 
     suspend fun importFromMalEntries(
@@ -130,54 +93,40 @@ class WatchlistImportEngine(
             .filter { (it.idMal ?: 0) > 0 }
             .associateBy { it.idMal!! }
 
-        var imported = 0
-        var alreadyInList = 0
-        var notSupported = 0
-        var notFound = 0
-
-        items.forEachIndexed { index, malEntry ->
-            val media = byMalId[malEntry.malId]
-            if (media == null) {
-                notFound++
-                onProgress(index + 1, total)
-                return@forEachIndexed
-            }
-
-            if (!contentFilter.isAllowed(media)) {
-                notSupported++
-                onProgress(index + 1, total)
-                return@forEachIndexed
-            }
-
-            val status = mapMalStatus(malEntry.statusRaw)
-            if (status == WatchStatus.NONE) {
-                onProgress(index + 1, total)
-                return@forEachIndexed
-            }
-
-            val target = media.toWatchlistTarget(fallbackTotalEpisodes = malEntry.totalEpisodes)
-            val inserted = watchlistRepository.importEntryIfAbsent(
-                target = target,
-                status = status,
-                rating = normalizeMalScore(malEntry.score),
-                episodeProgress = malEntry.watchedEpisodes,
-                notifyMutation = false
+        val found = items.mapNotNull { entry -> byMalId[entry.malId]?.let { media -> entry to media } }
+        val (allowed, blocked) = found.partition { (_, media) -> contentFilter.isAllowed(media) }
+        val shows = allowed.map { (entry, media) ->
+            ImportedShow(
+                target = media.toWatchlistTarget(fallbackTotalEpisodes = entry.totalEpisodes),
+                status = mapMalStatus(entry.statusRaw),
+                rating = normalizeMalScore(entry.score),
+                episodeProgress = entry.watchedEpisodes
             )
-            if (inserted) {
-                imported++
-            } else {
-                alreadyInList++
-            }
-            onProgress(index + 1, total)
         }
+        return save(shows, total, notFound = total - found.size, notSupported = blocked.size, onProgress)
+    }
 
-        if (imported > 0) {
-            watchlistRepository.notifyWatchlistChanged()
+    /** Saves a group of shows at a time: quick, and the progress on screen still moves. */
+    private suspend fun save(
+        shows: List<ImportedShow>,
+        total: Int,
+        notFound: Int,
+        notSupported: Int,
+        onProgress: suspend (processed: Int, total: Int) -> Unit
+    ): ImportSummary {
+        val known = shows.filter { it.status != WatchStatus.NONE }
+        var processed = total - known.size
+        var imported = 0
+        known.chunked(SHOWS_PER_SAVE).forEach { group ->
+            imported += watchlistRepository.importShows(group)
+            processed += group.size
+            onProgress(processed, total)
         }
-
+        if (known.isEmpty()) onProgress(total, total)
+        if (imported > 0) watchlistRepository.notifyWatchlistChanged()
         return ImportSummary(
             importedCount = imported,
-            alreadyInListCount = alreadyInList,
+            alreadyInListCount = known.size - imported,
             notSupportedCount = notSupported,
             notFoundCount = notFound
         )
@@ -199,6 +148,8 @@ class WatchlistImportEngine(
     }
 
     companion object {
+        private const val SHOWS_PER_SAVE = 50
+
         fun mapAniListStatus(raw: String?): WatchStatus {
             return when (raw?.trim()?.uppercase()) {
                 "CURRENT", "REPEATING", "WATCHING" -> WatchStatus.WATCHING

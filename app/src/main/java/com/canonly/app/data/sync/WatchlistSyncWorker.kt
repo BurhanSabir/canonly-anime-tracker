@@ -12,7 +12,7 @@ class WatchlistSyncWorker(
 
     override suspend fun doWork(): Result {
         CanonlyContainer.init(applicationContext)
-        val coordinator = CanonlyContainer.syncCoordinator ?: return Result.success()
+        val coordinator = CanonlyContainer.syncCoordinator
         return when (coordinator.uploadPendingEntries()) {
             UploadOutcome.SUCCESS -> Result.success()
             UploadOutcome.RETRY -> if (runAttemptCount < 6) Result.retry() else Result.failure()

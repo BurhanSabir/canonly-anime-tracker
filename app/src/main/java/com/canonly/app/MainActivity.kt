@@ -24,6 +24,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         configureAppCheck(this, intent)
         CanonlyContainer.init(applicationContext)
+        CanonlyContainer.onAppOpened()
         CanonlyImageLoader.install(applicationContext)
         extractNotificationTarget(intent)
         setContent {
@@ -35,6 +36,16 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        CanonlyContainer.syncCoordinator.onAppVisibilityChanged(isOnScreen = true)
+    }
+
+    override fun onStop() {
+        CanonlyContainer.syncCoordinator.onAppVisibilityChanged(isOnScreen = false)
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {

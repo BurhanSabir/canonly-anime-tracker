@@ -3,9 +3,11 @@ package com.canonly.app
 import com.canonly.app.data.ContentFilter
 import com.canonly.app.data.SampleAnimeRepository
 import com.canonly.app.data.watchlist.AdvanceResult
+import com.canonly.app.data.watchlist.EpisodeGuideEntity
 import com.canonly.app.data.watchlist.WatchlistRepository
 import com.canonly.app.data.watchlist.WatchlistTarget
 import com.canonly.app.data.watchlist.toWatchlistTarget
+import com.canonly.app.model.EpisodeType
 import com.canonly.app.model.WatchStatus
 import com.canonly.app.ui.viewmodel.HomeViewModel
 import com.canonly.app.ui.viewmodel.MyListTab
@@ -59,7 +61,7 @@ class WatchlistRepositoryTest {
             runTest(dispatcher) {
                 val (sampleRepo, _, watchlistRepo) = createEnv()
                 val homeVm = HomeViewModel(sampleRepo, watchlistRepo, ContentFilter())
-                val profileVm = ProfileViewModel(sampleRepo, watchlistRepo, ContentFilter())
+                val profileVm = ProfileViewModel(sampleRepo, watchlistRepo)
                 val listVm = MyListViewModel(sampleRepo, watchlistRepo, ContentFilter())
 
                 val homeJob = launch { homeVm.uiState.collect {} }
@@ -206,10 +208,16 @@ class WatchlistRepositoryTest {
             assertFalse("Filler ep $fillerEp should not be saved as watched", fillerEp in watchedNums)
         }
 
-        val stats = watchlistRepo.computeStats(
-            entries = watchlistRepo.entries.first(),
-            watchedEpisodes = watchlistRepo.allWatchedEpisodes.first()
+        dao.saveEpisodeGuidesIfWatchlisted(
+            anilistId = target.anilistId,
+            episodes = naruto.episodes.map { ep ->
+                EpisodeGuideEntity(
+                    malId = 20, anilistId = target.anilistId, episodeNumber = ep.number, title = ep.title,
+                    isFiller = ep.type == EpisodeType.FILLER, isRecap = ep.type == EpisodeType.RECAP, fetchedAt = 1L
+                )
+            }
         )
+        val stats = watchlistRepo.stats.first()
         // Naruto filler in 1..141: Ep 26 (1) + 97 (1) + 101..106 (6) + 136..140 (5) = 13 skipped eps
         assertEquals(128, stats.totalEpisodesWatched)
         assertEquals(13, stats.totalFillerSkipped)
@@ -258,7 +266,7 @@ class WatchlistRepositoryTest {
             runTest(dispatcher) {
                 val (sampleRepo, _, watchlistRepo) = createEnv()
                 val homeVm = HomeViewModel(sampleRepo, watchlistRepo, ContentFilter())
-                val profileVm = ProfileViewModel(sampleRepo, watchlistRepo, ContentFilter())
+                val profileVm = ProfileViewModel(sampleRepo, watchlistRepo)
                 val listVm = MyListViewModel(sampleRepo, watchlistRepo, ContentFilter())
 
                 val homeJob = launch { homeVm.uiState.collect {} }
