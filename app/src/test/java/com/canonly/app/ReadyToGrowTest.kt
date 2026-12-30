@@ -38,7 +38,7 @@ class ReadyToGrowTest {
         assertTrue(days.all { it.size <= 150 })
         assertEquals(shows.toSet(), days.flatten().toSet())
         // A normal list is checked completely every day
-        assertEquals((1..80).toList(), NotificationLogic.sequelChecksForDay(1..80, epochDay = 7L))
+        assertEquals((1..80).toList(), NotificationLogic.sequelChecksForDay((1..80).toList(), epochDay = 7L))
         assertTrue(NotificationLogic.sequelChecksForDay(emptyList(), epochDay = 7L).isEmpty())
     }
 

@@ -198,6 +198,7 @@ class WatchlistSyncMergeTest {
                 val homeVm = HomeViewModel(
                     repository = SampleAnimeRepository(ContentFilter()),
                     watchlistRepository = repo,
+                    contentFilter = ContentFilter(),
                     accountSyncController = fakeSync
                 )
                 val job = launch { homeVm.uiState.collect {} }
