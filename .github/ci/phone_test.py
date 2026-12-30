@@ -230,7 +230,8 @@ add("attack on titan", "Attack on Titan")
 # Search quality: a half word, the exact show first, and blocked titles never shown
 type_search("narut")
 see("Naruto", where="(search for narut)")
-for query, wanted in (("aot", "attack on titan"), ("demon sl", "demon slayer"), ("one pun", "one-punch man"), ("fulmetal", "fullmetal")):
+for query, wanted in (("aot", "attack on titan"), ("demon sl", "demon slayer"), ("one pun", "one-punch man"), ("fulmetal", "fullmetal"),
+                      ("onepiece", "one piece"), ("bleech", "bleach"), ("tokyo gul", "tokyo ghoul")):
     type_search(query)
     names = results()
     print(f"     {query}: {names}", flush=True)
@@ -249,6 +250,29 @@ for query, blocked in (("high school dxd", "dxd"), ("to love ru", "love ru"), ("
     shot(f"blocked_{query.replace(' ', '_')}")
     if any(blocked in name.lower() for name in names):
         problem(f"a blocked title is shown for '{query}'")
+
+# Paging: more results load while scrolling, and they are still there after opening a show
+type_search("gundam")
+see("More than 25 results", where="(gundam, first page)")
+seen = list(results())
+for _ in range(45):
+    swipe_up()
+    seen += [name for name in results() if name not in seen]
+    if len(seen) > 40:
+        break
+print(f"     gundam: {len(seen)} different results after scrolling", flush=True)
+if len(seen) <= 40:
+    problem(f"search does not load more while scrolling: only {len(seen)} results for gundam")
+shot("search_more_pages")
+visible = results()
+if visible and tap(visible[0] + " cover", exact=True):
+    time.sleep(8)
+    shot("opened_from_page_two")
+    back()
+    time.sleep(2)
+    if visible[0] not in results():
+        problem(f"the result list moved after opening a show: {results()} instead of {visible}")
+    shot("search_after_back")
 back()
 if find("Mark watched", wait=6) is None:
     back()
@@ -332,6 +356,23 @@ for query, title in (("bleach", "Bleach"), ("mashle", "MASHLE: MAGIC AND MUSCLES
     named = [t for t in listed if len(t) > 12 and not t.lower().startswith(("episode ", "mark episode", "story,", "skip "))]
     if len(named) < 3:
         problem(f"{title} shows no episode names")
+
+# Shows with odd data: names of a later season, holes in the episode list, and not out yet
+open_show("tokyo ghoul", "Tokyo Ghoul √A")
+time.sleep(3)
+swipe_up(2)
+see("New Surge", wait=15, where="(own episode name of Tokyo Ghoul √A)")
+if find("Tragedy", wait=1) is not None:
+    problem("Tokyo Ghoul √A shows an episode name of the first season")
+shot("names_of_a_later_season")
+open_show("soul land 2", "Soul Land 2: The Peerless Tang Clan")
+time.sleep(4)
+swipe_up(2)
+see("Episode 3", wait=15, where="(Soul Land 2, an episode that the service does not list)")
+shot("holes_in_the_list")
+open_show("bocchi the rock", "Bocchi the Rock! 2nd Season")
+see("Not out yet", wait=15, where="(Bocchi the Rock 2)")
+shot("not_out_yet")
 
 # The hand-made watch orders, with real AniList data. "first" is the show that must be at the top.
 for query, title, first, note in (

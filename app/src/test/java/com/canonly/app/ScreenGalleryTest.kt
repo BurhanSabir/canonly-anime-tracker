@@ -383,6 +383,23 @@ class ScreenGalleryTest {
         )
     }
 
+    @Test
+    fun searchMoreFailed() = shoot("9b_search_more_failed") { night ->
+        SearchScreen(
+            uiState = SearchUiState(
+                query = "gundam",
+                contentState = SearchContentState.Success(
+                    listOf(anime("naruto"), anime("frieren").copy(airingStatus = "Upcoming"), anime("one_piece")),
+                    isTrending = false, hasMore = true, hasLoadMoreFailed = true
+                ),
+                isNightMode = night
+            ),
+            onBack = {}, onQueryChange = {}, onSelectChip = {}, onRetry = {}, onOpenAnimeDetail = {}, onOpenWatchlistSheet = {},
+            onSaveWatchlistSheet = { _, _, _ -> }, onRequestRemoveFromSheet = {}, onConfirmRemoveFromSheet = {},
+            onDismissRemoveConfirm = {}, onDismissWatchlistSheet = {}
+        )
+    }
+
     /** A guide with a best order for new viewers, notes, and titles that the content filter leaves out. */
     @Test
     fun watchOrderBestOrder() = shoot("7b_watch_order_best") { night ->

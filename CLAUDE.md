@@ -75,7 +75,16 @@ earlier manga and themed designs were rejected.
 - `data/jikan/`: episode names and filler data. The public Jikan service closed on 1 October 2026, so
   the address is now Tenrai (`api.tenrai.org/v1`), which has the same format. All calls go through
   `JikanRateLimiter` (4 per second, 110 per minute). It is a free service run by volunteers: when it
-  fails, the show page must still list the episodes (names from AniList) and offer "Try again".
+  fails, the show page must still list the episodes and offer "Try again".
+- Episode names come from Tenrai. The names on AniList belong to another season in about one show in five,
+  so `AniListTextUtils.episodeNames` uses them only when they cover the show exactly and it has no prequel.
+- Episode lists on the service have holes and extra rows. Always use `upToTotal()` and
+  `withMissingEpisodes()`, or "next episode" jumps over real episodes.
+- Search loads 25 results a page (`searchAnimePage`). `SearchViewModel` adds pages while scrolling and drops
+  doubles. New long lists from AniList must load in pages too: the limit is about 30 requests a minute.
+- Covers: use `coverImage?.bestUrl` (null for AniList's grey "no picture" file) and draw them with
+  `MangaCoverArtwork` or `CoverImage`, which try again after a failed download.
+- Show `Anime.episodeCountLabel` ("12 eps", "Ongoing", "Not out yet"). No total does not mean ongoing.
 - `data/watchlist/WatchlistDetailsRepair.kt`: fills in shows that were saved without a cover.
 - `data/watchlist/`: Room database (version 4), the source of truth for the user's list.
 - `data/sync/`: Google sign-in and Firestore sync. Deletes are tombstones (`isDeleted`),
