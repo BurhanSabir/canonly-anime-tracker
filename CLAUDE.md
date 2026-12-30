@@ -68,7 +68,11 @@ earlier manga and themed designs were rejected.
 
 ## Code map (`app/src/main/java/com/canonly/app/`)
 
-- `data/CanonlyContainer.kt`: manual dependency injection. No Hilt or Koin.
+- `data/CanonlyContainer.kt`: manual dependency injection. No Hilt or Koin. Every part is `by lazy`, so a
+  background job starts only what it uses. `init()` is for jobs and the widget, `onAppOpened()` for the app itself.
+- `data/ListChangeWatcher.kt`: work that follows changes in the list while the app is open (alerts, suggestions,
+  missing covers).
+- `data/ListWithEpisodes.kt`: how Home and My list read the list. See "Built to grow".
 - `data/ContentFilter.kt`: the always-on content block.
 - `data/anilist/`: AniList GraphQL for search, detail, airing, relations, suggestions and
   watch order. AniList responses are cached in memory only, never saved to disk.
@@ -94,12 +98,32 @@ earlier manga and themed designs were rejected.
   Remote Config. No Gemini API key belongs in the app.
 - `notifications/`: WorkManager jobs. Do not add exact-alarm permissions.
 - `widget/`: Glance "Up Next" home screen widget.
-- `ui/viewmodel/CanonlyViewModels.kt`: most ViewModels in one file (about 3,000 lines).
-  `MyListViewModel.kt` is separate; put new ones in their own file too.
+- `ui/viewmodel/`: one file for each screen's ViewModel, made by `CanonlyViewModelFactory`.
+  `WatchlistActions.kt` has what a user can do with a show on every screen (mark the next episode, sheet, finish,
+  rate). Use it in a new screen, do not write it again.
 - Episode limits: for an airing show use `Anime.nextEpisodeNumber()` and `maxAiredEpisode`. The
   length of a filler guide is not the number of episodes.
 - `data/SampleAnimeRepository.kt`: left from step 1, but `AniListRepository` still uses it.
   Do not delete it without checking its uses.
+
+### Built to grow
+
+A long list has hundreds of shows but tens of thousands of episodes, and one day many phones ask the same free
+services. `BigListTest` opens each screen with 500 shows and 23,000 watched episodes and fails when one tick reads
+too much. The "UI screens" run prints its numbers.
+
+- Never load the episodes of all shows. Ask for the shows on screen (`observeListWithEpisodes`,
+  `observeWatchedEpisodeNumbers(ids)`, `observeGuides(ids)`) or let the database count (`observeStats`).
+- To read the list once, use `getEntries()` or `getEntry(id)`, not `entries.first()`. `entries` is shared by all screens.
+- Save many shows in one transaction (`replaceOlderShows`, `addMissingShows`). Each save makes every open screen load again.
+- A query with a list of IDs goes through `observeInParts`: old phones take at most 999 values.
+- Give every memory cache a limit: `withNewest(..., limit)` or `lastUsedMap(limit)`.
+- Build lists on `Dispatchers.Default` (`computeContext`), but not in a ViewModel that feeds a text field.
+- Background jobs: catch `Exception` and pass on `CancellationException`, stop after a few tries (`retryAFewTimes`),
+  and never let all phones ask at the same second (`ALERT_SPREAD_MS`).
+- The backup listens for changes only while the app is on screen. Uploads are a job of their own.
+- AniList and Tenrai count requests per internet address, and phones on one mobile network can share an address.
+  So ask in groups (50 IDs in one request) and keep answers in memory.
 
 Hand-made data is in `app/src/main/assets/`, all keyed by AniList ID:
 
