@@ -180,6 +180,7 @@ class BigListTest {
         }
         report(name, "shown after ${times.sorted()[ROUNDS / 2]} ms, drawn ${updates.get() / ROUNDS} times", perChange = ROUNDS)
         job.cancel()
+        delay(5_500) // A screen goes on listening for five seconds. Do not count it with the next one.
     }
 
     private suspend fun waitUntilQuiet() {
