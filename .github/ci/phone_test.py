@@ -131,6 +131,15 @@ def swipe_up(times=1):
         time.sleep(1.2)
 
 
+def scroll_to(text, swipes=6):
+    """Scrolls down until the text is on the screen. How far depends on the show and the list."""
+    for _ in range(swipes):
+        if find(text, wait=1) is not None:
+            return True
+        swipe_up()
+    return find(text, wait=2) is not None
+
+
 def type_search(query):
     field = next((n for n in nodes() if n.get("class") == "android.widget.EditText"), None)
     if field is None:
@@ -526,8 +535,9 @@ if tap("About", needed=False):
     shot("about")
     back()
 tap("Home", exact=True)
-if find("See all", wait=2) is None:
-    swipe_up(2)
+if not scroll_to("See all"):
+    shot("home_without_see_all")
+    print("     Home:", [label(n) for n in nodes() if label(n)], flush=True)
 if tap("See all"):
     time.sleep(3)
     shot("for_you")
@@ -558,21 +568,22 @@ for _ in range(4):
 tap("Details")
 time.sleep(3)
 shot("detail_sideways")
-if find("Watch order", wait=2) is None:
-    swipe_up()
-tap("Watch order")
+scroll_to("Watch order")
+opened = tap("Watch order")
 time.sleep(5)
 shot("watch_order_sideways")
 sh("settings put system user_rotation 0")
 time.sleep(3)
 see("Watch order", where="(after turning the phone back)")
-back()
+if opened:
+    back()
 back()
 
 # Very large text
 sh("settings put system font_scale 1.8")
 time.sleep(4)
 shot("home_large_text")
+scroll_to("Details")
 tap("Details")
 time.sleep(3)
 shot("detail_large_text")
