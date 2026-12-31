@@ -40,6 +40,11 @@ data class AniListPageDto(
     val airingSchedules: List<AniListAiringScheduleDto> = emptyList()
 )
 
+data class AniListSearchPage(
+    val media: List<AniListMediaDto>,
+    val hasNextPage: Boolean
+)
+
 @Serializable
 data class AniListAiringScheduleDto(
     val id: Int,
@@ -76,7 +81,14 @@ data class AniListMediaDto(
     val nextAiringEpisode: AniListNextAiringEpisodeDto? = null,
     val relations: AniListMediaConnectionDto? = null,
     val recommendations: AniListRecommendationConnectionDto? = null,
-    val tags: List<AniListTagDto> = emptyList()
+    val tags: List<AniListTagDto> = emptyList(),
+    val streamingEpisodes: List<AniListStreamingEpisodeDto>? = null
+)
+
+/** "Episode 5 - First Battle", as a streaming site names it. Only the text is used, never the link. */
+@Serializable
+data class AniListStreamingEpisodeDto(
+    val title: String? = null
 )
 
 @Serializable
@@ -119,7 +131,11 @@ data class AniListCoverImageDto(
     val extraLarge: String? = null,
     val large: String? = null,
     val color: String? = null
-)
+) {
+    /** The sharpest cover. Null when AniList only has its grey "no picture" file: the app draws its own. */
+    val bestUrl: String?
+        get() = listOf(extraLarge, large).firstOrNull { !it.isNullOrBlank() && !it.contains("/default.") }
+}
 
 @Serializable
 data class AniListFuzzyDateDto(

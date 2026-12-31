@@ -32,7 +32,8 @@ data class ScheduledAiringEpisode(
     val format: String,
     val totalEpisodes: Int?,
     val episodeNumber: Int,
-    val airingAtSeconds: Long
+    val airingAtSeconds: Long,
+    val popularity: Int = 0
 )
 
 data class AiringScheduleState(
@@ -40,12 +41,14 @@ data class AiringScheduleState(
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val lastFetchedAtMillis: Long = 0L,
-    val weekStartMillis: Long = 0L
+    val weekStartMillis: Long = 0L,
+    /** How many days, from today, [items] covers. */
+    val daysLoaded: Int = 0
 )
 
 /**
- * Memory-only repository fetching and grouping the 7-day AniList airing schedule
- * in the user's local timezone. All media entries pass through ContentFilter.
+ * Memory-only repository fetching and grouping the AniList airing schedule. It loads one week
+ * at a time, up to four weeks, in the user's local timezone. All media entries pass through ContentFilter.
  */
 class AiringScheduleRepository(
     private val remoteDataSource: AniListDataSource,
@@ -57,40 +60,54 @@ class AiringScheduleRepository(
     private val _state = MutableStateFlow(AiringScheduleState())
     val state: StateFlow<AiringScheduleState> = _state.asStateFlow()
 
-    suspend fun refreshWeek(force: Boolean = false): Result<List<ScheduledAiringEpisode>> {
+    suspend fun refreshWeek(force: Boolean = false): Result<List<ScheduledAiringEpisode>> =
+        loadDays(DAYS_PER_LOAD, force)
+
+    /** Makes sure the first [days] days are here. Days that are already loaded and fresh are kept. */
+    suspend fun loadDays(days: Int, force: Boolean = false): Result<List<ScheduledAiringEpisode>> {
         return refreshMutex.withLock {
             val now = clock()
             val tz = timeZoneProvider()
-            val (startSeconds, endSeconds) = computeSevenDayBoundsSeconds(now, tz)
-            val weekStartMillis = startSeconds * 1_000L
+            val todayMillis = computeDayBoundsSeconds(now, tz, 0, 1).first * 1_000L
+            val wanted = days.coerceIn(DAYS_PER_LOAD, MAX_DAYS)
 
             val current = _state.value
-            val isFresh = current.items.isNotEmpty() &&
-                current.weekStartMillis == weekStartMillis &&
+            val isSameDay = current.weekStartMillis == todayMillis
+            val isFresh = !force && isSameDay && current.items.isNotEmpty() &&
                 (now - current.lastFetchedAtMillis) < CACHE_TTL_MS
-            if (!force && isFresh) {
+            if (isFresh && current.daysLoaded >= wanted) {
                 return@withLock Result.success(current.items)
             }
 
+            var items = if (isFresh) current.items else emptyList()
+            var loaded = if (isFresh) current.daysLoaded else 0
+            val goal = maxOf(wanted, current.daysLoaded)
+            val fetchedAt = if (isFresh) current.lastFetchedAtMillis else now
             _state.value = current.copy(isLoading = true, errorMessage = null)
 
             return@withLock try {
-                val rawSchedules = remoteDataSource.fetchAiringSchedules(
-                    airingAtGreaterSeconds = startSeconds - 1L,
-                    airingAtLesserSeconds = endSeconds
-                )
-                val safeItems = rawSchedules.mapNotNull { dto ->
-                    mapScheduleDto(dto, startSeconds, endSeconds)
-                }.sortedBy { it.airingAtSeconds }
-
-                _state.value = AiringScheduleState(
-                    items = safeItems,
-                    isLoading = false,
-                    errorMessage = null,
-                    lastFetchedAtMillis = clock(),
-                    weekStartMillis = weekStartMillis
-                )
-                Result.success(safeItems)
+                while (loaded < goal) {
+                    val until = minOf(loaded + DAYS_PER_LOAD, goal)
+                    val (startSeconds, endSeconds) = computeDayBoundsSeconds(now, tz, loaded, until)
+                    val newItems = remoteDataSource.fetchAiringSchedules(
+                        airingAtGreaterSeconds = startSeconds - 1L,
+                        airingAtLesserSeconds = endSeconds
+                    ).mapNotNull { dto -> mapScheduleDto(dto, startSeconds, endSeconds) }
+                    items = (items + newItems).sortedBy { it.airingAtSeconds }
+                    loaded = until
+                    // Show each week as soon as it is here. On a refresh the old days stay until then.
+                    if (!isSameDay || loaded >= current.daysLoaded) {
+                        _state.value = AiringScheduleState(
+                            items = items,
+                            isLoading = loaded < goal,
+                            errorMessage = null,
+                            lastFetchedAtMillis = fetchedAt,
+                            weekStartMillis = todayMillis,
+                            daysLoaded = loaded
+                        )
+                    }
+                }
+                Result.success(items)
             } catch (e: CancellationException) {
                 _state.value = _state.value.copy(isLoading = false) // The user left: not an error
                 throw e
@@ -122,7 +139,7 @@ class AiringScheduleRepository(
         val title = media.title?.english?.takeIf { it.isNotBlank() }
             ?: media.title?.romaji?.takeIf { it.isNotBlank() }
             ?: "Anime #${media.id}"
-        val coverUrl = media.coverImage?.extraLarge ?: media.coverImage?.large
+        val coverUrl = media.coverImage?.bestUrl
 
         return ScheduledAiringEpisode(
             scheduleId = dto.id,
@@ -136,7 +153,8 @@ class AiringScheduleRepository(
             format = AniListTextUtils.formatMediaFormat(media.format),
             totalEpisodes = media.episodes,
             episodeNumber = dto.episode,
-            airingAtSeconds = dto.airingAt
+            airingAtSeconds = dto.airingAt,
+            popularity = media.popularity ?: 0
         )
     }
 
@@ -147,7 +165,8 @@ class AiringScheduleRepository(
         mutedAnilistIds: Set<Int>,
         notificationsEnabled: Boolean,
         nowMillis: Long = clock(),
-        timeZone: TimeZone = timeZoneProvider()
+        timeZone: TimeZone = timeZoneProvider(),
+        dayCount: Int = DAYS_PER_LOAD
     ): List<AiringDay> {
         val entriesById = watchlistEntries.associateBy { it.anilistId }
         val myShowIds = watchlistEntries
@@ -187,7 +206,7 @@ class AiringScheduleRepository(
             set(Calendar.MILLISECOND, 0)
         }
 
-        return (0 until 7).map { offset ->
+        return (0 until dayCount).map { offset ->
             val dayCal = (baseCal.clone() as Calendar).apply {
                 add(Calendar.DAY_OF_YEAR, offset)
             }
@@ -216,12 +235,14 @@ class AiringScheduleRepository(
                         monogram = item.monogram,
                         accentColor = item.accentColor,
                         episodeNote = "Ep ${item.episodeNumber} · Airs in Japan $timeLabel",
+                        airTimeLabel = timeLabel,
                         reminderEnabled = notificationsEnabled && isWatching && !isMuted,
                         anilistId = item.anilistId,
                         episodeNumber = item.episodeNumber,
                         coverImageUrl = item.coverImageUrl,
                         airingAtSeconds = item.airingAtSeconds,
-                        showBell = isWatching
+                        showBell = isWatching,
+                        popularity = item.popularity
                     )
                 }
 
@@ -237,6 +258,7 @@ class AiringScheduleRepository(
     }
 
     fun formatDateRangeLabel(
+        dayCount: Int = DAYS_PER_LOAD,
         nowMillis: Long = clock(),
         timeZone: TimeZone = timeZoneProvider()
     ): String {
@@ -254,7 +276,7 @@ class AiringScheduleRepository(
             set(Calendar.MILLISECOND, 0)
         }
         val endCal = (startCal.clone() as Calendar).apply {
-            add(Calendar.DAY_OF_YEAR, 6)
+            add(Calendar.DAY_OF_YEAR, dayCount - 1)
         }
         return if (startCal.get(Calendar.MONTH) == endCal.get(Calendar.MONTH)) {
             "${monthDayFormatter.format(startCal.time)}–${dayOnlyFormatter.format(endCal.time)}"
@@ -264,23 +286,26 @@ class AiringScheduleRepository(
     }
 
     companion object {
-        private const val CACHE_TTL_MS = 15L * 60L * 1_000L
+        private const val CACHE_TTL_MS = 60L * 60L * 1_000L
+        const val DAYS_PER_LOAD = 7
+        const val MAX_DAYS = 28
 
-        fun computeSevenDayBoundsSeconds(
+        /** From the start of day [fromDay] until the start of day [untilDay]. Today is day 0. */
+        fun computeDayBoundsSeconds(
             nowMillis: Long,
-            timeZone: TimeZone
+            timeZone: TimeZone,
+            fromDay: Int,
+            untilDay: Int
         ): Pair<Long, Long> {
-            val startCal = Calendar.getInstance(timeZone, Locale.US).apply {
+            fun startOfDay(day: Int): Long = Calendar.getInstance(timeZone, Locale.US).apply {
                 timeInMillis = nowMillis
                 set(Calendar.HOUR_OF_DAY, 0)
                 set(Calendar.MINUTE, 0)
                 set(Calendar.SECOND, 0)
                 set(Calendar.MILLISECOND, 0)
-            }
-            val endCal = (startCal.clone() as Calendar).apply {
-                add(Calendar.DAY_OF_YEAR, 7)
-            }
-            return (startCal.timeInMillis / 1_000L) to (endCal.timeInMillis / 1_000L)
+                add(Calendar.DAY_OF_YEAR, day)
+            }.timeInMillis / 1_000L
+            return startOfDay(fromDay) to startOfDay(untilDay)
         }
     }
 }

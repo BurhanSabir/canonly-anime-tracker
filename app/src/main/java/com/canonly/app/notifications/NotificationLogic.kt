@@ -25,6 +25,10 @@ object NotificationLogic {
     const val TEN_MINUTES_MS: Long = 10L * 60L * 1_000L
     const val STALE_EPISODE_CUTOFF_MS: Long = 24L * 60L * 60L * 1_000L
 
+    /** Alerts for one episode are spread over this time, so not every phone asks AniList in the same second. */
+    const val ALERT_SPREAD_MS: Long = 5L * 60L * 1_000L
+    private const val SEQUEL_CHECKS_PER_DAY = 150
+
     private val SEQUEL_ACTIVE_STATUSES = setOf("NOT_YET_RELEASED", "RELEASING")
 
     fun uniqueEpisodeWorkName(anilistId: Int, episode: Int): String =
@@ -97,6 +101,15 @@ object NotificationLogic {
         }
 
         return EpisodeAirDecision.Notify(resolvedTitle = resolvedTitle)
+    }
+
+    /**
+     * The shows to check for a new season today. A long list takes turns over a few days: new seasons are
+     * announced months ahead, and asking for hundreds of shows on every phone each day is too much.
+     */
+    fun sequelChecksForDay(anilistIds: Collection<Int>, epochDay: Long): List<Int> {
+        val parts = anilistIds.distinct().sorted().chunked(SEQUEL_CHECKS_PER_DAY)
+        return if (parts.isEmpty()) emptyList() else parts[(epochDay % parts.size).toInt()]
     }
 
     fun findUnnotifiedSequels(

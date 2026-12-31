@@ -3,21 +3,30 @@ package com.canonly.app.data.jikan
 import com.canonly.app.data.watchlist.EpisodeGuideEntity
 import com.canonly.app.data.watchlist.WatchlistDao
 import com.canonly.app.data.watchlist.WatchlistTarget
+import com.canonly.app.data.watchlist.observeInParts
+import com.canonly.app.data.watchlist.withMissingEpisodes
 import com.canonly.app.model.Episode
 import com.canonly.app.model.EpisodeType
+import com.canonly.app.util.withNewest
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.concurrent.ConcurrentHashMap
 
 data class EpisodeGuideSnapshot(
     val episodes: List<Episode> = emptyList(),
@@ -25,13 +34,15 @@ data class EpisodeGuideSnapshot(
     val isLoadingMore: Boolean = false,
     val hasAttemptedFetch: Boolean = false,
     val isFromMal: Boolean = false,
+    /** The service did not answer. That is not the same as "this show has no guide". */
+    val hasFailed: Boolean = false,
     val fetchedAt: Long = 0L
 )
 
 /**
- * Coordinates MyAnimeList episode guides from Jikan API v4, Room `EpisodeGuide` persistence
+ * Coordinates episode guides from the episode service (see [JikanRemoteDataSource]), Room `EpisodeGuide` persistence
  * (strictly for anime in the user's active watchlist, 7-day cache TTL), in-memory storage for
- * non-watchlisted browsing, and `assets/filler_overrides.json` hand-fixed overrides.
+ * non-watchlisted browsing, and `assets/filler_corrections.json` for the few marks that are known to be wrong.
  */
 class EpisodeGuideRepository(
     private val dao: WatchlistDao,
@@ -44,22 +55,22 @@ class EpisodeGuideRepository(
     private val memorySnapshots = MutableStateFlow<Map<Int, EpisodeGuideSnapshot>>(emptyMap())
     private val inFlightJobs = ConcurrentHashMap<Int, Job>()
 
-    val watchlistGuidesByAnimeFlow: Flow<Map<Int, List<Episode>>> =
-        dao.observeAllEpisodeGuides().combine(memorySnapshots) { roomRows, memMap ->
-            val groupedRoom = roomRows.groupBy { it.anilistId }
-            val result = LinkedHashMap<Int, List<Episode>>()
-
-            groupedRoom.forEach { (aniId, rows) ->
-                val baseEps = rows.map { it.toEpisode(durationMinutes = 23) }
-                result[aniId] = overridesStore.applyOverrides(aniId, baseEps)
+    /** The guides of these shows, by AniList ID: the saved one, or else what was loaded a moment ago. */
+    fun observeGuides(anilistIds: Collection<Int>): Flow<Map<Int, List<Episode>>> {
+        val ids = anilistIds.toSet()
+        if (ids.isEmpty()) return flowOf(emptyMap())
+        val saved = observeInParts(ids, dao::observeEpisodeGuidesOf).map { rows ->
+            rows.groupBy { it.anilistId }.mapValues { (id, ofShow) ->
+                cleanGuide(id, ofShow.map { it.toEpisode(durationMinutes = 23) })
             }
-            memMap.forEach { (aniId, snap) ->
-                if (aniId !in result && snap.episodes.isNotEmpty()) {
-                    result[aniId] = overridesStore.applyOverrides(aniId, snap.episodes)
-                }
-            }
-            result
-        }.flowOn(ioDispatcher)
+        }
+        val loaded = memorySnapshots.map { all ->
+            ids.associateWith { id -> all[id]?.episodes.orEmpty() }.filterValues { it.isNotEmpty() }
+        }.distinctUntilChanged()
+        return combine(saved, loaded) { fromList, fromMemory -> fromMemory + fromList }
+            .distinctUntilChanged()
+            .flowOn(ioDispatcher)
+    }
 
     fun observeGuideSnapshot(anilistId: Int): Flow<EpisodeGuideSnapshot> {
         return combine(
@@ -70,10 +81,10 @@ class EpisodeGuideRepository(
             when {
                 // During active progressive multi-page loading, prefer the latest accumulated memory state
                 mem != null && (mem.isLoadingMore || mem.episodes.size > roomRows.size) -> {
-                    mem.copy(episodes = overridesStore.applyOverrides(anilistId, mem.episodes))
+                    mem.copy(episodes = cleanGuide(anilistId, mem.episodes))
                 }
                 roomRows.isNotEmpty() -> {
-                    val roomEpisodes = overridesStore.applyOverrides(
+                    val roomEpisodes = cleanGuide(
                         anilistId,
                         roomRows.map { it.toEpisode(durationMinutes = 23) }
                     )
@@ -87,7 +98,7 @@ class EpisodeGuideRepository(
                     )
                 }
                 mem != null -> {
-                    mem.copy(episodes = overridesStore.applyOverrides(anilistId, mem.episodes))
+                    mem.copy(episodes = cleanGuide(anilistId, mem.episodes))
                 }
                 else -> EpisodeGuideSnapshot()
             }
@@ -103,10 +114,10 @@ class EpisodeGuideRepository(
             mem != null -> mem.episodes
             else -> emptyList()
         }
-        return overridesStore.applyOverrides(anilistId, base)
+        return cleanGuide(anilistId, base)
     }
 
-    fun hasOverridesFor(anilistId: Int): Boolean = overridesStore.hasOverrideAnime(anilistId)
+    fun hasCorrectionsFor(anilistId: Int): Boolean = overridesStore.hasCorrectionsFor(anilistId)
 
     fun prefetchWatchlistedGuideAsync(target: WatchlistTarget) {
         if (!isEligible(target.malId, target.format, target.totalEpisodes)) return
@@ -148,15 +159,7 @@ class EpisodeGuideRepository(
         forceRefresh: Boolean = false
     ) {
         if (!isEligible(malId, format, knownTotalEpisodes)) {
-            memorySnapshots.update { current ->
-                current + (anilistId to EpisodeGuideSnapshot(
-                    episodes = emptyList(),
-                    isInitialLoading = false,
-                    isLoadingMore = false,
-                    hasAttemptedFetch = true,
-                    isFromMal = false
-                ))
-            }
+            remember(anilistId) { EpisodeGuideSnapshot(hasAttemptedFetch = true) }
             return
         }
         val safeMalId = malId ?: return
@@ -173,19 +176,17 @@ class EpisodeGuideRepository(
         val roomFetchedAt = roomRows.maxOfOrNull { it.fetchedAt } ?: 0L
         val isRoomFresh = roomRows.isNotEmpty() && (now - roomFetchedAt) < maxAge
         if (isRoomFresh && !forceRefresh) {
-            val eps = overridesStore.applyOverrides(
+            val eps = cleanGuide(
                 anilistId,
                 roomRows.map { it.toEpisode(durationMinutes ?: 23) }
             )
-            memorySnapshots.update { current ->
-                current + (anilistId to EpisodeGuideSnapshot(
+            remember(anilistId) {
+                EpisodeGuideSnapshot(
                     episodes = eps,
-                    isInitialLoading = false,
-                    isLoadingMore = false,
                     hasAttemptedFetch = true,
                     isFromMal = true,
                     fetchedAt = roomFetchedAt
-                ))
+                )
             }
             return
         }
@@ -197,7 +198,7 @@ class EpisodeGuideRepository(
             (now - mem.fetchedAt) < maxAge
         if (isMemoryFresh && !forceRefresh) {
             // If just added to watchlist, persist existing fresh in-memory guide to Room
-            val persistedEps = overridesStore.applyOverrides(anilistId, mem!!.episodes)
+            val persistedEps = cleanGuide(anilistId, mem.episodes)
             dao.saveEpisodeGuidesIfWatchlisted(
                 anilistId = anilistId,
                 episodes = persistedEps.toEntities(safeMalId, anilistId, mem.fetchedAt)
@@ -227,86 +228,102 @@ class EpisodeGuideRepository(
         durationMinutes: Int,
         hasCachedRows: Boolean
     ) {
-        val existingMem = memorySnapshots.value[anilistId]
-        memorySnapshots.update { current ->
-            val prev = existingMem ?: EpisodeGuideSnapshot()
-            current + (anilistId to prev.copy(
+        remember(anilistId) { prev ->
+            prev.copy(
                 isInitialLoading = prev.episodes.isEmpty() && !hasCachedRows,
+                hasFailed = false,
                 isLoadingMore = prev.episodes.isNotEmpty() || hasCachedRows
-            ))
+            )
         }
 
         val accumulated = LinkedHashMap<Int, Episode>()
         try {
-            var currentPage = 1
-            var hasNext = true
-
-            while (hasNext && currentPage <= MAX_PAGES_LIMIT) {
-                val pageResult = jikanDataSource.fetchEpisodesPage(malId = malId, page = currentPage)
-                val mappedPage = pageResult.episodes.mapNotNull { dto ->
-                    if (dto.malId <= 0) return@mapNotNull null
-                    val epType = when {
+            fun add(page: JikanEpisodePage) = page.episodes.forEach { dto ->
+                if (dto.malId <= 0) return@forEach
+                accumulated[dto.malId] = Episode(
+                    number = dto.malId,
+                    title = dto.title?.trim()?.takeIf { it.isNotBlank() } ?: "Episode ${dto.malId}",
+                    durationMinutes = durationMinutes,
+                    type = when {
                         dto.recap -> EpisodeType.RECAP
                         dto.filler -> EpisodeType.FILLER
                         else -> EpisodeType.CANON
-                    }
-                    Episode(
-                        number = dto.malId,
-                        title = dto.title?.trim()?.takeIf { it.isNotBlank() } ?: "Episode ${dto.malId}",
-                        durationMinutes = durationMinutes,
-                        type = epType,
-                        isWatched = false
-                    )
-                }
+                    },
+                    isWatched = false
+                )
+            }
 
-                mappedPage.forEach { ep ->
-                    accumulated[ep.number] = ep
-                }
-
-                val sortedEpisodes = accumulated.values.sortedBy { it.number }
-                val overriddenEpisodes = overridesStore.applyOverrides(anilistId, sortedEpisodes)
-                val now = clock()
-                val morePages = pageResult.hasNextPage && pageResult.episodes.isNotEmpty()
-
-                memorySnapshots.update { current ->
-                    current + (anilistId to EpisodeGuideSnapshot(
-                        episodes = overriddenEpisodes,
-                        isInitialLoading = false,
-                        isLoadingMore = morePages,
+            fun publish(isLoadingMore: Boolean): List<Episode> {
+                val episodes = cleanGuide(anilistId, accumulated.values.sortedBy { it.number })
+                remember(anilistId) {
+                    EpisodeGuideSnapshot(
+                        episodes = episodes,
+                        isLoadingMore = isLoadingMore,
                         hasAttemptedFetch = true,
-                        isFromMal = overriddenEpisodes.isNotEmpty(),
-                        fetchedAt = now
-                    ))
-                }
-
-                // Save once, when every page has arrived. A half-loaded guide on the phone would
-                // look complete for a week.
-                val isLastPage = !morePages || currentPage == MAX_PAGES_LIMIT
-                if (isLastPage && overriddenEpisodes.isNotEmpty()) {
-                    dao.saveEpisodeGuidesIfWatchlisted(
-                        anilistId = anilistId,
-                        episodes = overriddenEpisodes.toEntities(malId, anilistId, now)
+                        isFromMal = episodes.isNotEmpty(),
+                        fetchedAt = clock()
                     )
                 }
+                return episodes
+            }
 
-                if (!morePages) break
-                hasNext = pageResult.hasNextPage
-                currentPage++
+            val first = jikanDataSource.fetchEpisodesPage(malId = malId, page = 1)
+            add(first)
+            var hasMore = first.hasNextPage && first.episodes.isNotEmpty()
+            var episodes = publish(isLoadingMore = hasMore)
+            if (hasMore) {
+                // The first page is on screen. Get all others side by side, so One Piece is as quick as Naruto.
+                val lastPage = first.lastVisiblePage.coerceIn(2, MAX_PAGES_LIMIT)
+                val others = coroutineScope {
+                    (2..lastPage).map { page ->
+                        async { jikanDataSource.fetchEpisodesPage(malId = malId, page = page) }
+                    }.awaitAll()
+                }
+                others.forEach(::add)
+                var page = lastPage
+                hasMore = others.last().hasNextPage && others.last().episodes.isNotEmpty()
+                while (hasMore && page < MAX_PAGES_LIMIT) {
+                    page++
+                    val next = jikanDataSource.fetchEpisodesPage(malId = malId, page = page)
+                    add(next)
+                    hasMore = next.hasNextPage && next.episodes.isNotEmpty()
+                }
+                episodes = publish(isLoadingMore = false)
+            }
+
+            // Save once, when every page has arrived. A half-loaded guide on the phone would
+            // look complete for a week.
+            if (episodes.isNotEmpty()) {
+                dao.saveEpisodeGuidesIfWatchlisted(
+                    anilistId = anilistId,
+                    episodes = episodes.toEntities(malId, anilistId, clock())
+                )
             }
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: Throwable) {
-            memorySnapshots.update { current ->
-                val prev = current[anilistId] ?: EpisodeGuideSnapshot()
-                current + (anilistId to prev.copy(
+            remember(anilistId) { prev ->
+                prev.copy(
                     isInitialLoading = false,
                     isLoadingMore = false,
                     hasAttemptedFetch = true,
+                    hasFailed = true,
                     fetchedAt = 0L // Not complete: load again next time
-                ))
+                )
             }
         }
     }
+
+    private fun remember(anilistId: Int, change: (EpisodeGuideSnapshot) -> EpisodeGuideSnapshot) {
+        memorySnapshots.update { current ->
+            val updated = change(current[anilistId] ?: EpisodeGuideSnapshot())
+            current.withNewest(mapOf(anilistId to updated), limit = MAX_GUIDES_IN_MEMORY)
+        }
+    }
+
+    /** Fixes known mistakes and fills holes, so an episode the service forgot is not jumped over. */
+    private fun cleanGuide(anilistId: Int, episodes: List<Episode>): List<Episode> =
+        overridesStore.applyCorrections(anilistId, episodes).withMissingEpisodes()
 
     private fun EpisodeGuideEntity.toEpisode(durationMinutes: Int): Episode {
         val epType = when {
@@ -343,6 +360,7 @@ class EpisodeGuideRepository(
         const val CACHE_TTL_MS: Long = 7L * 24L * 60L * 60L * 1_000L
         private const val ONGOING_CACHE_TTL_MS: Long = 24L * 60L * 60L * 1_000L
         private const val MAX_PAGES_LIMIT = 50
+        private const val MAX_GUIDES_IN_MEMORY = 100
 
         fun isEligible(malId: Int?, format: String?, knownTotalEpisodes: Int?): Boolean {
             if (malId == null || malId <= 0) return false

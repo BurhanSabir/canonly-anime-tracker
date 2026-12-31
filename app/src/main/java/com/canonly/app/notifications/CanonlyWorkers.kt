@@ -2,11 +2,20 @@ package com.canonly.app.notifications
 
 import android.content.Context
 import androidx.work.CoroutineWorker
+import androidx.work.ListenableWorker.Result
 import androidx.work.WorkerParameters
 import com.canonly.app.data.CanonlyContainer
 import com.canonly.app.model.EpisodeType
 import com.canonly.app.model.WatchStatus
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
+
+private const val MAX_TRIES = 8 // With longer and longer waits: about two hours
+
+/** When AniList is down for a day, phones must not go on asking all day. A planned job starts again the next day. */
+private fun CoroutineWorker.retryAFewTimes(): Result =
+    if (runAttemptCount + 1 < MAX_TRIES) Result.retry() else Result.failure()
 
 class EpisodeRefreshWorker(
     appContext: Context,
@@ -20,12 +29,8 @@ class EpisodeRefreshWorker(
             return Result.success()
         }
 
-        val watchingEntries = CanonlyContainer.watchlistDao.getAllEntriesIncludingDeleted()
-            .filter {
-                !it.isDeleted &&
-                    it.watchStatus == WatchStatus.WATCHING &&
-                    it.anilistId !in notifPrefs.mutedAnilistIds
-            }
+        val watchingEntries = CanonlyContainer.watchlistRepository.getEntries()
+            .filter { it.watchStatus == WatchStatus.WATCHING && it.anilistId !in notifPrefs.mutedAnilistIds }
 
         notifPrefs.mutedAnilistIds.forEach { mutedId ->
             NotificationScheduler.cancelForAnime(applicationContext, mutedId)
@@ -60,8 +65,10 @@ class EpisodeRefreshWorker(
                 )
             }
             Result.success()
-        } catch (_: Throwable) {
-            Result.retry()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            retryAFewTimes()
         }
     }
 }
@@ -83,7 +90,7 @@ class EpisodeNotifyWorker(
             return Result.success()
         }
 
-        val localEntry = CanonlyContainer.watchlistDao.getEntry(anilistId)?.takeIf { !it.isDeleted }
+        val localEntry = CanonlyContainer.watchlistRepository.getEntry(anilistId)
             ?: return Result.success()
         if (localEntry.watchStatus != WatchStatus.WATCHING) {
             return Result.success()
@@ -96,9 +103,12 @@ class EpisodeNotifyWorker(
         }
 
         val media = try {
-            CanonlyContainer.aniListDataSource.fetchAnimeDetail(anilistId)
-        } catch (_: Throwable) {
-            return Result.retry()
+            // The small question: is it out? The whole show page is not needed for an alert.
+            CanonlyContainer.aniListDataSource.fetchNextAiringBatch(listOf(anilistId)).firstOrNull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return retryAFewTimes()
         }
 
         val nowMillis = System.currentTimeMillis()
@@ -126,11 +136,8 @@ class EpisodeNotifyWorker(
             }
 
             is EpisodeAirDecision.Notify -> {
-                val appPrefs = CanonlyContainer.preferencesStore?.preferencesFlow?.first()
-                    ?: CanonlyContainer.repository.preferences.value
-                val guide = CanonlyContainer.episodeGuideRepository
-                    ?.getMergedGuideEpisodes(anilistId)
-                    .orEmpty()
+                val appPrefs = CanonlyContainer.preferencesStore.preferencesFlow.first()
+                val guide = CanonlyContainer.episodeGuideRepository.getMergedGuideEpisodes(anilistId)
                 val episodeType = guide.firstOrNull { it.number == targetEpisode }?.type
                     ?: EpisodeType.CANON
                 val isFillerOrRecap = episodeType != EpisodeType.CANON
@@ -161,15 +168,15 @@ class NewSeasonCheckWorker(
             return Result.success()
         }
 
-        val allEntries = CanonlyContainer.watchlistDao.getAllEntriesIncludingDeleted()
-            .filter { !it.isDeleted }
+        val allEntries = CanonlyContainer.watchlistRepository.getEntries()
         if (allEntries.isEmpty()) return Result.success()
 
-        val sourceIds = allEntries
-            .filter {
-                it.watchStatus == WatchStatus.WATCHING || it.watchStatus == WatchStatus.COMPLETED
-            }
-            .map { it.anilistId }
+        val sourceIds = NotificationLogic.sequelChecksForDay(
+            anilistIds = allEntries
+                .filter { it.watchStatus == WatchStatus.WATCHING || it.watchStatus == WatchStatus.COMPLETED }
+                .map { it.anilistId },
+            epochDay = TimeUnit.MILLISECONDS.toDays(System.currentTimeMillis())
+        )
         if (sourceIds.isEmpty()) return Result.success()
 
         val existingIds = allEntries.mapTo(HashSet()) { it.anilistId }
@@ -198,8 +205,10 @@ class NewSeasonCheckWorker(
                 CanonlyContainer.notificationPreferencesStore.markSequelsNotified(notifiedNow)
             }
             Result.success()
-        } catch (_: Throwable) {
-            Result.retry()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            retryAFewTimes()
         }
     }
 }

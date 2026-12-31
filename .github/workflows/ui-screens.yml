@@ -33,7 +33,10 @@ jobs:
       - name: Draw screens
         run: |
           cp .github/ci/google-services.placeholder.json app/google-services.json
-          ./gradlew :app:testDebugUnitTest --tests '*ScreenGalleryTest'
+          ./gradlew :app:testDebugUnitTest --tests '*ScreenGalleryTest' --tests '*BigListTest'
+      - name: How much a big list costs
+        if: always()
+        run: cat app/build/big-list.txt
       - name: Save pictures
         env:
           FOLDER: ${{ github.ref_name }}

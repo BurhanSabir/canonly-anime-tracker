@@ -350,7 +350,7 @@ class AnimeBotStep9Test {
         assertEquals("1-2", fillerRes.payload["canonRanges"]!!.jsonPrimitive.content)
         assertEquals("3", fillerRes.payload["fillerRanges"]!!.jsonPrimitive.content)
         assertEquals("4", fillerRes.payload["recapRanges"]!!.jsonPrimitive.content)
-        assertTrue(fillerRes.payload["dataSource"]!!.jsonPrimitive.content.contains("Jikan"))
+        assertTrue(fillerRes.payload["dataSource"]!!.jsonPrimitive.content.contains("Tenrai"))
 
         // 3. getWatchOrder returns main timeline
         val orderRes = executor.getWatchOrder(20)

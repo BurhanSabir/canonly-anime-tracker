@@ -111,7 +111,11 @@ data class FranchiseWatchOrder(
     val releaseTimeline: List<WatchOrderNodeItem>,
     val storyTimeline: List<WatchOrderNodeItem> = emptyList(),
     val alternatives: List<WatchOrderNodeItem> = emptyList(),
-    val isFromGuide: Boolean = false
+    val isFromGuide: Boolean = false,
+    /** True when a new viewer should follow [storyTimeline], for example Fate, where release order spoils the story. */
+    val isStoryOrderBest: Boolean = false,
+    /** Titles of this series that the content filter leaves out. The page says how many, never which. */
+    val hiddenCount: Int = 0
 ) {
     val hasDualOrder: Boolean
         get() = releaseTimeline.isNotEmpty() && storyTimeline.isNotEmpty()
@@ -193,7 +197,9 @@ data class Anime(
     val knownTotalEpisodes: Int? = if (totalEpisodes > 0) totalEpisodes else null,
     val currentEpisode: Int = 0,
     val userRating: Int? = null,
-    val contentWarnings: List<String> = emptyList()
+    val contentWarnings: List<String> = emptyList(),
+    /** Names by episode number from AniList, for when the episode guide has none. */
+    val episodeNames: Map<Int, String> = emptyMap()
 ) {
     val hasFillerGuide: Boolean
         get() = episodes.isNotEmpty()
@@ -247,9 +253,22 @@ data class Anime(
             return (remainingCanon * dur) / 60
         }
 
+    val isUpcoming: Boolean
+        get() = airingStatus == AIRING_STATUS_UPCOMING
+
+    /** "12 eps", "Not out yet" or "Ongoing". Null when nobody knows. */
+    val episodeCountLabel: String?
+        get() = when {
+            isUpcoming -> "Not out yet"
+            totalEpisodes == 1 -> "1 ep"
+            totalEpisodes > 1 -> "$totalEpisodes eps"
+            airingStatus == "Releasing" || airingStatus == "Hiatus" -> "Ongoing"
+            else -> null
+        }
+
     /** The last episode that can be watched now: never more than what has aired. */
     val maxAiredEpisode: Int?
-        get() = lowerEpisodeLimit(
+        get() = if (isUpcoming) 0 else lowerEpisodeLimit(
             knownTotalEpisodes,
             nextAiringEpisode?.let { (it.episode - 1).coerceAtLeast(0) }
         )
@@ -282,6 +301,8 @@ data class Anime(
         }
 }
 
+const val AIRING_STATUS_UPCOMING = "Upcoming"
+
 enum class CalendarFilterMode(val label: String) {
     MY_SHOWS("My shows"),
     ALL_AIRING("All airing")
@@ -294,12 +315,22 @@ data class AiringEntry(
     val monogram: String,
     val accentColor: Color,
     val episodeNote: String,
+    /** "7:15 PM" on the phone's clock, or blank when not known. */
+    val airTimeLabel: String = "",
     val reminderEnabled: Boolean = false,
     val anilistId: Int? = null,
     val episodeNumber: Int? = null,
     val coverImageUrl: String? = null,
     val airingAtSeconds: Long? = null,
-    val showBell: Boolean = false
+    val showBell: Boolean = false,
+    val popularity: Int = 0
+)
+
+/** One episode that airs soon, for the row on Home. */
+data class AiringPick(
+    val entry: AiringEntry,
+    /** "Today 7:15 PM" */
+    val whenLabel: String
 )
 
 data class AiringDay(
@@ -355,7 +386,7 @@ data class BotMessage(
 data class AppPreferences(
     val isNightMode: Boolean = false,
     val skipFillerEnabled: Boolean = true,
-    val hideEpisodeTitles: Boolean = true
+    val hideEpisodeTitles: Boolean = false
 )
 
 data class RecommendedAnimeItem(

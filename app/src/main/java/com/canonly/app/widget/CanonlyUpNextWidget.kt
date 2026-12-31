@@ -55,35 +55,31 @@ import kotlinx.coroutines.launch
 private object WidgetPalette {
     val background = ColorProvider(
         day = Color(0xFFF6F2EA),
-        night = Color(0xFF1A1714)
+        night = Color(0xFF111113)
     )
     val surface = ColorProvider(
-        day = Color(0xFFFFFDF8),
-        night = Color(0xFF221E19)
+        day = Color(0xFFFFFFFF),
+        night = Color(0xFF141416)
     )
     val surfaceMuted = ColorProvider(
-        day = Color(0xFFEAE3D6),
-        night = Color(0xFF312B24)
+        day = Color(0xFFF0F0F3),
+        night = Color(0xFF2A2A2E)
     )
     val text = ColorProvider(
-        day = Color(0xFF1A1714),
-        night = Color(0xFFF1EBE0)
+        day = Color(0xFF111113),
+        night = Color(0xFFFFFFFF)
     )
     val mutedText = ColorProvider(
-        day = Color(0xFF5E574E),
-        night = Color(0xFFBDB4A8)
+        day = Color(0xFF5C5C64),
+        night = Color(0xFFA9A9B0)
     )
-    val red = ColorProvider(
-        day = Color(0xFFD9302A),
-        night = Color(0xFFFF5B4D)
+    val primary = ColorProvider(
+        day = Color(0xFF111113),
+        night = Color(0xFFFFFFFF)
     )
-    val onRed = ColorProvider(
+    val onPrimary = ColorProvider(
         day = Color(0xFFFFFFFF),
-        night = Color(0xFF1A1714)
-    )
-    val border = ColorProvider(
-        day = Color(0xFF1A1714),
-        night = Color(0xFFF1EBE0)
+        night = Color(0xFF111113)
     )
 }
 
@@ -99,13 +95,12 @@ class CanonlyUpNextWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         CanonlyContainer.init(context.applicationContext)
-        val skipFiller = CanonlyContainer.preferencesStore?.preferencesFlow?.first()?.skipFillerEnabled
-            ?: CanonlyContainer.repository.preferences.value.skipFillerEnabled
+        val skipFiller = CanonlyContainer.preferencesStore.preferencesFlow.first().skipFillerEnabled
         val state = UpNextWidgetStateBuilder.load(
             dao = CanonlyContainer.watchlistDao,
             skipFillerEnabled = skipFiller,
             guideProvider = { anilistId ->
-                CanonlyContainer.episodeGuideRepository?.getMergedGuideEpisodes(anilistId).orEmpty()
+                CanonlyContainer.episodeGuideRepository.getMergedGuideEpisodes(anilistId)
                     .ifEmpty {
                         CanonlyContainer.repository.animeCatalog.value
                             .firstOrNull { it.anilistId == anilistId && it.hasSampleFillerGuide }
@@ -162,8 +157,7 @@ class MarkNextEpisodeWidgetAction : ActionCallback {
         if (anilistId <= 0) return
 
         CanonlyContainer.init(context.applicationContext)
-        val skipFiller = CanonlyContainer.preferencesStore?.preferencesFlow?.first()?.skipFillerEnabled
-            ?: CanonlyContainer.repository.preferences.value.skipFillerEnabled
+        val skipFiller = CanonlyContainer.preferencesStore.preferencesFlow.first().skipFillerEnabled
 
         WidgetMarkWatchedHandler.markNextWatched(
             anilistId = anilistId,
@@ -212,30 +206,27 @@ private fun EmptyUpNextWidgetContent(context: Context) {
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(WidgetPalette.border)
-                .cornerRadius(16.dp)
-                .padding(2.dp)
         ) {
             Column(
                 modifier = GlanceModifier
                     .fillMaxSize()
                     .background(WidgetPalette.surface)
-                    .cornerRadius(14.dp)
-                    .padding(12.dp),
+                    .cornerRadius(20.dp)
+                    .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(
                     modifier = GlanceModifier
                         .size(34.dp)
-                        .background(WidgetPalette.red)
+                        .background(WidgetPalette.primary)
                         .cornerRadius(10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "C",
                         style = TextStyle(
-                            color = WidgetPalette.onRed,
+                            color = WidgetPalette.onPrimary,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -269,16 +260,13 @@ private fun SmallUpNextWidgetContent(
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(WidgetPalette.border)
-                .cornerRadius(16.dp)
-                .padding(2.dp)
         ) {
             Column(
                 modifier = GlanceModifier
                     .fillMaxSize()
                     .background(WidgetPalette.surface)
-                    .cornerRadius(14.dp)
-                    .padding(10.dp)
+                    .cornerRadius(20.dp)
+                    .padding(14.dp)
             ) {
                 // Header + Episode Info (tapping opens Anime Detail)
                 Column(
@@ -310,10 +298,10 @@ private fun SmallUpNextWidgetContent(
                             )
                             Spacer(modifier = GlanceModifier.height(2.dp))
                             Text(
-                                text = hero.nextEpisodeNumber?.let { "Episode $it" } ?: "Up to date",
+                                text = hero.nextEpisodeNumber?.toString() ?: "Up to date",
                                 style = TextStyle(
                                     color = WidgetPalette.text,
-                                    fontSize = 16.sp,
+                                    fontSize = if (hero.nextEpisodeNumber != null) 32.sp else 16.sp,
                                     fontWeight = FontWeight.Bold
                                 ),
                                 maxLines = 1
@@ -345,7 +333,7 @@ private fun SmallUpNextWidgetContent(
 
                 MarkWatchedWidgetButton(
                     context = context,
-                    anilistId = hero.anilistId
+                    hero = hero
                 )
             }
         }
@@ -366,16 +354,13 @@ private fun WideUpNextWidgetContent(
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(WidgetPalette.border)
-                .cornerRadius(16.dp)
-                .padding(2.dp)
         ) {
             Row(
                 modifier = GlanceModifier
                     .fillMaxSize()
                     .background(WidgetPalette.surface)
-                    .cornerRadius(14.dp)
-                    .padding(10.dp),
+                    .cornerRadius(20.dp)
+                    .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Primary Up Next Panel
@@ -412,10 +397,10 @@ private fun WideUpNextWidgetContent(
                                     maxLines = 1
                                 )
                                 Text(
-                                    text = hero.nextEpisodeNumber?.let { "Episode $it" } ?: "Up to date",
+                                    text = hero.nextEpisodeNumber?.toString() ?: "Up to date",
                                     style = TextStyle(
                                         color = WidgetPalette.text,
-                                        fontSize = 16.sp,
+                                        fontSize = if (hero.nextEpisodeNumber != null) 32.sp else 16.sp,
                                         fontWeight = FontWeight.Bold
                                     ),
                                     maxLines = 1
@@ -447,7 +432,7 @@ private fun WideUpNextWidgetContent(
 
                     MarkWatchedWidgetButton(
                         context = context,
-                        anilistId = hero.anilistId
+                        hero = hero
                     )
                 }
 
@@ -551,17 +536,19 @@ private fun MonogramBlock(
 @Composable
 private fun MarkWatchedWidgetButton(
     context: Context,
-    anilistId: Int
+    hero: WidgetWatchingItem
 ) {
+    val accent = Color(hero.accentColorInt)
+    val ink = Color(hero.inkColorInt)
     Box(
         modifier = GlanceModifier
             .fillMaxWidth()
-            .background(WidgetPalette.red)
-            .cornerRadius(10.dp)
+            .background(ColorProvider(day = accent, night = accent))
+            .cornerRadius(12.dp)
             .padding(horizontal = 10.dp, vertical = 8.dp)
             .clickable(
                 actionRunCallback<MarkNextEpisodeWidgetAction>(
-                    actionParametersOf(WidgetParamKeys.AnilistId to anilistId)
+                    actionParametersOf(WidgetParamKeys.AnilistId to hero.anilistId)
                 )
             ),
         contentAlignment = Alignment.Center
@@ -569,7 +556,7 @@ private fun MarkWatchedWidgetButton(
         Text(
             text = context.getString(R.string.widget_mark_watched),
             style = TextStyle(
-                color = WidgetPalette.onRed,
+                color = ColorProvider(day = ink, night = ink),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold
             ),

@@ -31,9 +31,7 @@ class MarkWatchedNotificationReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 CanonlyContainer.init(appContext)
-                val skipFiller = CanonlyContainer.preferencesStore?.preferencesFlow?.first()
-                    ?.skipFillerEnabled
-                    ?: CanonlyContainer.repository.preferences.value.skipFillerEnabled
+                val skipFiller = CanonlyContainer.preferencesStore.preferencesFlow.first().skipFillerEnabled
 
                 MarkWatchedActionHandler.markEpisodeWatchedFromNotification(
                     anilistId = anilistId,

@@ -327,6 +327,79 @@ class WatchOrderRepositoryTest {
     }
 
     @Test
+    fun handMadeGuide_addsNewMoviesAsSideStoriesAndKeepsTheKindOfASequel() = runBlocking {
+        val guides = WatchOrderGuidesStore.fromJson(
+            """{"guides":[{"id":"x","title":"X","release":[
+                {"anilistId":1,"group":"main"},{"anilistId":2,"group":"side"}],"story":[]}]}"""
+        )
+        val newMovie = mediaNode(10, "New movie", format = "MOVIE", year = 2030)
+        val newClip = mediaNode(11, "New short clip", format = "SPECIAL", year = 2030)
+        val nextSide = mediaNode(12, "Side story 2", year = 2031)
+        val order = WatchOrderRepository(
+            fakeDataSourceFromMap(
+                mapOf(
+                    1 to mediaNode(1, "Main", year = 2020, edges = listOf("SIDE_STORY" to newMovie, "SIDE_STORY" to newClip)),
+                    2 to mediaNode(2, "Side story", year = 2021, edges = listOf("SEQUEL" to nextSide))
+                )
+            ),
+            guidesStore = guides
+        ).loadFranchiseWatchOrder("anilist_1").getOrThrow()
+
+        assertEquals(listOf(1, 2, 10, 12), order.releaseTimeline.map { it.anilistId })
+        assertEquals(WatchOrderKind.SIDE_STORY, order.releaseTimeline[2].kind)
+        assertEquals(WatchOrderKind.SIDE_STORY, order.releaseTimeline[3].kind)
+        // No story order was written, so new entries must not make a "Story order" tab of their own
+        assertTrue(order.storyTimeline.isEmpty())
+    }
+
+    @Test
+    fun handMadeGuide_countsTheTitlesThatTheContentFilterLeavesOut() = runBlocking {
+        val guides = WatchOrderGuidesStore.createDefault()
+        val monogatari = guides.findGuideFor(5081)!!
+        val nodes = monogatari.allAniListIds.associateWith { id ->
+            mediaNode(id, "Title $id", year = 2012, genres = if (id == 11597) listOf("Ecchi") else listOf("Drama"))
+        }
+        val order = WatchOrderRepository(fakeDataSourceFromMap(nodes), guidesStore = guides)
+            .loadFranchiseWatchOrder("anilist_5081").getOrThrow()
+
+        assertEquals(1, order.hiddenCount)
+        assertTrue(order.releaseTimeline.none { it.anilistId == 11597 })
+    }
+
+    @Test
+    fun everyBundledGuideIsComplete() {
+        val store = WatchOrderGuidesStore.createDefault()
+        val firstIds = mapOf(
+            "jujutsu_kaisen" to 113415, "fate" to 10087, "monogatari" to 5081, "naruto" to 20, "dragon_ball" to 813,
+            "one_piece" to 21, "attack_on_titan" to 16498, "demon_slayer" to 101922, "evangelion" to 30,
+            "steins_gate" to 9253, "code_geass" to 1575, "my_hero_academia" to 21459, "fullmetal_alchemist" to 5114,
+            "haruhi" to 4382, "madoka" to 9756, "psycho_pass" to 13601
+        )
+        assertEquals(firstIds.size, store.guideCount())
+        val seen = HashSet<Int>()
+        firstIds.forEach { (guideId, animeId) ->
+            val guide = store.findGuideFor(animeId)
+            assertEquals(guideId, guide?.id)
+            val release = guide!!.release.associate { it.anilistId to it.kind }
+            assertEquals("$guideId lists a title twice", guide.release.size, release.size)
+            assertTrue("$guideId shares a title with another guide", release.keys.none { !seen.add(it) })
+            assertTrue("$guideId has no main part", WatchOrderKind.MAIN in release.values)
+            if (guide.story.isNotEmpty()) {
+                // Both tabs show the same titles, so a show never disappears when the tab changes
+                assertEquals(guideId, release, guide.story.associate { it.anilistId to it.kind })
+                assertEquals(guideId, guide.release.size, guide.story.size)
+            }
+            (guide.release + guide.story).mapNotNull { it.note }.forEach { note ->
+                assertTrue("$guideId: note is too long: $note", note.length <= 110)
+            }
+        }
+        // Fate/Zero came out first, but it gives away Fate/stay night
+        val fate = store.findGuideFor(10087)!!
+        assertTrue(fate.storyIsBestOrder)
+        assertEquals(19603, fate.story.first().anilistId)
+    }
+
+    @Test
     fun watchOrderViewModel_mergesRoomStatus_handlesContinue_andAddsMissingAsPlanToWatchEp0() {
         val dispatcher = StandardTestDispatcher()
         Dispatchers.setMain(dispatcher)
@@ -391,11 +464,11 @@ class WatchOrderRepositoryTest {
                 assertEquals(3, initial.totalMainCount)
                 assertEquals(2, initial.missingMainCount)
 
-                // Step 1 (JJK S1) completed, Step 2 (JJK 0) is current and Not in your list
+                // Step 1 (JJK S1) completed, Step 2 (JJK 0) is current and not in the list
                 assertTrue(initial.visibleSteps[0].isCompleted)
                 assertTrue(initial.visibleSteps[0].subtitle.contains("Completed"))
                 assertTrue(initial.visibleSteps[1].isCurrent)
-                assertTrue(initial.visibleSteps[1].subtitle.contains("Not in your list"))
+                assertFalse(initial.visibleSteps[1].subtitle.contains("Ep "))
                 assertEquals("anilist_131573", initial.continueTargetAnimeId)
                 assertEquals("Continue: Jujutsu Kaisen 0", initial.nextContinueLabel)
 

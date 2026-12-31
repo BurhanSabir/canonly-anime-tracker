@@ -6,7 +6,7 @@ import com.canonly.app.model.AiringDay
 import com.canonly.app.model.AiringEntry
 import com.canonly.app.model.WatchStatus
 import com.canonly.app.ui.screens.skipFillerSummary
-import com.canonly.app.ui.viewmodel.homeAiringPreview
+import com.canonly.app.ui.viewmodel.homeAiringPicks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -34,21 +34,27 @@ class HomeCardsTest {
     )
 
     @Test
-    fun homeHidesEmptyDaysAndPutsMyShowsFirst() {
-        val days = listOf(day("d1", emptyList()), day("d2", listOf(entry(1), entry(2), entry(3))))
+    fun homeShowsMyShowsFirstThenTheBestKnownOnes() {
+        fun airing(id: Int, popularity: Int, at: Long) = entry(id).copy(popularity = popularity, airingAtSeconds = at)
+        val days = listOf(
+            day("d1", emptyList()),
+            day("d2", listOf(airing(9, 9_999, at = 50), airing(1, 10, 100), airing(2, 900, 110), airing(3, 5, 120))),
+            day("d3", listOf(airing(4, 5_000, 200), airing(2, 900, 210)))
+        )
         val mine = LIST_ENTRY.copy(anilistId = 3)
 
-        val preview = homeAiringPreview(days, listOf(mine))
+        val picks = homeAiringPicks(days, listOf(mine), nowSeconds = 60, limit = 3)
 
-        assertEquals(listOf("d2"), preview.map { it.id })
-        assertEquals(listOf(3, 1, 2), preview.single().entries.map { it.anilistId })
+        // 9 has aired already, 1 is little known, and 2 is listed once although it airs twice
+        assertEquals(listOf(3, 2, 4), picks.map { it.entry.anilistId })
+        assertEquals("Mon", picks.first().whenLabel)
     }
 
     @Test
     fun skipFillerTextIsNotAboutOneAnime() {
         assertFalse(skipFillerSummary(0, 0).contains("Naruto"))
-        assertTrue(skipFillerSummary(91, 34).contains("91 filler eps"))
-        assertTrue(skipFillerSummary(91, 34).contains("34 hrs saved"))
+        assertTrue(skipFillerSummary(91, 34).contains("91 filler episodes"))
+        assertTrue(skipFillerSummary(91, 34).contains("about 34 hours"))
     }
 
     private companion object {

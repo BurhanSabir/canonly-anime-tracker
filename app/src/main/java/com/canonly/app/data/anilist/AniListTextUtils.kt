@@ -1,6 +1,7 @@
 package com.canonly.app.data.anilist
 
 import androidx.compose.ui.graphics.Color
+import com.canonly.app.model.AIRING_STATUS_UPCOMING
 import com.canonly.app.ui.theme.AnimeAccentColors
 import java.util.Locale
 
@@ -121,7 +122,7 @@ object AniListTextUtils {
         return when (raw?.uppercase(Locale.US)) {
             "FINISHED" -> "Finished"
             "RELEASING" -> "Releasing"
-            "NOT_YET_RELEASED" -> "Upcoming"
+            "NOT_YET_RELEASED" -> AIRING_STATUS_UPCOMING
             "CANCELLED" -> "Cancelled"
             "HIATUS" -> "Hiatus"
             null -> ""
@@ -159,4 +160,33 @@ object AniListTextUtils {
             else -> "in ${mins.coerceAtLeast(1)}m"
         }
     }
+
+    private val NAMED_EPISODE = Regex("""^\s*(?:episode|ep\.?)\s*(\d+)\s*[-\u2013\u2014:]\s*(.+)$""", RegexOption.IGNORE_CASE)
+    private val NUMBER_ONLY = Regex("""^\s*episode\s*#?\s*\d+\s*$""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Episode names by number, from titles such as "Episode 5 - First Battle". AniList takes them from
+     * a streaming site that often lists another season, so about one show in five has wrong names.
+     * They are used only when they cover the show exactly and nothing came before it: a wrong name
+     * is worse than none.
+     */
+    fun episodeNames(
+        titles: List<String?>,
+        totalEpisodes: Int?,
+        isAiring: Boolean = false,
+        hasPrequel: Boolean = false
+    ): Map<Int, String> {
+        if (hasPrequel) return emptyMap()
+        val names = titles.mapNotNull { title ->
+            val match = NAMED_EPISODE.find(title.orEmpty()) ?: return@mapNotNull null
+            val number = match.groupValues[1].toIntOrNull() ?: return@mapNotNull null
+            number to match.groupValues[2].trim()
+        }.toMap()
+        val hasNoGap = names.isNotEmpty() && names.keys == (1..names.size).toSet()
+        val fits = names.size == totalEpisodes || (isAiring && (totalEpisodes == null || names.size < totalEpisodes))
+        return if (hasNoGap && fits) names else emptyMap()
+    }
+
+    /** True for "Episode 5" and "Episode #5": a number, not a real name. */
+    fun isEpisodeNumberOnly(title: String): Boolean = NUMBER_ONLY.matches(title)
 }

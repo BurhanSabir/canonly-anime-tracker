@@ -6,40 +6,42 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
@@ -49,6 +51,7 @@ import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
@@ -60,6 +63,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,13 +71,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -88,26 +95,32 @@ import com.canonly.app.model.EpisodeType
 import com.canonly.app.model.RecommendedAnimeItem
 import com.canonly.app.model.WatchStatus
 import com.canonly.app.notifications.CanonlyNotifier
+import com.canonly.app.ui.components.ARTWORK_TOP_BAR_HEIGHT
+import com.canonly.app.ui.components.ArtworkHero
+import com.canonly.app.ui.components.ArtworkTopBar
 import com.canonly.app.ui.components.ConfirmMarkCompletedDialog
 import com.canonly.app.ui.components.ConfirmMarkRangeDialog
 import com.canonly.app.ui.components.ConfirmRemoveFromListDialog
 import com.canonly.app.ui.components.ConfirmUnmarkFromDialog
+import com.canonly.app.ui.components.EpisodeListSkeleton
 import com.canonly.app.ui.components.EpisodeTypeBadgeIcon
 import com.canonly.app.ui.components.FillerMapBar
 import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.MangaPanelCard
-import com.canonly.app.ui.components.posterTitleSize
 import com.canonly.app.ui.components.QuickRatingBottomSheet
 import com.canonly.app.ui.components.ReportMistakeDialog
+import com.canonly.app.ui.components.RoundArtworkButton
+import com.canonly.app.ui.components.SectionHeader
+import com.canonly.app.ui.components.SmallTag
 import com.canonly.app.ui.components.WatchlistStatusBottomSheet
+import com.canonly.app.ui.components.artworkHeight
 import com.canonly.app.ui.components.buildReportMistakeIntent
-import com.canonly.app.ui.components.mangaDashedBorder
-import com.canonly.app.ui.components.mangaHardShadow
+import com.canonly.app.ui.components.posterTitleSize
+import com.canonly.app.ui.theme.AnimeTint
 import com.canonly.app.ui.theme.CanonlyTheme
-import com.canonly.app.ui.theme.PrintInk
-import com.canonly.app.ui.theme.readableInk
 import com.canonly.app.ui.theme.DisplayFontFamily
+import com.canonly.app.ui.theme.StatusBarOverArtwork
 import com.canonly.app.ui.viewmodel.AnimeDetailUiState
 import com.canonly.app.ui.viewmodel.EpisodeDisplayRow
 import com.canonly.app.ui.viewmodel.ProgressSnackbarEvent
@@ -137,6 +150,8 @@ fun AnimeDetailScreen(
     onDismissMarkCompleted: () -> Unit,
     onSaveQuickRating: (Int) -> Unit = {},
     onSkipQuickRating: () -> Unit = {},
+    onSetStoryOnly: (Boolean) -> Unit = {},
+    onRetryGuide: () -> Unit = {},
     onToggleBlockExpanded: (Int) -> Unit,
     onOpenStatusSheet: () -> Unit,
     onSaveWatchlistSheet: (WatchStatus, Int?, Int) -> Unit,
@@ -153,6 +168,89 @@ fun AnimeDetailScreen(
     onEnableNotificationBell: () -> Unit = {},
     onNotificationPermissionDenied: () -> Unit = {},
     modifier: Modifier = Modifier
+) {
+    AnimeTint(uiState.anime?.accentColor) {
+        DetailContent(
+            uiState = uiState,
+            events = events,
+            onBack = onBack,
+            onRetry = onRetry,
+            onOpenWatchOrder = onOpenWatchOrder,
+            onAskBot = onAskBot,
+            onOpenAnimeDetail = onOpenAnimeDetail,
+            onEpisodeClick = onEpisodeClick,
+            onConfirmMarkRange = onConfirmMarkRange,
+            onDismissMarkRange = onDismissMarkRange,
+            onConfirmUnmarkFrom = onConfirmUnmarkFrom,
+            onDismissUnmarkFrom = onDismissUnmarkFrom,
+            onMarkNextWatched = onMarkNextWatched,
+            onStepEpisode = onStepEpisode,
+            onUndoProgress = onUndoProgress,
+            onConfirmMarkCompleted = onConfirmMarkCompleted,
+            onDismissMarkCompleted = onDismissMarkCompleted,
+            onSaveQuickRating = onSaveQuickRating,
+            onSkipQuickRating = onSkipQuickRating,
+            onSetStoryOnly = onSetStoryOnly,
+            onRetryGuide = onRetryGuide,
+            onToggleBlockExpanded = onToggleBlockExpanded,
+            onOpenStatusSheet = onOpenStatusSheet,
+            onSaveWatchlistSheet = onSaveWatchlistSheet,
+            onRequestRemoveFromSheet = onRequestRemoveFromSheet,
+            onConfirmRemoveFromSheet = onConfirmRemoveFromSheet,
+            onDismissRemoveConfirm = onDismissRemoveConfirm,
+            onDismissStatusSheet = onDismissStatusSheet,
+            onShowFillerGuide = onShowFillerGuide,
+            onDismissFillerGuide = onDismissFillerGuide,
+            onOpenReportMistake = onOpenReportMistake,
+            onDismissReportMistake = onDismissReportMistake,
+            onNotifyMessage = onNotifyMessage,
+            onToggleNotificationBell = onToggleNotificationBell,
+            onEnableNotificationBell = onEnableNotificationBell,
+            onNotificationPermissionDenied = onNotificationPermissionDenied,
+            modifier = modifier
+        )
+    }
+}
+
+@Composable
+private fun DetailContent(
+    uiState: AnimeDetailUiState,
+    events: Flow<ProgressSnackbarEvent>,
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+    onOpenWatchOrder: (String) -> Unit,
+    onAskBot: (String) -> Unit,
+    onOpenAnimeDetail: (String) -> Unit,
+    onEpisodeClick: (Int) -> Unit,
+    onConfirmMarkRange: () -> Unit,
+    onDismissMarkRange: () -> Unit,
+    onConfirmUnmarkFrom: () -> Unit,
+    onDismissUnmarkFrom: () -> Unit,
+    onMarkNextWatched: () -> Unit,
+    onStepEpisode: (Int) -> Unit,
+    onUndoProgress: (WatchlistUndoSnapshot) -> Unit,
+    onConfirmMarkCompleted: () -> Unit,
+    onDismissMarkCompleted: () -> Unit,
+    onSaveQuickRating: (Int) -> Unit,
+    onSkipQuickRating: () -> Unit,
+    onSetStoryOnly: (Boolean) -> Unit,
+    onRetryGuide: () -> Unit,
+    onToggleBlockExpanded: (Int) -> Unit,
+    onOpenStatusSheet: () -> Unit,
+    onSaveWatchlistSheet: (WatchStatus, Int?, Int) -> Unit,
+    onRequestRemoveFromSheet: () -> Unit,
+    onConfirmRemoveFromSheet: () -> Unit,
+    onDismissRemoveConfirm: () -> Unit,
+    onDismissStatusSheet: () -> Unit,
+    onShowFillerGuide: () -> Unit,
+    onDismissFillerGuide: () -> Unit,
+    onOpenReportMistake: () -> Unit,
+    onDismissReportMistake: () -> Unit,
+    onNotifyMessage: (String) -> Unit,
+    onToggleNotificationBell: () -> Unit,
+    onEnableNotificationBell: () -> Unit,
+    onNotificationPermissionDenied: () -> Unit,
+    modifier: Modifier
 ) {
     val colors = CanonlyTheme.colors
     val spacing = CanonlyTheme.spacing
@@ -227,7 +325,6 @@ fun AnimeDetailScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("detail_blocked_card"),
-                            shadowOffset = 4.dp
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -239,7 +336,7 @@ fun AnimeDetailScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Shield,
                                     contentDescription = "Blocked title",
-                                    tint = colors.red,
+                                    tint = colors.primary,
                                     modifier = Modifier.size(36.dp)
                                 )
                                 Text(
@@ -266,7 +363,7 @@ fun AnimeDetailScreen(
                                 modifier = Modifier.padding(20.dp)
                             ) {
                                 CircularProgressIndicator(
-                                    color = colors.red,
+                                    color = colors.primary,
                                     strokeWidth = 3.dp,
                                     modifier = Modifier.size(32.dp)
                                 )
@@ -296,7 +393,7 @@ fun AnimeDetailScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.WifiOff,
                                     contentDescription = uiState.errorMessage,
-                                    tint = colors.red,
+                                    tint = colors.primary,
                                     modifier = Modifier.size(36.dp)
                                 )
                                 Text(
@@ -308,15 +405,14 @@ fun AnimeDetailScreen(
                                 MangaActionButton(
                                     text = "Tap to retry",
                                     onClick = onRetry,
-                                    containerColor = colors.red,
-                                    contentColor = colors.onRed,
-                                    hasShadow = false,
+                                    containerColor = colors.primary,
+                                    contentColor = colors.onPrimary,
                                     modifier = Modifier.testTag("detail_retry_button"),
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.Rounded.Refresh,
                                             contentDescription = null,
-                                            tint = colors.onRed,
+                                            tint = colors.onPrimary,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -344,6 +440,18 @@ fun AnimeDetailScreen(
     val upNextRowIndex = uiState.displayRows.indexOfFirst {
         it is EpisodeDisplayRow.SingleEpisode && it.isUpNext
     }
+    val nextEpisode = anime.nextEpisodeNumber(uiState.preferences.skipFillerEnabled)
+    // Where the title starts on the artwork. The bar takes over before the title slides under it.
+    var titleTopPx by remember { mutableStateOf(Float.MAX_VALUE) }
+    val topBarPx = WindowInsets.statusBars.getTop(LocalDensity.current) +
+        with(LocalDensity.current) { ARTWORK_TOP_BAR_HEIGHT.roundToPx() }
+    val isOverArtwork by remember(topBarPx) {
+        derivedStateOf {
+            listState.firstVisibleItemIndex == 0 &&
+                listState.firstVisibleItemScrollOffset < (titleTopPx - topBarPx).coerceAtLeast(1f)
+        }
+    }
+    StatusBarOverArtwork(isOverArtwork)
 
     Box(
         modifier = modifier
@@ -356,25 +464,22 @@ fun AnimeDetailScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = spacing.xxl)
         ) {
-            // Accent Color-Block Header with Real Cover Artwork (No bannerImage)
-            item {
-                DetailHatchedHeader(
+            item(key = "header") {
+                DetailHeader(
                     anime = anime,
-                    notificationsEnabled = uiState.notificationsEnabled,
-                    isNotificationMuted = uiState.isNotificationMuted,
-                    onBack = onBack,
-                    onToggleBell = handleBellTap,
-                    onStatusAction = onOpenStatusSheet
+                    nextEpisode = nextEpisode,
+                    onTitlePlaced = { titleTopPx = it },
+                    onStatusAction = onOpenStatusSheet,
+                    onMarkNextWatched = onMarkNextWatched
                 )
             }
 
-            // Body Section
-            item {
+            item(key = "body") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = spacing.screenHorizontal, vertical = spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                        .padding(start = spacing.screenHorizontal, end = spacing.screenHorizontal, top = 18.dp, bottom = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
                     if (uiState.errorMessage != null) {
                         MangaPanelCard(
@@ -385,18 +490,17 @@ fun AnimeDetailScreen(
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Refresh,
-                                    contentDescription = "Retry",
-                                    tint = colors.red,
+                                    contentDescription = null,
+                                    tint = colors.text,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Text(
-                                    text = "${uiState.errorMessage} · Tap to retry",
+                                    text = "${uiState.errorMessage.removeSuffix(". Tap to retry")}. Tap to retry.",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = colors.text,
                                     modifier = Modifier.weight(1f)
@@ -405,557 +509,133 @@ fun AnimeDetailScreen(
                         }
                     }
 
-                    // Next Airing Episode Badge
                     anime.nextAiringEpisode?.let { nextAir ->
-                        MangaPanelCard(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("detail_next_airing_card"),
-                            backgroundColor = colors.invertedSurface,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Schedule,
-                                    contentDescription = "Next airing episode",
-                                    tint = anime.accentColor,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Episode ${nextAir.episode} airing ${AniListTextUtils.formatTimeUntilAiring(nextAir.secondsFromNow())}",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = colors.onInvertedSurface
-                                    )
-                                    Text(
-                                        text = "Airs in Japan",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = colors.onInvertedSurface.copy(alpha = 0.78f)
-                                    )
-                                }
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.Schedule,
+                                contentDescription = null,
+                                tint = colors.mutedText,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            val time = AniListTextUtils.formatTimeUntilAiring(nextAir.secondsFromNow())
+                                .lowercase().removePrefix("airing ")
+                            Text(
+                                text = "Episode ${nextAir.episode} airs in Japan $time",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.text
+                            )
                         }
                     }
 
-                    // Synopsis Card (Spoilers & HTML stripped)
-                    val synopsis = anime.description?.takeIf { it.isNotBlank() }
-                    if (synopsis != null) {
-                        var expandedSynopsis by remember(anime.id) { mutableStateOf(false) }
-                        MangaPanelCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("detail_synopsis_card"),
-                            onClick = { expandedSynopsis = !expandedSynopsis },
-                            contentPadding = PaddingValues(14.dp)
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "Synopsis",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = colors.text
-                                    )
-                                    Text(
-                                        text = if (expandedSynopsis) "Less" else "Read more",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = colors.red
-                                    )
-                                }
-                                Text(
-                                    text = synopsis,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.mutedText,
-                                    maxLines = if (expandedSynopsis) Int.MAX_VALUE else 3,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
+                    DetailSynopsis(
+                        animeId = anime.id,
+                        synopsis = anime.description?.takeIf { it.isNotBlank() },
+                        showMissingNote = !uiState.isLoading && uiState.errorMessage == null
+                    )
 
-                    if (synopsis == null && !uiState.isLoading && uiState.errorMessage == null) {
-                        MangaPanelCard(
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        MangaActionButton(
+                            text = stringResource(R.string.watch_order_title),
+                            onClick = { onOpenWatchOrder(anime.id) },
+                            containerColor = colors.surface,
+                            contentColor = colors.text,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("detail_no_synopsis_card"),
-                            contentPadding = PaddingValues(14.dp)
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    text = "Synopsis",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = colors.text
-                                )
-                                Text(
-                                    text = stringResource(R.string.synopsis_missing),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.mutedText
-                                )
-                            }
-                        }
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .testTag("detail_watch_order_button")
+                        )
+                        MangaActionButton(
+                            text = stringResource(R.string.ask_animebot),
+                            onClick = { onAskBot(anime.id) },
+                            containerColor = colors.surface,
+                            contentColor = colors.text,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .testTag("detail_ask_bot_button")
+                        )
                     }
 
                     if (anime.hasFillerGuide) {
-                        // 3 Stat Cards
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            DetailMetricCard(
-                                value = anime.canonCount.toString(),
-                                label = "Canon eps",
-                                inverted = false,
-                                modifier = Modifier.weight(1f)
-                            )
-                            val skippableLabel = if (anime.recapCount > 0) {
-                                "${anime.fillerCount} fill · ${anime.recapCount} rec"
-                            } else {
-                                "Filler eps"
-                            }
-                            DetailMetricCard(
-                                value = anime.skippableCount.toString(),
-                                label = skippableLabel,
-                                inverted = false,
-                                modifier = Modifier.weight(1f)
-                            )
-                            DetailMetricCard(
-                                value = "${anime.hoursSaved}h",
-                                label = "You save",
-                                inverted = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-
-                        // Filler Map Header + "What is filler?" button
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Filler map",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = colors.text
-                            )
-                            Surface(
-                                onClick = onShowFillerGuide,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("what_is_filler_button"),
-                                shape = RoundedCornerShape(999.dp),
-                                color = colors.surface,
-                                border = BorderStroke(1.5.dp, colors.cardBorder)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Info,
-                                        contentDescription = "What is filler",
-                                        tint = colors.text,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = "What is filler?",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = colors.text
-                                    )
-                                }
-                            }
-                        }
-
-                        // Segmented Filler Map Bar
-                        FillerMapBar(
-                            episodes = anime.episodes,
-                            height = 28.dp,
-                            cornerRadius = 10.dp
-                        )
-
-                        // Legend Row
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Ep 1",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.mutedText
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = null,
-                                        tint = colors.text,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = "Canon",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = colors.mutedText
-                                    )
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.FastForward,
-                                        contentDescription = null,
-                                        tint = colors.text,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = "Filler / Recap",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = colors.mutedText
-                                    )
-                                }
-                            }
-                            Text(
-                                text = "Ep ${anime.totalEpisodes}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.mutedText
-                            )
-                        }
-
-                        if (anime.isLongShowWithNoMalFillerMarked) {
-                            MangaPanelCard(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("detail_no_mal_filler_note"),
-                                backgroundColor = colors.background,
-                                hasShadow = false,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Info,
-                                        contentDescription = null,
-                                        tint = colors.red,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.no_filler_marked_mal),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = colors.text
-                                    )
-                                }
-                            }
-                        }
-
-                        if (anime.isGuideLoadingMore) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("detail_loading_more_episodes"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    color = colors.red,
-                                    strokeWidth = 2.dp
-                                )
-                                Text(
-                                    text = stringResource(R.string.loading_episodes),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = colors.mutedText
-                                )
-                            }
-                        }
-
-                        // Source attribution + Report a mistake under the filler map
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = stringResource(R.string.filler_data_note),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.mutedText,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("detail_filler_note_label")
-                            )
-                            Surface(
-                                onClick = onOpenReportMistake,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("detail_report_mistake_button"),
-                                color = Color.Transparent
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(start = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Flag,
-                                        contentDescription = stringResource(R.string.report_mistake),
-                                        tint = colors.red,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.report_mistake),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = colors.text
-                                    )
-                                }
-                            }
-                        }
-
-                        // 3-Way Segmented Switcher: Episodes | Watch order | Ask bot
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = colors.surfaceMuted
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Surface(
-                                    onClick = { /* Active tab */ },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("detail_tab_episodes"),
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = colors.surface,
-                                    border = BorderStroke(1.5.dp, colors.cardBorder)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = "Episodes",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = colors.text
-                                        )
-                                    }
-                                }
-                                Surface(
-                                    onClick = { onOpenWatchOrder(anime.id) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("detail_tab_watch_order"),
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = Color.Transparent
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = "Watch order",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = colors.text
-                                        )
-                                    }
-                                }
-                                Surface(
-                                    onClick = { onAskBot(anime.id) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("detail_tab_ask_bot"),
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = Color.Transparent
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = "Ask bot",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = colors.text
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        // Spoiler & Folding Status Helper + Jump to Up Next button
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            val fillerNote = if (uiState.preferences.skipFillerEnabled) {
-                                "Filler is folded away."
-                            } else {
-                                "All episodes shown."
-                            }
-                            val titleNote = if (uiState.preferences.hideEpisodeTitles) {
-                                "Episode titles are hidden to avoid spoilers."
-                            } else {
-                                "Episode titles visible."
-                            }
-                            Text(
-                                text = "$fillerNote $titleNote",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.mutedText,
-                                modifier = Modifier.weight(1f)
-                            )
-
-                            if (upNextRowIndex > 4) {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                val jumpInk = anime.accentColor.readableInk()
-                                Surface(
-                                    onClick = {
-                                        scope.launch {
-                                            listState.animateScrollToItem((upNextRowIndex + 2).coerceAtLeast(0))
-                                        }
-                                    },
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = anime.accentColor,
-                                    border = BorderStroke(1.5.dp, colors.cardBorder)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.ArrowDownward,
-                                            contentDescription = "Jump to up next",
-                                            tint = jumpInk,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text(
-                                            text = "Up next",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = jumpInk,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        EpisodeStepperCard(
+                        StoryGuideSection(
                             anime = anime,
-                            onStepEpisode = onStepEpisode,
-                            onMarkNextWatched = onMarkNextWatched
+                            nextEpisode = nextEpisode,
+                            isStoryOnly = uiState.isStoryOnly,
+                            onSetStoryOnly = onSetStoryOnly,
+                            onShowFillerGuide = onShowFillerGuide,
+                            onOpenReportMistake = onOpenReportMistake,
+                            onJumpToUpNext = if (upNextRowIndex > 4) {
+                                { scope.launch { listState.animateScrollToItem(upNextRowIndex + ROWS_BEFORE_EPISODES, -topBarPx) } }
+                            } else {
+                                null
+                            }
                         )
+                    } else {
+                        // Nothing to count before the first episode
+                        if (!anime.isUpcoming) EpisodeStepperCard(anime = anime, onStepEpisode = onStepEpisode)
 
-                        if (anime.isInitialGuideLoading) {
-                            MangaPanelCard(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("filler_loading_card"),
-                                contentPadding = PaddingValues(18.dp)
-                            ) {
+                        when {
+                            // Names are here already: show them, and say that the filler marks are coming
+                            uiState.isGuideLoading && uiState.basicEpisodes.any { it.number in anime.episodeNames } -> {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.testTag("filler_loading_card"),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     CircularProgressIndicator(
-                                        modifier = Modifier.size(28.dp),
-                                        color = colors.red,
-                                        strokeWidth = 3.dp
+                                        modifier = Modifier.size(16.dp),
+                                        color = colors.primary,
+                                        strokeWidth = 2.dp
                                     )
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.loading_episodes),
-                                            style = MaterialTheme.typography.titleLarge,
-                                            color = colors.text
-                                        )
-                                    }
+                                    Text(
+                                        text = "Checking which episodes are filler\u2026",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = colors.mutedText
+                                    )
                                 }
                             }
-                        } else if (anime.isFillerGuideEligible) {
-                            MangaPanelCard(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("filler_coming_soon_card"),
-                                contentPadding = PaddingValues(18.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .background(anime.accentColor, RoundedCornerShape(12.dp))
-                                            .padding(8.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.FastForward,
-                                            contentDescription = null,
-                                            tint = anime.accentColor.readableInk(),
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.filler_guide_coming_soon),
-                                            style = MaterialTheme.typography.titleLarge,
-                                            color = colors.text
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.filler_guide_missing_body),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = colors.mutedText
-                                        )
-                                    }
-                                }
-                            }
+                            uiState.isGuideLoading -> EpisodeListSkeleton(
+                                label = stringResource(R.string.loading_episodes),
+                                modifier = Modifier.testTag("filler_loading_card")
+                            )
+                            uiState.hasGuideFailed || anime.isFillerGuideEligible -> GuideMissingNote(
+                                hasFailed = uiState.hasGuideFailed,
+                                isUpcoming = anime.isUpcoming,
+                                onRetry = onRetryGuide
+                            )
                         }
+                    }
+                }
+            }
 
-                        if (!anime.isInitialGuideLoading) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                MangaActionButton(
-                                    text = stringResource(R.string.watch_order_title),
-                                    onClick = { onOpenWatchOrder(anime.id) },
-                                    containerColor = colors.surface,
-                                    contentColor = colors.text,
-                                    hasShadow = false,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("detail_no_guide_watch_order_button")
-                                )
-                                MangaActionButton(
-                                    text = stringResource(R.string.ask_animebot),
-                                    onClick = { onAskBot(anime.id) },
-                                    hasShadow = false,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("detail_no_guide_ask_bot_button")
-                                )
-                            }
-                        }
+            // Names and numbers only, while there is no filler guide
+            val showsBasicList = !uiState.isGuideLoading ||
+                uiState.basicEpisodes.any { it.number in anime.episodeNames }
+            if (!anime.hasFillerGuide && showsBasicList) {
+                items(uiState.basicEpisodes, key = { "ep_${it.number}" }) { episode ->
+                    val isUpNext = episode.number == nextEpisode && anime.watchStatus != WatchStatus.NONE
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = spacing.screenHorizontal)
+                    ) {
+                        EpisodeRowItem(
+                            episode = episode,
+                            isUpNext = isUpNext,
+                            hideTitles = uiState.preferences.hideEpisodeTitles,
+                            showsType = false,
+                            onEpisodeClick = { onEpisodeClick(episode.number) },
+                            onQuickMark = onMarkNextWatched
+                        )
                     }
                 }
             }
@@ -974,7 +654,7 @@ fun AnimeDetailScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = spacing.screenHorizontal, vertical = 4.dp)
+                            .padding(horizontal = spacing.screenHorizontal)
                     ) {
                         when (row) {
                             is EpisodeDisplayRow.SingleEpisode -> {
@@ -982,7 +662,6 @@ fun AnimeDetailScreen(
                                     episode = row.episode,
                                     isUpNext = row.isUpNext,
                                     hideTitles = uiState.preferences.hideEpisodeTitles,
-                                    accentColor = anime.accentColor,
                                     onEpisodeClick = { onEpisodeClick(row.episode.number) },
                                     onQuickMark = {
                                         if (row.isUpNext) onMarkNextWatched() else onEpisodeClick(row.episode.number)
@@ -1034,6 +713,33 @@ fun AnimeDetailScreen(
             }
         }
 
+        ArtworkTopBar(
+            title = anime.title,
+            isOverArtwork = isOverArtwork,
+            leading = {
+                RoundArtworkButton(
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    onClick = onBack,
+                    modifier = Modifier.testTag("detail_back_button"),
+                    isOverArtwork = isOverArtwork
+                )
+            },
+            trailing = {
+                val isWatching = anime.watchStatus == WatchStatus.WATCHING
+                if (isWatching || anime.nextAiringEpisode != null) {
+                    val bellActive = uiState.notificationsEnabled && isWatching && !uiState.isNotificationMuted
+                    RoundArtworkButton(
+                        icon = if (bellActive) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsOff,
+                        contentDescription = if (bellActive) "Mute episode notifications" else "Enable episode notifications",
+                        onClick = handleBellTap,
+                        modifier = Modifier.testTag("detail_notification_bell"),
+                        isOverArtwork = isOverArtwork
+                    )
+                }
+            }
+        )
+
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
@@ -1060,7 +766,7 @@ fun AnimeDetailScreen(
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = colors.red
+                                    color = colors.onInvertedSurface
                                 )
                             }
                         }
@@ -1168,8 +874,7 @@ private fun DetailFansAlsoLikedTile(
 ) {
     val colors = CanonlyTheme.colors
     val rec = item.anime
-    val epsPart = if (rec.totalEpisodes > 0) "${rec.totalEpisodes} eps" else "Ongoing"
-    val scorePart = rec.averageScore?.let { " · $it%" }.orEmpty()
+    val factLine = listOfNotNull(rec.episodeCountLabel, rec.averageScore?.let { "$it%" }).joinToString(" · ")
 
     Column(
         modifier = Modifier
@@ -1186,7 +891,6 @@ private fun DetailFansAlsoLikedTile(
             displayWidth = 124.dp,
             monogramSize = 16.sp,
             cornerRadius = 14.dp,
-            borderWidth = 2.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(166.dp)
@@ -1196,11 +900,11 @@ private fun DetailFansAlsoLikedTile(
             text = rec.title,
             style = MaterialTheme.typography.labelLarge,
             color = colors.text,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Text(
-            text = "$epsPart$scorePart",
+            text = factLine,
             style = MaterialTheme.typography.labelSmall,
             color = colors.mutedText,
             maxLines = 1,
@@ -1212,16 +916,13 @@ private fun DetailFansAlsoLikedTile(
 @Composable
 private fun EpisodeStepperCard(
     anime: Anime,
-    onStepEpisode: (Int) -> Unit,
-    onMarkNextWatched: () -> Unit
+    onStepEpisode: (Int) -> Unit
 ) {
     val colors = CanonlyTheme.colors
     val current = anime.currentEpisode
     val cap = anime.maxAiredEpisode
     val canDecrement = current > 0
     val canIncrement = cap == null || current < cap
-    val nextEp = current + 1
-    val buttonFg = anime.accentColor.readableInk()
 
     MangaPanelCard(
         modifier = Modifier
@@ -1244,7 +945,7 @@ private fun EpisodeStepperCard(
                     Text(
                         text = "Aired up to Ep ${anime.maxAiredEpisode}",
                         style = MaterialTheme.typography.labelLarge,
-                        color = colors.red
+                        color = colors.primary
                     )
                 }
             }
@@ -1261,7 +962,7 @@ private fun EpisodeStepperCard(
                         .size(48.dp)
                         .testTag("detail_stepper_minus"),
                     shape = RoundedCornerShape(12.dp),
-                    color = if (canDecrement) colors.background else colors.surfaceMuted,
+                    color = colors.surfaceMuted,
                     border = BorderStroke(2.dp, colors.cardBorder)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -1301,43 +1002,65 @@ private fun EpisodeStepperCard(
                         .size(48.dp)
                         .testTag("detail_stepper_plus"),
                     shape = RoundedCornerShape(12.dp),
-                    color = if (canIncrement) anime.accentColor else colors.surfaceMuted,
+                    color = if (canIncrement) colors.primary else colors.surfaceMuted,
                     border = BorderStroke(2.dp, colors.cardBorder)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Rounded.Add,
                             contentDescription = "Increase episode",
-                            tint = if (canIncrement) buttonFg else colors.mutedText,
+                            tint = if (canIncrement) colors.onPrimary else colors.mutedText,
                             modifier = Modifier.size(20.dp)
                         )
                     }
                 }
             }
 
-            val markButtonText = when {
-                canIncrement -> "Mark Ep $nextEp watched"
-                anime.hasUnairedEpisodes ->
-                    "Aired up to Ep ${anime.maxAiredEpisode}"
-                else -> "All episodes watched"
-            }
-
-            MangaActionButton(
-                text = markButtonText,
-                onClick = { if (canIncrement) onMarkNextWatched() },
-                containerColor = if (canIncrement) colors.invertedSurface else colors.surfaceMuted,
-                contentColor = if (canIncrement) colors.onInvertedSurface else colors.mutedText,
-                hasShadow = false,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("detail_mark_next_button")
-            )
         }
     }
 }
 
-// Narrowest space next to the cover, on a 360dp wide phone
-private val HEADER_TITLE_WIDTH = 214.dp
+/** Says honestly why there are no filler marks: the service failed, or nobody has made a guide yet. */
+@Composable
+private fun GuideMissingNote(hasFailed: Boolean, isUpcoming: Boolean, onRetry: () -> Unit) {
+    val colors = CanonlyTheme.colors
+    val (title, body) = when {
+        isUpcoming -> R.string.guide_upcoming_title to R.string.guide_upcoming_body
+        hasFailed -> R.string.guide_failed_title to R.string.guide_failed_body
+        else -> R.string.filler_guide_coming_soon to R.string.filler_guide_missing_body
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("filler_coming_soon_card"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = stringResource(title),
+            style = MaterialTheme.typography.titleLarge,
+            color = colors.text,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = stringResource(body),
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.mutedText,
+            textAlign = TextAlign.Center
+        )
+        if (hasFailed && !isUpcoming) {
+            MangaActionButton(
+                text = "Try again",
+                onClick = onRetry,
+                containerColor = colors.surfaceMuted,
+                contentColor = colors.text,
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .testTag("detail_retry_guide_button")
+            )
+        }
+    }
+}
 
 @Composable
 private fun DetailBackButton(onBack: () -> Unit) {
@@ -1347,9 +1070,8 @@ private fun DetailBackButton(onBack: () -> Unit) {
         modifier = Modifier
             .size(48.dp)
             .testTag("detail_back_button"),
-        shape = RoundedCornerShape(14.dp),
-        color = colors.surface,
-        border = BorderStroke(2.dp, colors.cardBorder)
+        shape = CircleShape,
+        color = colors.surface
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
@@ -1362,296 +1084,307 @@ private fun DetailBackButton(onBack: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+private val DETAIL_HERO_HEIGHT = 400.dp
+
+// The artwork and the page body come before the first episode
+private const val ROWS_BEFORE_EPISODES = 2
+
+/** "2011, TV, 148 episodes, 84% score" */
+internal fun detailFacts(anime: Anime): String = listOfNotNull(
+    anime.seasonLabel?.takeIf { it.isNotBlank() } ?: anime.year.takeIf { it > 0 }?.toString() ?: "Date not known",
+    anime.format.takeIf { it.isNotBlank() },
+    when {
+        anime.isUpcoming -> "Not out yet"
+        anime.totalEpisodes == 1 -> anime.episodeDurationMinutes?.let { "$it min" }
+        anime.totalEpisodes > 1 -> "${anime.totalEpisodes} episodes"
+        else -> anime.episodeCountLabel
+    },
+    anime.averageScore?.let { "$it% score" }
+).joinToString(", ")
+
 @Composable
-private fun DetailHatchedHeader(
+private fun DetailHeader(
     anime: Anime,
-    notificationsEnabled: Boolean,
-    isNotificationMuted: Boolean,
-    onBack: () -> Unit,
-    onToggleBell: () -> Unit,
-    onStatusAction: () -> Unit
+    nextEpisode: Int?,
+    onTitlePlaced: (Float) -> Unit,
+    onStatusAction: () -> Unit,
+    onMarkNextWatched: () -> Unit
 ) {
     val colors = CanonlyTheme.colors
-    val headerInk = anime.accentColor.readableInk()
-    val hatchColor = headerInk.copy(alpha = 0.12f)
-    val inList = anime.watchStatus != WatchStatus.NONE
-    val showBell = anime.watchStatus == WatchStatus.WATCHING || anime.nextAiringEpisode != null
-    val bellActive = notificationsEnabled && anime.watchStatus == WatchStatus.WATCHING && !isNotificationMuted
+    val isInList = anime.watchStatus != WatchStatus.NONE
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(anime.accentColor)
-    ) {
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val step = 12.dp.toPx()
-            clipRect {
-                var x = -size.height
-                while (x < size.width + size.height) {
-                    drawLine(
-                        color = hatchColor,
-                        start = Offset(x, size.height),
-                        end = Offset(x + size.height, 0f),
-                        strokeWidth = 3.dp.toPx()
-                    )
-                    x += step
-                }
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+    Column {
+        ArtworkHero(
+            coverImageUrl = anime.coverImageUrl,
+            accentColor = anime.accentColor,
+            contentDescription = "${anime.title} cover",
+            height = artworkHeight(DETAIL_HERO_HEIGHT),
+            modifier = Modifier.testTag("detail_cover_image")
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 20.dp, end = 20.dp, top = 130.dp, bottom = 14.dp)
+                    .onPlaced { onTitlePlaced(it.positionInParent().y) },
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                DetailBackButton(onBack = onBack)
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (showBell) {
-                        Surface(
-                            onClick = onToggleBell,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("detail_notification_bell"),
-                            shape = RoundedCornerShape(14.dp),
-                            color = colors.surface,
-                            border = BorderStroke(2.dp, colors.cardBorder)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (bellActive) {
-                                        Icons.Rounded.NotificationsActive
-                                    } else {
-                                        Icons.Outlined.NotificationsOff
-                                    },
-                                    contentDescription = if (bellActive) {
-                                        "Mute episode notifications"
-                                    } else {
-                                        "Enable episode notifications"
-                                    },
-                                    tint = if (bellActive) colors.red else colors.mutedText,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                    }
-                    Surface(
-                        onClick = onStatusAction,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("detail_status_pill"),
-                        shape = RoundedCornerShape(999.dp),
-                        color = PrintInk,
-                        border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.35f))
+                val titleSize = posterTitleSize(anime.title, TITLE_WIDTH, largest = 32f, LocalDensity.current.fontScale)
+                Text(
+                    text = anime.title,
+                    style = MaterialTheme.typography.displayLarge.copy(lineBreak = LineBreak.Heading),
+                    fontSize = titleSize,
+                    letterSpacing = titleSize * -0.03f,
+                    lineHeight = titleSize * 1.08f,
+                    color = Color.White,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = detailFacts(anime),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Color.White.copy(alpha = 0.9f)
+                )
+                if (anime.genres.isNotEmpty()) {
+                    Text(
+                        text = anime.genres.take(3).joinToString(", "),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = Color.White.copy(alpha = 0.9f)
+                    )
+                }
+                if (anime.contentWarnings.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.testTag("detail_content_warnings"),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
+                        // As high as one line of the text, so both stay level, also with large text or two lines
+                        val lineHeight = with(LocalDensity.current) { WARNING_LINE_HEIGHT.toDp() }
+                        Box(modifier = Modifier.height(lineHeight), contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = if (inList) Icons.Rounded.Check else Icons.Rounded.Add,
+                                imageVector = Icons.Rounded.Warning,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(16.dp)
                             )
-                            val pillLabel = if (inList) {
-                                val ratingSuffix = anime.userRating?.let { " · ★ $it" }.orEmpty()
-                                "${anime.watchStatus.label}$ratingSuffix"
-                            } else {
-                                "Add"
-                            }
-                            Text(
-                                text = pillLabel,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
                         }
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.Bottom
-            ) {
-                MangaCoverArtwork(
-                    coverImageUrl = anime.coverImageUrl,
-                    monogram = anime.monogram,
-                    accentColor = anime.accentColor,
-                    contentDescription = "${anime.title} cover image",
-                    displayWidth = 92.dp,
-                    monogramSize = 22.sp,
-                    cornerRadius = 14.dp,
-                    borderColor = colors.border,
-                    modifier = Modifier
-                        .size(width = 92.dp, height = 130.dp)
-                        .mangaHardShadow(
-                            shadowColor = colors.shadow,
-                            cornerRadius = 14.dp,
-                            offsetX = 4.dp,
-                            offsetY = 4.dp
+                        Text(
+                            text = "${stringResource(R.string.content_warnings_prefix)} ${anime.contentWarnings.joinToString(", ")}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White
                         )
-                        .testTag("detail_cover_image")
-                )
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    anime.averageScore?.let { score ->
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = PrintInk,
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f))
-                        ) {
-                            Text(
-                                text = "Score $score%",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
                     }
-
-                    val titleSize = posterTitleSize(anime.title, HEADER_TITLE_WIDTH)
-                    Text(
-                        text = anime.title,
-                        fontFamily = DisplayFontFamily,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = titleSize,
-                        lineHeight = titleSize * 1.18f,
-                        color = headerInk,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    if (anime.contentWarnings.isNotEmpty()) {
-                        val warningLabel = "${stringResource(R.string.content_warnings_prefix)} ${anime.contentWarnings.joinToString(" · ")}"
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = colors.surface,
-                            border = BorderStroke(1.5.dp, colors.red),
-                            modifier = Modifier.testTag("detail_content_warnings")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Warning,
-                                    contentDescription = warningLabel,
-                                    tint = colors.red,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = warningLabel,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.text
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val seasonOrYear = anime.seasonLabel?.takeIf { it.isNotBlank() }
-                    ?: if (anime.year > 0) anime.year.toString() else "TBA"
-                HeaderMetaPill("${anime.format} · $seasonOrYear")
-
-                val epPart = if (anime.totalEpisodes > 0) "${anime.totalEpisodes} eps" else "Ongoing"
-                val durPart = anime.episodeDurationMinutes?.let { " · $it min" }.orEmpty()
-                HeaderMetaPill("$epPart$durPart")
-
-                anime.airingStatus?.takeIf { it.isNotBlank() }?.let { status ->
-                    HeaderMetaPill(status)
-                }
-
-                if (anime.genres.isNotEmpty()) {
-                    HeaderMetaPill(anime.genres.take(3).joinToString(" · "))
                 }
             }
         }
 
-        Box(
+        Row(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(2.dp)
-                .background(colors.border)
-        )
+                .padding(start = 20.dp, end = 20.dp, top = if (colors.isNight) 4.dp else 16.dp)
+                .height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            val canMark = isInList && nextEpisode != null
+            if (canMark) {
+                MangaActionButton(
+                    text = if (anime.totalEpisodes == 1) "Mark watched" else "Mark episode $nextEpisode",
+                    onClick = onMarkNextWatched,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("detail_mark_next_button"),
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = colors.onPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                )
+            }
+            val rating = anime.userRating?.let { ", $it/10" }.orEmpty()
+            MangaActionButton(
+                text = if (isInList) "${anime.watchStatus.label}$rating" else "Add to my list",
+                onClick = onStatusAction,
+                containerColor = if (isInList) colors.surfaceMuted else colors.primary,
+                contentColor = if (isInList) colors.text else colors.onPrimary,
+                modifier = (if (canMark) Modifier else Modifier.weight(1f)).fillMaxHeight().testTag("detail_status_pill")
+            )
+        }
     }
 }
 
+// How high one line of labelLarge is drawn
+private val WARNING_LINE_HEIGHT = 17.sp
+
+// The narrowest phone we design for is 360dp, less the side margins
+private val TITLE_WIDTH = 320.dp
+
 @Composable
-private fun HeaderMetaPill(text: String) {
+private fun DetailSynopsis(animeId: String, synopsis: String?, showMissingNote: Boolean) {
     val colors = CanonlyTheme.colors
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = colors.surface,
-        border = BorderStroke(1.5.dp, colors.cardBorder)
+    if (synopsis == null) {
+        if (showMissingNote) {
+            Text(
+                text = stringResource(R.string.synopsis_missing),
+                style = MaterialTheme.typography.bodyLarge,
+                color = colors.mutedText,
+                modifier = Modifier.testTag("detail_no_synopsis_card")
+            )
+        }
+        return
+    }
+    var isExpanded by remember(animeId) { mutableStateOf(false) }
+    var isCut by remember(animeId) { mutableStateOf(false) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = isCut || isExpanded) { isExpanded = !isExpanded }
+            .testTag("detail_synopsis_card"),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge,
-            color = colors.text,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+            text = synopsis,
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.mutedText,
+            maxLines = if (isExpanded) Int.MAX_VALUE else 3,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (!isExpanded) isCut = it.hasVisualOverflow }
         )
+        if (isCut || isExpanded) {
+            Text(
+                text = if (isExpanded) "Show less" else "Read more",
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.text
+            )
+        }
     }
 }
 
 @Composable
-private fun DetailMetricCard(
-    value: String,
-    label: String,
-    inverted: Boolean,
-    modifier: Modifier = Modifier
+private fun StoryGuideSection(
+    anime: Anime,
+    nextEpisode: Int?,
+    isStoryOnly: Boolean,
+    onSetStoryOnly: (Boolean) -> Unit,
+    onShowFillerGuide: () -> Unit,
+    onOpenReportMistake: () -> Unit,
+    onJumpToUpNext: (() -> Unit)?
 ) {
     val colors = CanonlyTheme.colors
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = if (inverted) colors.invertedSurface else colors.surface,
-        border = BorderStroke(2.dp, colors.cardBorder)
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionHeader(
+            title = "Story guide",
+            subtitle = if (anime.hoursSaved > 0) "Skipping filler saves ${anime.hoursSaved} hours" else null
+        )
+        FillerMapBar(episodes = anime.episodes, nextEpisode = nextEpisode)
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            MapLegend(text = "${anime.canonCount} story", isStory = true)
+            val skipText = listOfNotNull(
+                anime.fillerCount.takeIf { it > 0 }?.let { "$it filler" },
+                anime.recapCount.takeIf { it > 0 }?.let { "$it recap" }
+            ).joinToString(", ")
+            if (skipText.isNotEmpty()) MapLegend(text = skipText, isStory = false)
+        }
+
+        if (anime.isLongShowWithNoMalFillerMarked) {
             Text(
-                text = value,
-                fontFamily = DisplayFontFamily,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 22.sp,
-                color = if (inverted) colors.onInvertedSurface else colors.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                text = stringResource(R.string.no_filler_marked_mal),
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.text,
+                modifier = Modifier.testTag("detail_no_mal_filler_note")
             )
+        }
+
+        if (anime.isGuideLoadingMore) {
+            Row(
+                modifier = Modifier.testTag("detail_loading_more_episodes"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), color = colors.text, strokeWidth = 2.dp)
+                Text(
+                    text = stringResource(R.string.loading_episodes),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.mutedText
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            QuietLink(text = "What is filler?", onClick = onShowFillerGuide, modifier = Modifier.testTag("what_is_filler_button"))
+            QuietLink(
+                text = stringResource(R.string.report_mistake),
+                onClick = onOpenReportMistake,
+                modifier = Modifier.testTag("detail_report_mistake_button"),
+                isMinor = true
+            )
+        }
+
+        Surface(shape = RoundedCornerShape(13.dp), color = colors.surface) {
+            Row(modifier = Modifier.padding(3.dp)) {
+                listOf(true to "Story only", false to "All episodes").forEach { (value, label) ->
+                    val isSelected = isStoryOnly == value
+                    Surface(
+                        selected = isSelected,
+                        onClick = { onSetStoryOnly(value) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag(if (value) "detail_story_only" else "detail_all_episodes"),
+                        shape = RoundedCornerShape(10.dp),
+                        color = when {
+                            !isSelected -> Color.Transparent
+                            colors.isNight -> colors.border
+                            else -> colors.background
+                        }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (isSelected) colors.text else colors.mutedText
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (onJumpToUpNext != null && nextEpisode != null) {
+            QuietLink(text = "Jump to episode $nextEpisode", onClick = onJumpToUpNext)
+        }
+    }
+}
+
+@Composable
+private fun MapLegend(text: String, isStory: Boolean) {
+    val colors = CanonlyTheme.colors
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+            modifier = Modifier
+                .size(width = if (isStory) 8.dp else 16.dp, height = if (isStory) 18.dp else 6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(if (isStory) colors.primary else colors.border)
+        )
+        Text(text = text, style = MaterialTheme.typography.bodyLarge, color = if (isStory) colors.text else colors.mutedText)
+    }
+}
+
+@Composable
+private fun QuietLink(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, isMinor: Boolean = false) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.defaultMinSize(minHeight = 48.dp),
+        color = Color.Transparent
+    ) {
+        Box(contentAlignment = Alignment.CenterStart) {
             Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (inverted) colors.onInvertedSurface.copy(alpha = 0.82f) else colors.mutedText,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                text = text,
+                style = if (isMinor) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelLarge,
+                color = if (isMinor) CanonlyTheme.colors.mutedText else CanonlyTheme.colors.text
             )
         }
     }
@@ -1662,94 +1395,89 @@ private fun EpisodeRowItem(
     episode: Episode,
     isUpNext: Boolean,
     hideTitles: Boolean,
-    accentColor: Color,
+    showsType: Boolean = true,
     onEpisodeClick: () -> Unit,
     onQuickMark: () -> Unit
 ) {
     val colors = CanonlyTheme.colors
     val typeName = when (episode.type) {
-        EpisodeType.CANON -> "Canon"
+        EpisodeType.CANON -> "Story"
         EpisodeType.FILLER -> "Filler"
         EpisodeType.RECAP -> "Recap"
     }
-    val subText = if (isUpNext) {
-        "$typeName · up next"
-    } else {
-        "$typeName · ${episode.durationMinutes} min"
-    }
-    val titleText = if (hideTitles) {
-        "Episode ${episode.number}"
-    } else {
-        "Ep ${episode.number} · ${episode.title}"
-    }
+    val isQuiet = episode.isWatched || (episode.type != EpisodeType.CANON && !isUpNext)
 
-    Surface(
-        onClick = onEpisodeClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 60.dp)
-            .testTag("episode_row_${episode.number}"),
-        shape = RoundedCornerShape(14.dp),
-        color = colors.surface,
-        // Only the next episode gets the ink outline, so the eye finds it at once
-        border = if (isUpNext) BorderStroke(2.dp, colors.border) else BorderStroke(1.dp, colors.lines)
-    ) {
+    Column {
+        HorizontalDivider(color = colors.lines, thickness = 1.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .clickable(onClick = onEpisodeClick)
+                .defaultMinSize(minHeight = 64.dp)
+                .testTag("episode_row_${episode.number}")
+                .padding(vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            EpisodeTypeBadgeIcon(
-                type = episode.type,
-                accentColor = accentColor,
-                isWatched = episode.isWatched,
-                isUpNext = isUpNext
+            Text(
+                text = episode.number.toString(),
+                style = if (isUpNext) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+                color = if (isQuiet) colors.mutedText else colors.text,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.defaultMinSize(minWidth = 40.dp)
             )
-
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(
-                    text = titleText,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.text,
+                    text = if (hideTitles) "Episode ${episode.number}" else episode.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (isQuiet) colors.mutedText else colors.text,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = subText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.mutedText,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            if (isUpNext) {
-                val quickMarkFg = accentColor.readableInk()
-                MangaActionButton(
-                    text = "Mark watched",
-                    onClick = onQuickMark,
-                    containerColor = accentColor,
-                    contentColor = quickMarkFg,
-                    borderColor = colors.border,
-                    hasShadow = false,
-                    cornerRadius = 12.dp
-                )
-            } else {
-                Surface(
-                    onClick = onEpisodeClick,
-                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                    color = Color.Transparent
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
+                    if (isUpNext) SmallTag(text = "Up next", color = colors.primary, isStrong = true)
+                    if (showsType) {
+                        SmallTag(
+                            text = typeName,
+                            color = if (episode.type == EpisodeType.CANON) colors.primary else colors.mutedText
+                        )
+                    }
+                    if (episode.isWatched) {
+                        SmallTag(text = "Watched", color = colors.done)
+                    } else {
                         Text(
-                            text = if (episode.isWatched) "Watched" else "Mark",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (episode.isWatched) colors.mutedText else colors.text
+                            text = "${episode.durationMinutes} min",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.mutedText,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+            Surface(
+                onClick = if (isUpNext) onQuickMark else onEpisodeClick,
+                modifier = Modifier.size(48.dp),
+                shape = CircleShape,
+                color = if (isUpNext) colors.primary else Color.Transparent
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (isUpNext || episode.isWatched) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = if (isUpNext) "Mark episode ${episode.number} watched" else "Watched",
+                            tint = if (isUpNext) colors.onPrimary else colors.mutedText,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.Circle,
+                            contentDescription = "Mark episode ${episode.number} watched",
+                            tint = colors.border,
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }
@@ -1765,68 +1493,36 @@ private fun FoldedFillerBlockRow(
 ) {
     val colors = CanonlyTheme.colors
     val count = block.episodes.size
-    val label = if (block.startNumber == block.endNumber) {
-        "Episode ${block.startNumber}"
+    val kind = if (block.episodes.all { it.type == EpisodeType.RECAP }) "recap" else "filler"
+    val label = if (count == 1) {
+        "Skip $kind episode ${block.startNumber}"
     } else {
-        "Episodes ${block.startNumber}–${block.endNumber}"
+        "Skip $count $kind episodes, ${block.startNumber} to ${block.endNumber}"
     }
-    val hasRecap = block.episodes.any { it.type == EpisodeType.RECAP }
-    val kindLabel = if (hasRecap && block.episodes.all { it.type == EpisodeType.RECAP }) "recap" else "filler"
 
-    Surface(
-        onClick = onExpand,
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 60.dp)
-            .mangaDashedBorder(color = colors.cardBorder, strokeWidth = 1.5.dp, cornerRadius = 14.dp)
-            .testTag("folded_filler_${block.startNumber}"),
-        shape = RoundedCornerShape(16.dp),
-        color = colors.background
-    ) {
+    Column {
+        HorizontalDivider(color = colors.lines, thickness = 1.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .clickable(onClickLabel = "Show these episodes", onClick = onExpand)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("folded_filler_${block.startNumber}"),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            EpisodeTypeBadgeIcon(
-                type = EpisodeType.FILLER,
-                accentColor = colors.red,
-                isWatched = false,
-                isUpNext = false
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp),
+                color = colors.mutedText,
+                modifier = Modifier.weight(1f)
             )
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.text
+            Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = colors.mutedText,
+                    modifier = Modifier.size(22.dp)
                 )
-                Text(
-                    text = "$count $kindLabel episode${if (count == 1) "" else "s"} skipped",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.mutedText
-                )
-            }
-
-            Surface(
-                onClick = onExpand,
-                modifier = Modifier.defaultMinSize(minWidth = 64.dp, minHeight = 48.dp),
-                shape = RoundedCornerShape(12.dp),
-                color = colors.surface,
-                border = BorderStroke(1.5.dp, colors.cardBorder)
-            ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Show",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colors.text
-                    )
-                }
             }
         }
     }
@@ -1854,7 +1550,7 @@ private fun WhatIsFillerDialog(onDismiss: () -> Unit) {
                 ) {
                     EpisodeTypeBadgeIcon(
                         type = EpisodeType.CANON,
-                        accentColor = colors.red,
+                        accentColor = colors.primary,
                         isWatched = true,
                         isUpNext = false
                     )
@@ -1870,7 +1566,7 @@ private fun WhatIsFillerDialog(onDismiss: () -> Unit) {
                 ) {
                     EpisodeTypeBadgeIcon(
                         type = EpisodeType.FILLER,
-                        accentColor = colors.red,
+                        accentColor = colors.primary,
                         isWatched = false,
                         isUpNext = false
                     )
@@ -1886,9 +1582,8 @@ private fun WhatIsFillerDialog(onDismiss: () -> Unit) {
             MangaActionButton(
                 text = "Got it",
                 onClick = onDismiss,
-                containerColor = colors.red,
-                contentColor = colors.onRed,
-                hasShadow = false
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary
             )
         }
     )

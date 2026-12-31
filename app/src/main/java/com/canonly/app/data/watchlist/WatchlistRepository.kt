@@ -5,8 +5,12 @@ import com.canonly.app.model.Episode
 import com.canonly.app.model.EpisodeType
 import com.canonly.app.model.WatchStatus
 import com.canonly.app.model.findNextEpisodeNumber
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 
 /**
  * Offline Room-backed repository for the user's personal watchlist ("My List") and episode progress.
@@ -14,25 +18,47 @@ import kotlinx.coroutines.flow.map
  */
 class WatchlistRepository(
     private val dao: WatchlistDao,
-    private val coreGuideProvider: (Int) -> List<Episode> = { emptyList() },
+    coreGuideProvider: (Int) -> List<Episode> = { emptyList() },
     private val episodeGuideProvider: suspend (Int) -> List<Episode> = { anilistId -> coreGuideProvider(anilistId) },
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val onLocalMutation: () -> Unit = {},
-    private val onEntryWatchlisted: (WatchlistTarget) -> Unit = {}
+    private val onEntryWatchlisted: (WatchlistTarget) -> Unit = {},
+    /** The app passes a scope, so all screens and jobs share one query for [entries]. */
+    sharingScope: CoroutineScope? = null
 ) {
-    val entries: Flow<List<ListEntryEntity>> = dao.observeAllEntries()
+    /** The whole list, newest change first. To read it once, use [getEntries]. */
+    val entries: Flow<List<ListEntryEntity>> = dao.observeAllEntries().distinctUntilChanged().let { rows ->
+        if (sharingScope == null) {
+            rows
+        } else {
+            rows.shareIn(
+                sharingScope,
+                SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000, replayExpirationMillis = 0),
+                replay = 1
+            )
+        }
+    }
 
-    val allWatchedEpisodes: Flow<List<WatchedEpisodeEntity>> = dao.observeAllWatchedEpisodes()
+    val stats: Flow<WatchlistStats> = dao.observeStats().distinctUntilChanged()
 
     val pendingSyncCount: Flow<Int> = dao.observePendingSyncCount()
 
+    suspend fun getEntries(): List<ListEntryEntity> = dao.getActiveEntries()
+
+    suspend fun getEntry(anilistId: Int): ListEntryEntity? = dao.getEntry(anilistId)?.takeIf { !it.isDeleted }
+
     fun observeEntry(anilistId: Int): Flow<ListEntryEntity?> = dao.observeEntry(anilistId)
 
-    fun observeWatchedEpisodeNumbers(anilistId: Int): Flow<Set<Int>> {
-        return dao.observeWatchedEpisodes(anilistId).map { rows ->
-            rows.mapTo(HashSet(rows.size)) { it.episodeNumber }
-        }
-    }
+    fun observeWatchedEpisodeNumbers(anilistId: Int): Flow<Set<Int>> =
+        observeWatchedEpisodeNumbers(listOf(anilistId)).map { it[anilistId].orEmpty() }
+
+    /** The ticked episodes of these shows, by AniList ID. */
+    fun observeWatchedEpisodeNumbers(anilistIds: Collection<Int>): Flow<Map<Int, Set<Int>>> =
+        observeInParts(anilistIds, dao::observeWatchedEpisodesOf)
+            .map { rows ->
+                rows.groupBy({ it.anilistId }, { it.episodeNumber }).mapValues { (_, numbers) -> numbers.toSet() }
+            }
+            .distinctUntilChanged()
 
     suspend fun saveWatchlistItem(
         target: WatchlistTarget,
@@ -127,62 +153,33 @@ class WatchlistRepository(
         onLocalMutation()
     }
 
-    suspend fun importEntryIfAbsent(
-        target: WatchlistTarget,
-        status: WatchStatus,
-        rating: Int?,
-        episodeProgress: Int,
-        notifyMutation: Boolean = false
-    ): Boolean {
-        if (status == WatchStatus.NONE) return false
-        val existingActive = dao.getEntry(target.anilistId)?.takeIf { !it.isDeleted }
-        if (existingActive != null) return false
-
+    /** Adds the shows that are not in the list yet. Returns how many were added. */
+    suspend fun importShows(shows: List<ImportedShow>): Int {
         val now = clock()
-        val cap = target.totalEpisodes?.takeIf { it > 0 }
-        val clampedEpisode = episodeProgress.coerceAtLeast(0).let { ep ->
-            if (cap != null) ep.coerceAtMost(cap) else ep
-        }
-        val watchedRows = if (clampedEpisode > 0) {
-            (1..clampedEpisode).map { epNum ->
-                WatchedEpisodeEntity(
-                    anilistId = target.anilistId,
-                    episodeNumber = epNum,
-                    watchedAt = now
-                )
-            }
-        } else {
-            emptyList()
-        }
-        val normalizedRating = rating?.takeIf { it in 1..10 }
-        val startedAt = if (status == WatchStatus.WATCHING || clampedEpisode > 0) now else null
-        val completedAt = if (status == WatchStatus.COMPLETED) now else null
+        return dao.addMissingShows(shows.filter { it.status != WatchStatus.NONE }.map { it.toListEntry(now) })
+    }
 
-        val entity = ListEntryEntity(
-            anilistId = target.anilistId,
-            title = target.title,
-            coverImageUrl = target.coverImageUrl,
-            accentColor = target.accentColor,
-            totalEpisodes = target.totalEpisodes,
-            status = status.name,
-            currentEpisode = clampedEpisode,
-            rating = normalizedRating,
-            startedAt = startedAt,
-            completedAt = completedAt,
-            updatedAt = now,
-            isDeleted = false,
-            needsSync = true
+    private fun ImportedShow.toListEntry(now: Long): ListEntryWithEpisodes {
+        val total = target.totalEpisodes?.takeIf { it > 0 } ?: Int.MAX_VALUE
+        val watched = episodeProgress.coerceIn(0, total)
+        return ListEntryWithEpisodes(
+            entry = ListEntryEntity(
+                anilistId = target.anilistId,
+                title = target.title,
+                coverImageUrl = target.coverImageUrl,
+                accentColor = target.accentColor,
+                totalEpisodes = target.totalEpisodes,
+                status = status.name,
+                currentEpisode = watched,
+                rating = rating?.takeIf { it in 1..10 },
+                startedAt = now.takeIf { status == WatchStatus.WATCHING || watched > 0 },
+                completedAt = now.takeIf { status == WatchStatus.COMPLETED },
+                updatedAt = now,
+                isDeleted = false,
+                needsSync = true
+            ),
+            watchedEpisodes = (1..watched).map { WatchedEpisodeEntity(target.anilistId, it, watchedAt = now) }
         )
-
-        dao.replaceEntryAndWatchedEpisodes(
-            anilistId = target.anilistId,
-            entry = entity,
-            watchedEpisodes = watchedRows
-        )
-        if (notifyMutation) {
-            onLocalMutation()
-        }
-        return true
     }
 
     fun notifyWatchlistChanged() {
@@ -593,150 +590,107 @@ class WatchlistRepository(
         onLocalMutation()
     }
 
+    /**
+     * Fills in a show that was added before its details had loaded: cover, colour, name and length.
+     * Its place in the list, status and rating stay as they are.
+     */
+    suspend fun completeDetails(
+        anilistId: Int,
+        title: String,
+        coverImageUrl: String,
+        accentColor: Long,
+        totalEpisodes: Int?
+    ) {
+        val entry = dao.getEntry(anilistId)
+            ?.takeIf { !it.isDeleted && it.coverImageUrl.isNullOrBlank() } ?: return
+        val isPastTheEnd = totalEpisodes != null && entry.currentEpisode > totalEpisodes
+        dao.saveEntryAndSyncEpisodes(
+            entry = entry.copy(
+                title = title,
+                coverImageUrl = coverImageUrl,
+                accentColor = accentColor,
+                totalEpisodes = totalEpisodes,
+                currentEpisode = if (isPastTheEnd) totalEpisodes else entry.currentEpisode,
+                needsSync = true
+            ),
+            episodesToInsert = emptyList(),
+            deleteFromEpisode = if (isPastTheEnd) totalEpisodes + 1 else null
+        )
+        onLocalMutation()
+    }
+
     suspend fun hasPendingSync(): Boolean = dao.getPendingSyncCount() > 0
 
-    suspend fun getPendingSyncPayloads(): List<PendingSyncPayload> {
-        val dirtyEntries = dao.getPendingSyncEntries()
-        return dirtyEntries.map { entry ->
-            val episodes = if (entry.isDeleted) {
-                emptyList()
-            } else {
-                dao.getWatchedEpisodes(entry.anilistId).map { it.episodeNumber }
-            }
-            PendingSyncPayload(entry = entry, watchedEpisodes = episodes)
-        }
+    suspend fun getPendingSyncPayloads(): List<PendingSyncPayload> = dao.getPendingSyncShows().map { show ->
+        PendingSyncPayload(show.entry, show.watchedEpisodes.map { it.episodeNumber })
     }
 
-    suspend fun markEntrySyncedIfUnchanged(anilistId: Int, syncedUpdatedAt: Long) {
-        dao.clearNeedsSyncIfUnchanged(anilistId, syncedUpdatedAt)
-    }
+    /** Call this with the entries as they were uploaded. One that changed since then stays on the waiting list. */
+    suspend fun markSynced(uploaded: List<ListEntryEntity>) = dao.clearNeedsSyncIfUnchanged(uploaded)
 
+    /** Takes over what is newer in the backup, in one save. Returns true when this phone has something to upload. */
     suspend fun applyCloudSnapshot(
         cloudEntries: List<CloudWatchlistRecord>,
         markLocalOnlyForUpload: Boolean
     ): Boolean {
-        val cloudIds = HashSet<Int>(cloudEntries.size)
-        var queuedLocalUpload = false
-        val nowFallback = clock()
+        if (cloudEntries.isEmpty() && !markLocalOnlyForUpload) return false
+        val localById = dao.getAllEntriesIncludingDeleted().associateBy { it.anilistId }
+        val downloads = mutableListOf<ListEntryWithEpisodes>()
+        val uploads = mutableSetOf<Int>()
 
         for (cloud in cloudEntries) {
-            cloudIds += cloud.anilistId
-            val local = dao.getEntry(cloud.anilistId)
-            val needsServerTimestampBackfill = !cloud.hasPendingWrites && cloud.serverUpdatedAtMillis == null
-            when {
-                local == null || cloud.updatedAt > local.updatedAt -> {
-                    val entity = ListEntryEntity(
-                        anilistId = cloud.anilistId,
-                        title = cloud.title,
-                        coverImageUrl = cloud.coverImageUrl,
-                        accentColor = cloud.accentColor,
-                        totalEpisodes = cloud.totalEpisodes,
-                        status = WatchStatus.fromStored(cloud.status).let {
-                            if (it == WatchStatus.NONE) WatchStatus.PLAN_TO_WATCH else it
-                        }.name,
-                        currentEpisode = cloud.currentEpisode.coerceAtLeast(0),
-                        rating = cloud.rating?.takeIf { it in 1..10 },
-                        startedAt = cloud.startedAt,
-                        completedAt = cloud.completedAt,
-                        updatedAt = cloud.updatedAt,
-                        isDeleted = cloud.isDeleted,
-                        needsSync = needsServerTimestampBackfill
-                    )
-                    if (needsServerTimestampBackfill) {
-                        queuedLocalUpload = true
-                    }
-                    val episodes = if (cloud.isDeleted) {
-                        emptyList()
-                    } else {
-                        cloud.watchedEpisodes
-                            .distinct()
-                            .sorted()
-                            .map { epNum ->
-                                WatchedEpisodeEntity(
-                                    anilistId = cloud.anilistId,
-                                    episodeNumber = epNum,
-                                    watchedAt = cloud.updatedAt.takeIf { it > 0L } ?: nowFallback
-                                )
-                            }
-                    }
-                    dao.replaceEntryAndWatchedEpisodes(
-                        anilistId = cloud.anilistId,
-                        entry = entity,
-                        watchedEpisodes = episodes
-                    )
-                }
-                local.updatedAt > cloud.updatedAt -> {
-                    if (!local.needsSync) {
-                        dao.markNeedsSync(local.anilistId)
-                    }
-                    queuedLocalUpload = true
-                }
-                needsServerTimestampBackfill -> {
-                    if (!local.needsSync) {
-                        dao.markNeedsSync(local.anilistId)
-                    }
-                    queuedLocalUpload = true
-                }
+            val local = localById[cloud.anilistId]
+            // Copies from an old app version have no server time. Upload them again, so they get one.
+            val needsServerTime = !cloud.hasPendingWrites && cloud.serverUpdatedAtMillis == null
+            if (local == null || cloud.updatedAt > local.updatedAt) {
+                downloads += cloud.toListEntry(needsSync = needsServerTime)
+                if (needsServerTime) uploads += cloud.anilistId
+            } else if (local.updatedAt > cloud.updatedAt || needsServerTime) {
+                uploads += cloud.anilistId
             }
         }
 
+        var hasUploads = uploads.isNotEmpty()
         if (markLocalOnlyForUpload) {
-            val allLocal = dao.getAllEntriesIncludingDeleted()
-            for (local in allLocal) {
-                if (local.anilistId !in cloudIds) {
-                    if (!local.needsSync) {
-                        dao.markNeedsSync(local.anilistId)
-                    }
-                    queuedLocalUpload = true
-                } else if (local.needsSync) {
-                    queuedLocalUpload = true
-                }
-            }
+            val cloudIds = cloudEntries.mapTo(HashSet()) { it.anilistId }
+            val downloaded = downloads.mapTo(HashSet()) { it.entry.anilistId }
+            uploads += localById.keys - cloudIds
+            hasUploads = uploads.isNotEmpty() || localById.values.any { it.needsSync && it.anilistId !in downloaded }
         }
 
-        if (queuedLocalUpload) {
-            onLocalMutation()
-        }
-        return queuedLocalUpload
+        if (downloads.isNotEmpty()) dao.replaceOlderShows(downloads)
+        val notMarkedYet = uploads.filter { localById[it]?.needsSync == false }
+        if (notMarkedYet.isNotEmpty()) dao.markAllNeedSync(notMarkedYet)
+        if (hasUploads) onLocalMutation()
+        return hasUploads
+    }
+
+    private fun CloudWatchlistRecord.toListEntry(needsSync: Boolean): ListEntryWithEpisodes {
+        val watchedAt = updatedAt.takeIf { it > 0L } ?: clock()
+        val numbers = if (isDeleted) emptyList() else watchedEpisodes.distinct().sorted()
+        return ListEntryWithEpisodes(
+            entry = ListEntryEntity(
+                anilistId = anilistId,
+                title = title,
+                coverImageUrl = coverImageUrl,
+                accentColor = accentColor,
+                totalEpisodes = totalEpisodes,
+                status = WatchStatus.fromStored(status).let {
+                    if (it == WatchStatus.NONE) WatchStatus.PLAN_TO_WATCH else it
+                }.name,
+                currentEpisode = currentEpisode.coerceAtLeast(0),
+                rating = rating?.takeIf { it in 1..10 },
+                startedAt = startedAt,
+                completedAt = completedAt,
+                updatedAt = updatedAt,
+                isDeleted = isDeleted,
+                needsSync = needsSync
+            ),
+            watchedEpisodes = numbers.map { WatchedEpisodeEntity(anilistId, it, watchedAt) }
+        )
     }
 
     suspend fun clearAllLocalWatchlist() {
         dao.clearAllLocalData()
-    }
-
-    fun computeStats(
-        entries: List<ListEntryEntity>,
-        watchedEpisodes: List<WatchedEpisodeEntity>,
-        guidesByAnime: Map<Int, List<Episode>> = emptyMap()
-    ): WatchlistStats {
-        val activeEntries = entries.filter { !it.isDeleted }
-        val activeIds = activeEntries.mapTo(HashSet()) { it.anilistId }
-        val activeWatched = watchedEpisodes.filter { it.anilistId in activeIds }
-        val watchedByAnime = activeWatched.groupBy(
-            keySelector = { it.anilistId },
-            valueTransform = { it.episodeNumber }
-        ).mapValues { (_, eps) -> eps.toSet() }
-
-        var skippedFillerTotal = 0
-        activeEntries.forEach { entry ->
-            val guide = guidesByAnime[entry.anilistId]?.takeIf { it.isNotEmpty() }
-                ?: coreGuideProvider(entry.anilistId)
-            if (guide.isNotEmpty() && entry.currentEpisode > 0) {
-                val watchedSet = watchedByAnime[entry.anilistId].orEmpty()
-                val skippedForShow = guide.count { ep ->
-                    ep.type != EpisodeType.CANON &&
-                        ep.number <= entry.currentEpisode &&
-                        ep.number !in watchedSet
-                }
-                skippedFillerTotal += skippedForShow
-            }
-        }
-
-        val hoursSaved = (skippedFillerTotal * 23) / 60
-        return WatchlistStats(
-            totalEpisodesWatched = activeWatched.size,
-            totalFillerSkipped = skippedFillerTotal,
-            totalHoursSaved = hoursSaved
-        )
     }
 }

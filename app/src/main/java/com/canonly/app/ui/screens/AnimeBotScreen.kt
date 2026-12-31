@@ -52,7 +52,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -70,13 +69,14 @@ import com.canonly.app.model.BotMessage
 import com.canonly.app.model.BotSender
 import com.canonly.app.model.WatchStatus
 import com.canonly.app.ui.components.ConfirmRemoveFromListDialog
+import com.canonly.app.ui.components.CoverPlaceholder
+import com.canonly.app.ui.components.EmptyState
 import com.canonly.app.ui.components.FillerMapBar
-import com.canonly.app.ui.components.HatchedCoverBlock
-import com.canonly.app.ui.components.LOGO_TILT_DEGREES
 import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.MangaPanelCard
 import com.canonly.app.ui.components.QuickRatingBottomSheet
+import com.canonly.app.ui.components.ScreenHeader
 import com.canonly.app.ui.components.WatchlistStatusBottomSheet
 import com.canonly.app.ui.theme.CanonlyTheme
 import com.canonly.app.ui.theme.readableInk
@@ -139,92 +139,39 @@ fun AnimeBotScreen(
             .background(colors.background)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = spacing.screenHorizontal, vertical = spacing.md),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .rotate(LOGO_TILT_DEGREES)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.red)
-                            .border(spacing.borderThick, colors.cardBorder, RoundedCornerShape(12.dp)),
-                        contentAlignment = Alignment.Center
+            ScreenHeader(title = "AnimeBot") {
+                if (uiState.isSignedIn && uiState.botEnabled) {
+                    val barCount = uiState.dailyLimit.coerceIn(1, 10)
+                    Surface(
+                        modifier = Modifier.testTag("bot_quota_pill"),
+                        shape = RoundedCornerShape(999.dp),
+                        color = colors.surfaceMuted
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ChatBubbleOutline,
-                            contentDescription = "AnimeBot icon",
-                            tint = colors.onRed,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = "AnimeBot",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = colors.text,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = stringResource(R.string.bot_subtitle),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.mutedText,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(6.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (uiState.isSignedIn && uiState.botEnabled) {
-                        val barCount = uiState.dailyLimit.coerceIn(1, 10)
-                        Surface(
-                            modifier = Modifier.testTag("bot_quota_pill"),
-                            shape = RoundedCornerShape(999.dp),
-                            color = colors.surfaceMuted
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    for (i in 1..barCount) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(width = 4.dp, height = 10.dp)
-                                                .clip(RoundedCornerShape(2.dp))
-                                                .background(
-                                                    if (i <= uiState.questionsRemaining) colors.text else Color.Transparent
-                                                )
-                                                .border(1.dp, colors.text, RoundedCornerShape(2.dp))
-                                        )
-                                    }
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                for (i in 1..barCount) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 4.dp, height = 10.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(
+                                                if (i <= uiState.questionsRemaining) colors.text else Color.Transparent
+                                            )
+                                            .border(1.dp, colors.text, RoundedCornerShape(2.dp))
+                                    )
                                 }
-                                Text(
-                                    text = "${uiState.questionsRemaining} of ${uiState.dailyLimit} left",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = colors.text,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
                             }
+                            Text(
+                                text = "${uiState.questionsRemaining} of ${uiState.dailyLimit} left",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = colors.text,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -239,55 +186,42 @@ fun AnimeBotScreen(
                         .padding(horizontal = spacing.screenHorizontal),
                     contentAlignment = Alignment.Center
                 ) {
-                    MangaPanelCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 520.dp)
-                            .testTag("bot_sign_in_card"),
-                        contentPadding = PaddingValues(20.dp)
+                    EmptyState(
+                        icon = Icons.Rounded.ChatBubbleOutline,
+                        title = stringResource(R.string.bot_sign_in_title),
+                        body = stringResource(R.string.bot_sign_in_subtitle),
+                        modifier = Modifier.testTag("bot_sign_in_card")
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(
-                                text = stringResource(R.string.bot_sign_in_title),
-                                style = MaterialTheme.typography.titleLarge,
-                                color = colors.text
-                            )
-                            Text(
-                                text = stringResource(R.string.bot_sign_in_subtitle),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.mutedText
-                            )
-                            MangaActionButton(
-                                text = if (uiState.isAuthBusy) {
-                                    "Signing in\u2026"
+                        MangaActionButton(
+                            text = if (uiState.isAuthBusy) {
+                                "Signing in\u2026"
+                            } else {
+                                stringResource(R.string.continue_with_google)
+                            },
+                            onClick = { onSignInWithGoogle(context) },
+                            enabled = !uiState.isAuthBusy,
+                            containerColor = colors.invertedSurface,
+                            contentColor = colors.onInvertedSurface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("bot_sign_in_button"),
+                            leadingIcon = {
+                                if (uiState.isAuthBusy) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        color = colors.onInvertedSurface,
+                                        strokeWidth = 2.dp
+                                    )
                                 } else {
-                                    stringResource(R.string.continue_with_google)
-                                },
-                                onClick = { onSignInWithGoogle(context) },
-                                enabled = !uiState.isAuthBusy,
-                                containerColor = colors.invertedSurface,
-                                contentColor = colors.onInvertedSurface,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("bot_sign_in_button"),
-                                leadingIcon = {
-                                    if (uiState.isAuthBusy) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(18.dp),
-                                            color = colors.onInvertedSurface,
-                                            strokeWidth = 2.dp
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Rounded.AccountCircle,
-                                            contentDescription = null,
-                                            tint = colors.onInvertedSurface,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = Icons.Rounded.AccountCircle,
+                                        contentDescription = null,
+                                        tint = colors.onInvertedSurface,
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
-                            )
-                        }
+                            }
+                        )
                     }
                 }
             } else if (!uiState.botEnabled) {
@@ -321,7 +255,7 @@ fun AnimeBotScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Bedtime,
                                     contentDescription = stringResource(R.string.bot_resting_title),
-                                    tint = colors.red,
+                                    tint = colors.primary,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -395,7 +329,7 @@ fun AnimeBotScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Schedule,
                                 contentDescription = null,
-                                tint = colors.red,
+                                tint = colors.primary,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
@@ -503,7 +437,7 @@ fun AnimeBotScreen(
                                     }
                                 ),
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.text),
-                                cursorBrush = SolidColor(colors.red),
+                                cursorBrush = SolidColor(colors.primary),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("bot_input_field")
@@ -519,7 +453,7 @@ fun AnimeBotScreen(
                             .size(50.dp)
                             .testTag("bot_send_button"),
                         shape = RoundedCornerShape(14.dp),
-                        color = if (canSendDraft) colors.red else colors.surfaceMuted,
+                        color = if (canSendDraft) colors.primary else colors.surfaceMuted,
                         border = BorderStroke(
                             spacing.borderThick,
                             if (canSendDraft) colors.border else colors.lines
@@ -536,7 +470,7 @@ fun AnimeBotScreen(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                                     contentDescription = "Send question to AnimeBot",
-                                    tint = if (canSendDraft) colors.onRed else colors.mutedText,
+                                    tint = if (canSendDraft) colors.onPrimary else colors.mutedText,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -616,7 +550,6 @@ private fun BotThinkingBubble() {
         modifier = Modifier
             .fillMaxWidth()
             .testTag("bot_thinking_indicator"),
-        hasShadow = false,
         contentPadding = PaddingValues(14.dp)
     ) {
         Row(
@@ -625,7 +558,7 @@ private fun BotThinkingBubble() {
         ) {
             CircularProgressIndicator(
                 modifier = Modifier.size(18.dp),
-                color = colors.red,
+                color = colors.primary,
                 strokeWidth = 2.dp
             )
             Text(
@@ -668,8 +601,7 @@ private fun BotMessageBubble(
     } else {
         MangaPanelCard(
             modifier = Modifier.fillMaxWidth(),
-            borderColor = if (message.isError) colors.red else colors.border,
-            hasShadow = !message.isError,
+            borderColor = if (message.isError) colors.danger else Color.Transparent,
             contentPadding = PaddingValues(14.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -681,7 +613,7 @@ private fun BotMessageBubble(
                         Icon(
                             imageVector = Icons.Rounded.ErrorOutline,
                             contentDescription = "AnimeBot error notice",
-                            tint = colors.red,
+                            tint = colors.primary,
                             modifier = Modifier
                                 .padding(top = 2.dp)
                                 .size(18.dp)
@@ -734,8 +666,7 @@ private fun BotMessageBubble(
                             if (sampleAnime != null) {
                                 FillerMapBar(
                                     episodes = sampleAnime.episodes,
-                                    height = 18.dp,
-                                    cornerRadius = 8.dp
+                                    height = 18.dp
                                 )
                             }
                             Row(
@@ -792,7 +723,7 @@ private fun BotMessageBubble(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    HatchedCoverBlock(
+                                    CoverPlaceholder(
                                         monogram = "",
                                         accentColor = rec.accentColor,
                                         cornerRadius = 8.dp,

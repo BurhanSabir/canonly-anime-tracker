@@ -265,7 +265,7 @@ object RecommendationEngine {
 
     fun mapRecommendationDtoToAnime(dto: AniListMediaDto): Anime {
         val title = resolveTitle(dto)
-        val coverUrl = dto.coverImage?.extraLarge ?: dto.coverImage?.large
+        val coverUrl = dto.coverImage?.bestUrl
         val year = dto.seasonYear ?: dto.startDate?.year ?: 0
         val seasonText = AniListTextUtils.formatSeasonLabel(
             season = dto.season,

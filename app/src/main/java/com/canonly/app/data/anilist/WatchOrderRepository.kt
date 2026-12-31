@@ -81,24 +81,37 @@ class WatchOrderRepository(
     }
 
     /**
-     * A hand-made guide does not know seasons announced after it was written.
-     * AniList links them as sequels, so add those that start after everything in the guide.
+     * A hand-made guide does not know what was announced after it was written. AniList links new
+     * seasons as sequels and new movies as side stories, so add those that start after everything in the guide.
      */
-    private fun findSeasonsNewerThanGuide(
+    private fun findEntriesNewerThanGuide(
         allowedById: Map<Int, AniListMediaDto>,
-        guideIds: Set<Int>
-    ): List<AniListMediaDto> {
+        guide: WatchOrderGuideSpec
+    ): List<WatchOrderNodeItem> {
         val order = compareBy<AniListMediaDto>({ dateSortKey(it).first }, { dateSortKey(it).second }, { dateSortKey(it).third })
+        val guideIds = guide.allAniListIds.toSet()
+        val kindById = (guide.story + guide.release).associate { it.anilistId to it.kind }
         val guideEntries = guideIds.mapNotNull { allowedById[it] }
         val newest = guideEntries.maxWithOrNull(order) ?: return emptyList()
         return guideEntries
-            .flatMap { it.relations?.edges.orEmpty() }
-            .filter { it.relationType.equals("SEQUEL", ignoreCase = true) }
-            .mapNotNull { it.node }
-            .filter { it.id !in guideIds && isAnimeType(it) && contentFilter.isAllowed(it) }
-            .filter { order.compare(it, newest) > 0 }
-            .distinctBy { it.id }
-            .sortedWith(order)
+            .flatMap { entry ->
+                entry.relations?.edges.orEmpty().mapNotNull { edge ->
+                    val node = edge.node ?: return@mapNotNull null
+                    val isMovie = node.format.equals("MOVIE", ignoreCase = true)
+                    when (edge.relationType?.uppercase()) {
+                        // The next part of a side story is a side story too
+                        "SEQUEL" -> node to (kindById[entry.id] ?: WatchOrderKind.MAIN)
+                        "SIDE_STORY" -> if (isMovie) node to WatchOrderKind.SIDE_STORY else null
+                        else -> null
+                    }
+                }
+            }
+            .filter { (node, _) -> node.id !in guideIds && isAnimeType(node) && contentFilter.isAllowed(node) }
+            .filter { (node, _) -> order.compare(node, newest) > 0 }
+            .sortedWith { a, b -> kindPriority(a.second).compareTo(kindPriority(b.second)) }
+            .distinctBy { (node, _) -> node.id }
+            .sortedWith { a, b -> order.compare(a.first, b.first) }
+            .map { (node, kind) -> node.toNodeItem(kind = kind) }
     }
 
     private suspend fun buildFromGuide(
@@ -121,13 +134,12 @@ class WatchOrderRepository(
         }
 
         val guideNodeIds = guide.allAniListIds.toSet()
-        val newSeasons = findSeasonsNewerThanGuide(allowedById, guideNodeIds)
-            .map { it.toNodeItem(kind = WatchOrderKind.MAIN) }
+        val newEntries = findEntriesNewerThanGuide(allowedById, guide)
         val altIds = rootDto.relations?.edges.orEmpty()
             .filter { it.relationType.equals("ALTERNATIVE", ignoreCase = true) }
             .mapNotNull { edge ->
                 val node = edge.node ?: return@mapNotNull null
-                if (isAnimeType(node) && contentFilter.isAllowed(node) && node.id !in guideNodeIds) {
+                if (isAnimeType(node) && contentFilter.isAllowed(node) && node.id !in guideNodeIds && node.id !in guide.matchIds) {
                     node
                 } else {
                     null
@@ -146,10 +158,13 @@ class WatchOrderRepository(
             rootAnilistId = rootAniId,
             rootTitle = rootTitle,
             rootAccentColor = rootAccent,
-            releaseTimeline = releaseNodes + newSeasons,
-            storyTimeline = storyNodes + newSeasons,
+            releaseTimeline = releaseNodes + newEntries,
+            storyTimeline = if (storyNodes.isEmpty()) emptyList() else storyNodes + newEntries,
             alternatives = altNodes,
-            isFromGuide = true
+            isFromGuide = true,
+            isStoryOrderBest = guide.storyIsBestOrder,
+            // The AniList query already leaves blocked titles out, so they are the ones that did not come back
+            hiddenCount = guideNodeIds.count { it !in allowedById }
         )
     }
 
@@ -468,7 +483,7 @@ class WatchOrderRepository(
             month = startDate?.month,
             day = startDate?.day,
             seasonLabel = seasonText,
-            coverImageUrl = coverImage?.extraLarge ?: coverImage?.large,
+            coverImageUrl = coverImage?.bestUrl,
             accentColor = AniListTextUtils.parseAniListColor(coverImage?.color, id),
             kind = kind,
             note = note

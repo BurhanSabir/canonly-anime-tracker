@@ -72,4 +72,27 @@ class PartialNameSearchTest {
         assertEquals("Attack on Titan", SearchTitleHints.complete("tita"))
         assertNull(SearchTitleHints.complete("qzx"))
     }
+
+    @Test
+    fun theShowWithExactlyThatNameComesFirst() {
+        val found = listOf("Attack on Titan Season 2", "Attack on Titan: No Regrets", "Attack on Titan", "Titan")
+        assertEquals(
+            listOf("Attack on Titan", "Attack on Titan Season 2", "Attack on Titan: No Regrets", "Titan"),
+            SearchTitleHints.bestFirst(" attack ON titan", found, { 0 }) { listOf(it) }
+        )
+        assertEquals(found, SearchTitleHints.bestFirst("", found, { 0 }) { listOf(it) })
+    }
+
+    @Test
+    fun bestKnownShowComesBeforeOddOnes() {
+        val popularity = mapOf(
+            "Onigiri" to 10, "Demon Slayer -Kimetsu no Yaiba- The Movie: Mugen Train" to 300, "Demon Slayer: Kimetsu no Yaiba" to 900
+        )
+        assertEquals(
+            listOf("Demon Slayer: Kimetsu no Yaiba", "Demon Slayer -Kimetsu no Yaiba- The Movie: Mugen Train", "Onigiri"),
+            SearchTitleHints.bestFirst("demon sl", popularity.keys.toList(), popularity::getValue) { listOf(it) }
+        )
+        val byOtherName = listOf("Attack on Skytree" to 5, "Attack on Titan" to 1_000)
+        assertEquals("Attack on Titan", SearchTitleHints.bestFirst("aot", byOtherName, { it.second }) { listOf(it.first) }.first().first)
+    }
 }

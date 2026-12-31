@@ -1,18 +1,16 @@
 package com.canonly.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,12 +21,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Refresh
@@ -49,32 +45,35 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.canonly.app.R
 import com.canonly.app.model.WatchOrderAlternative
 import com.canonly.app.model.WatchOrderEntry
 import com.canonly.app.model.WatchOrderKind
 import com.canonly.app.model.WatchOrderMode
 import com.canonly.app.model.WatchStatus
+import com.canonly.app.ui.components.ArtworkHero
 import com.canonly.app.ui.components.ConfirmAddAllToWatchDialog
 import com.canonly.app.ui.components.MangaActionButton
+import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.MangaPanelCard
+import com.canonly.app.ui.components.RoundArtworkButton
 import com.canonly.app.ui.components.posterTitleSize
-import com.canonly.app.ui.components.mangaDashedBorder
+import com.canonly.app.ui.theme.AnimeTint
 import com.canonly.app.ui.theme.CanonlyTheme
-import com.canonly.app.ui.theme.PrintInk
-import com.canonly.app.ui.theme.readableInk
-import com.canonly.app.ui.theme.DisplayFontFamily
+import com.canonly.app.ui.theme.StatusBarOverArtwork
 import com.canonly.app.ui.viewmodel.WatchOrderUiState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
@@ -95,9 +94,44 @@ fun WatchOrderScreen(
     onDismissAddAllPlanToWatch: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    AnimeTint(uiState.accentColor) {
+        WatchOrderContent(
+            uiState = uiState,
+            events = events,
+            onBack = onBack,
+            onRetry = onRetry,
+            onSetIncludeSideStories = onSetIncludeSideStories,
+            onSetOrderMode = onSetOrderMode,
+            onOpenAnimeDetail = onOpenAnimeDetail,
+            onAskBot = onAskBot,
+            onRequestAddAllPlanToWatch = onRequestAddAllPlanToWatch,
+            onConfirmAddAllPlanToWatch = onConfirmAddAllPlanToWatch,
+            onDismissAddAllPlanToWatch = onDismissAddAllPlanToWatch,
+            modifier = modifier
+        )
+    }
+}
+
+@Composable
+private fun WatchOrderContent(
+    uiState: WatchOrderUiState,
+    events: Flow<String>,
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+    onSetIncludeSideStories: (Boolean) -> Unit,
+    onSetOrderMode: (WatchOrderMode) -> Unit,
+    onOpenAnimeDetail: (String) -> Unit,
+    onAskBot: () -> Unit,
+    onRequestAddAllPlanToWatch: () -> Unit,
+    onConfirmAddAllPlanToWatch: () -> Unit,
+    onDismissAddAllPlanToWatch: () -> Unit,
+    modifier: Modifier
+) {
     val colors = CanonlyTheme.colors
     val spacing = CanonlyTheme.spacing
-    val headerAccent = uiState.accentColor ?: colors.red
+    val headerAccent = uiState.accentColor ?: colors.primary
+    StatusBarOverArtwork(true)
+    val selectedTab = if (colors.isNight) colors.border else colors.background
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(events) {
@@ -119,6 +153,7 @@ fun WatchOrderScreen(
             WatchOrderHeader(
                 title = uiState.title.ifBlank { stringResource(R.string.watch_order_title) },
                 accentColor = headerAccent,
+                coverImageUrl = uiState.anime?.coverImageUrl,
                 completedMain = uiState.completedMainCount,
                 totalMain = uiState.totalMainCount,
                 showProgress = !uiState.isLoading && !uiState.isBlocked && uiState.errorMessage == null &&
@@ -138,8 +173,7 @@ fun WatchOrderScreen(
                         MangaPanelCard(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("watch_order_blocked_card"),
-                            shadowOffset = 4.dp
+                                .testTag("watch_order_blocked_card")
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -151,7 +185,7 @@ fun WatchOrderScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Shield,
                                     contentDescription = "Blocked title",
-                                    tint = colors.red,
+                                    tint = colors.primary,
                                     modifier = Modifier.size(36.dp)
                                 )
                                 Text(
@@ -180,8 +214,7 @@ fun WatchOrderScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         MangaPanelCard(
-                            modifier = Modifier.testTag("watch_order_loading_card"),
-                            shadowOffset = 4.dp
+                            modifier = Modifier.testTag("watch_order_loading_card")
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -227,7 +260,7 @@ fun WatchOrderScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.WifiOff,
                                     contentDescription = uiState.errorMessage,
-                                    tint = colors.red,
+                                    tint = colors.primary,
                                     modifier = Modifier.size(36.dp)
                                 )
                                 Text(
@@ -239,15 +272,14 @@ fun WatchOrderScreen(
                                 MangaActionButton(
                                     text = "Tap to retry",
                                     onClick = onRetry,
-                                    containerColor = colors.red,
-                                    contentColor = colors.onRed,
-                                    hasShadow = false,
+                                    containerColor = colors.primary,
+                                    contentColor = colors.onPrimary,
                                     modifier = Modifier.testTag("watch_order_retry_button"),
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.Rounded.Refresh,
                                             contentDescription = null,
-                                            tint = colors.onRed,
+                                            tint = colors.onPrimary,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -268,8 +300,7 @@ fun WatchOrderScreen(
                         MangaPanelCard(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("watch_order_standalone_card"),
-                            shadowOffset = 4.dp
+                                .testTag("watch_order_standalone_card")
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -281,7 +312,7 @@ fun WatchOrderScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Timeline,
                                     contentDescription = null,
-                                    tint = headerAccent,
+                                    tint = colors.text,
                                     modifier = Modifier.size(36.dp)
                                 )
                                 Text(
@@ -299,7 +330,6 @@ fun WatchOrderScreen(
                                 MangaActionButton(
                                     text = stringResource(R.string.ask_animebot),
                                     onClick = onAskBot,
-                                    hasShadow = false,
                                     modifier = Modifier.testTag("watch_order_ask_bot_button")
                                 )
                             }
@@ -320,7 +350,7 @@ fun WatchOrderScreen(
                                     bottom = if (uiState.hasDualOrder) 8.dp else 14.dp
                                 ),
                             shape = RoundedCornerShape(14.dp),
-                            color = colors.surfaceMuted
+                            color = colors.surface
                         ) {
                             Row(
                                 modifier = Modifier
@@ -335,8 +365,7 @@ fun WatchOrderScreen(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("watch_order_main_tab"),
                                     shape = RoundedCornerShape(10.dp),
-                                    color = if (!uiState.includeSideStories) colors.surface else Color.Transparent,
-                                    border = if (!uiState.includeSideStories) BorderStroke(1.5.dp, colors.cardBorder) else null
+                                    color = if (!uiState.includeSideStories) selectedTab else Color.Transparent
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Text(
@@ -353,8 +382,7 @@ fun WatchOrderScreen(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("watch_order_side_tab"),
                                     shape = RoundedCornerShape(10.dp),
-                                    color = if (uiState.includeSideStories) colors.surface else Color.Transparent,
-                                    border = if (uiState.includeSideStories) BorderStroke(1.5.dp, colors.cardBorder) else null
+                                    color = if (uiState.includeSideStories) selectedTab else Color.Transparent
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Text(
@@ -379,7 +407,7 @@ fun WatchOrderScreen(
                                     )
                                     .testTag("watch_order_mode_switch"),
                                 shape = RoundedCornerShape(14.dp),
-                                color = colors.surfaceMuted
+                                color = colors.surface
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -395,8 +423,7 @@ fun WatchOrderScreen(
                                             .defaultMinSize(minHeight = 48.dp)
                                             .testTag("watch_order_release_tab"),
                                         shape = RoundedCornerShape(10.dp),
-                                        color = if (isRelease) colors.surface else Color.Transparent,
-                                        border = if (isRelease) BorderStroke(1.5.dp, colors.cardBorder) else null
+                                        color = if (isRelease) selectedTab else Color.Transparent
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Text(
@@ -413,12 +440,14 @@ fun WatchOrderScreen(
                                             .defaultMinSize(minHeight = 48.dp)
                                             .testTag("watch_order_story_tab"),
                                         shape = RoundedCornerShape(10.dp),
-                                        color = if (!isRelease) colors.surface else Color.Transparent,
-                                        border = if (!isRelease) BorderStroke(1.5.dp, colors.cardBorder) else null
+                                        color = if (!isRelease) selectedTab else Color.Transparent
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Text(
-                                                text = stringResource(R.string.watch_order_story_order),
+                                                text = stringResource(
+                                                    if (uiState.isStoryOrderBest) R.string.watch_order_best_order
+                                                    else R.string.watch_order_story_order
+                                                ),
                                                 style = MaterialTheme.typography.labelLarge,
                                                 color = colors.text
                                             )
@@ -445,11 +474,47 @@ fun WatchOrderScreen(
                             ) { index, step ->
                                 TimelineOrderRow(
                                     entry = step,
-                                    accentColor = headerAccent,
-                                    isFirst = index == 0,
-                                    isLast = index == uiState.visibleSteps.lastIndex,
                                     onClick = { onOpenAnimeDetail(step.canonicalAnimeId) }
                                 )
+                            }
+
+                            if (uiState.missingMainCount > 0) {
+                                item(key = "add_all") {
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    MangaActionButton(
+                                        text = "${stringResource(R.string.watch_order_add_all_plan)} (${uiState.missingMainCount})",
+                                        onClick = onRequestAddAllPlanToWatch,
+                                        enabled = !uiState.isAddingAll,
+                                        containerColor = colors.surface,
+                                        contentColor = colors.text,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("watch_order_add_all_button"),
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Rounded.PlaylistAdd,
+                                                contentDescription = null,
+                                                tint = colors.text,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+
+                            if (uiState.hiddenCount > 0) {
+                                item(key = "hidden_note") {
+                                    Text(
+                                        text = pluralStringResource(
+                                            R.plurals.watch_order_hidden, uiState.hiddenCount, uiState.hiddenCount
+                                        ),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.mutedText,
+                                        modifier = Modifier
+                                            .padding(top = 12.dp)
+                                            .testTag("watch_order_hidden_note")
+                                    )
+                                }
                             }
 
                             if (uiState.alternatives.isNotEmpty()) {
@@ -498,30 +563,8 @@ fun WatchOrderScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            if (uiState.missingMainCount > 0) {
-                                MangaActionButton(
-                                    text = "${stringResource(R.string.watch_order_add_all_plan)} (${uiState.missingMainCount})",
-                                    onClick = onRequestAddAllPlanToWatch,
-                                    enabled = !uiState.isAddingAll,
-                                    containerColor = colors.surface,
-                                    contentColor = colors.text,
-                                    borderColor = colors.border,
-                                    hasShadow = false,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("watch_order_add_all_button"),
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Rounded.PlaylistAdd,
-                                            contentDescription = null,
-                                            tint = colors.text,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                )
-                            }
-
-                            val continueFg = headerAccent.readableInk()
+                            val isFinished = uiState.totalMainCount > 0 &&
+                                uiState.completedMainCount == uiState.totalMainCount
                             MangaActionButton(
                                 text = uiState.nextContinueLabel,
                                 onClick = {
@@ -531,33 +574,28 @@ fun WatchOrderScreen(
                                     }
                                 },
                                 enabled = uiState.continueTargetAnimeId != null || uiState.anime != null,
-                                containerColor = headerAccent,
-                                contentColor = continueFg,
-                                hasShadow = true,
-                                borderColor = colors.border,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("watch_order_continue_button"),
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = Icons.Rounded.PlayArrow,
+                                        // Nothing left to play once every main part is finished
+                                        imageVector = if (isFinished) Icons.Rounded.Check else Icons.Rounded.PlayArrow,
                                         contentDescription = null,
-                                        tint = continueFg,
+                                        tint = colors.onPrimary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
                             )
 
-                            Text(
-                                text = if (uiState.isFromGuide) {
-                                    stringResource(R.string.watch_order_source_guide)
-                                } else {
-                                    stringResource(R.string.watch_order_source_anilist)
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.mutedText,
-                                textAlign = TextAlign.Center
-                            )
+                            if (uiState.isFromGuide && LocalConfiguration.current.screenHeightDp >= 480) {
+                                Text(
+                                    text = stringResource(R.string.watch_order_source_guide),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.mutedText,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
                     }
                 }
@@ -598,263 +636,147 @@ fun WatchOrderScreen(
 private fun WatchOrderHeader(
     title: String,
     accentColor: Color,
+    coverImageUrl: String?,
     completedMain: Int,
     totalMain: Int,
     showProgress: Boolean,
     onBack: () -> Unit
 ) {
-    val colors = CanonlyTheme.colors
-    val headerInk = accentColor.readableInk()
-    val progress = if (totalMain > 0) completedMain.toFloat() / totalMain.toFloat() else 0f
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(accentColor)
+    // Sideways there is little height, so the title moves next to the back button
+    val isShort = LocalConfiguration.current.screenHeightDp < 480
+    ArtworkHero(
+        coverImageUrl = coverImageUrl,
+        accentColor = accentColor,
+        contentDescription = "$title cover",
+        height = if (isShort) 96.dp else 236.dp
     ) {
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val step = 12.dp.toPx()
-            val stripe = headerInk.copy(alpha = 0.12f)
-            clipRect {
-                var x = -size.height
-                while (x < size.width + size.height) {
-                    drawLine(
-                        color = stripe,
-                        start = Offset(x, size.height),
-                        end = Offset(x + size.height, 0f),
-                        strokeWidth = 3.dp.toPx()
-                    )
-                    x += step
-                }
-            }
-        }
-
+        RoundArtworkButton(
+            icon = Icons.AutoMirrored.Rounded.ArrowBack,
+            contentDescription = "Back",
+            onClick = onBack,
+            modifier = Modifier
+                .statusBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .testTag("watch_order_back_button")
+        )
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .align(Alignment.BottomStart)
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(
+                    start = if (isShort) 78.dp else 20.dp,
+                    end = 20.dp,
+                    top = if (isShort) 8.dp else 72.dp,
+                    bottom = 12.dp
+                ),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        onClick = onBack,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("watch_order_back_button"),
-                        shape = RoundedCornerShape(14.dp),
-                        color = colors.surface,
-                        border = BorderStroke(2.dp, colors.cardBorder)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Back",
-                                tint = colors.text,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = stringResource(R.string.watch_order_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = headerInk
-                    )
-                }
-            }
-
-            val titleSize = posterTitleSize(title, 328.dp)
+            val titleSize = posterTitleSize(title, 320.dp, largest = 28f, LocalDensity.current.fontScale)
             Text(
                 text = title,
-                fontFamily = DisplayFontFamily,
-                fontWeight = FontWeight.ExtraBold,
+                style = MaterialTheme.typography.headlineLarge.copy(lineBreak = LineBreak.Heading),
                 fontSize = titleSize,
-                lineHeight = titleSize * 1.18f,
-                color = headerInk,
+                letterSpacing = titleSize * -0.03f,
+                lineHeight = titleSize * 1.1f,
+                color = Color.White,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-
+            Text(
+                text = if (showProgress) {
+                    "Watch order, $completedMain of $totalMain finished"
+                } else {
+                    stringResource(R.string.watch_order_title)
+                },
+                style = MaterialTheme.typography.bodyLarge,
+                color = Color.White.copy(alpha = 0.9f),
+                modifier = Modifier.testTag("watch_order_progress_text")
+            )
             if (showProgress) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                val progress = if (totalMain > 0) completedMain.toFloat() / totalMain else 0f
+                Box(
+                    modifier = Modifier
+                        .padding(top = 6.dp)
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color.White.copy(alpha = 0.32f))
                 ) {
                     Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .height(7.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(headerInk.copy(alpha = 0.28f))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(progress.coerceIn(if (completedMain > 0) 0.04f else 0f, 1f))
-                                .height(7.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(headerInk)
-                        )
-                    }
-                    Text(
-                        text = "$completedMain of $totalMain done",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = headerInk,
-                        modifier = Modifier.testTag("watch_order_progress_text")
+                            .fillMaxWidth(progress.coerceIn(0f, 1f))
+                            .height(4.dp)
+                            .background(Color.White)
                     )
                 }
             }
         }
-
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(2.dp)
-                .background(colors.border)
-        )
     }
 }
 
 @Composable
 private fun TimelineOrderRow(
     entry: WatchOrderEntry,
-    accentColor: Color,
-    isFirst: Boolean,
-    isLast: Boolean,
     onClick: () -> Unit
 ) {
     val colors = CanonlyTheme.colors
-    val currentCardFg = accentColor.readableInk()
+    val isQuiet = entry.isCompleted && !entry.isCurrent
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(IntrinsicSize.Min)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (entry.isCurrent) colors.surface else Color.Transparent)
+            .clickable(onClick = onClick)
+            .defaultMinSize(minHeight = 78.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .testTag("order_step_${entry.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Vertical Connector + Step Node
-        Box(
+        Text(
+            text = if (entry.kind == WatchOrderKind.RECAP_SKIP) "" else entry.stepNumber.toString(),
+            style = MaterialTheme.typography.titleMedium,
+            color = if (entry.isCurrent) colors.text else colors.mutedText,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.width(22.dp)
+        )
+        MangaCoverArtwork(
+            coverImageUrl = entry.coverImageUrl,
+            monogram = "",
+            accentColor = entry.accentColor ?: colors.surfaceMuted,
+            contentDescription = "${entry.title} cover",
+            cornerRadius = 8.dp,
             modifier = Modifier
-                .width(42.dp)
-                .fillMaxHeight(),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(modifier = Modifier.fillMaxHeight()) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .width(2.dp)
-                        .align(Alignment.CenterHorizontally)
-                        .background(if (isFirst) Color.Transparent else colors.border)
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .width(2.dp)
-                        .align(Alignment.CenterHorizontally)
-                        .background(if (isLast) Color.Transparent else colors.border)
-                )
-            }
-
-            TimelineNodeBadge(
-                entry = entry,
-                accentColor = accentColor
+                .size(width = 46.dp, height = 62.dp)
+                .alpha(if (isQuiet) 0.6f else 1f)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = entry.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = if (isQuiet) colors.mutedText else colors.text,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
             )
-        }
-
-        Spacer(modifier = Modifier.width(8.dp))
-
-        // Step Card
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .padding(vertical = 5.dp)
-        ) {
-            when {
-                entry.isCurrent -> {
-                    MangaPanelCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("order_step_${entry.id}"),
-                        backgroundColor = accentColor,
-                        borderColor = colors.border,
-                        hasShadow = true,
-                        onClick = onClick,
-                        contentPadding = PaddingValues(12.dp)
-                    ) {
-                        OrderStepContent(
-                            title = entry.title,
-                            subtitle = entry.subtitle,
-                            note = entry.note,
-                            badgeText = entry.kind.badgeLabel,
-                            titleColor = currentCardFg,
-                            subtitleColor = currentCardFg.copy(alpha = 0.88f),
-                            noteColor = currentCardFg,
-                            badgeBg = Color.White,
-                            badgeFg = PrintInk,
-                            badgeBorder = Color.Transparent
-                        )
-                    }
-                }
-                entry.kind == WatchOrderKind.RECAP_SKIP -> {
-                    Surface(
-                        onClick = onClick,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 60.dp)
-                            .mangaDashedBorder(colors.cardBorder, strokeWidth = 2.dp, cornerRadius = 16.dp)
-                            .testTag("order_step_${entry.id}"),
-                        shape = RoundedCornerShape(16.dp),
-                        color = colors.background
-                    ) {
-                        Box(modifier = Modifier.padding(12.dp)) {
-                            OrderStepContent(
-                                title = entry.title,
-                                subtitle = entry.subtitle,
-                                note = entry.note,
-                                badgeText = entry.kind.badgeLabel,
-                                titleColor = colors.text,
-                                subtitleColor = colors.mutedText,
-                                noteColor = colors.text,
-                                badgeBg = colors.surface,
-                                badgeFg = colors.text,
-                                badgeBorder = Color.Transparent
-                            )
-                        }
-                    }
-                }
-                else -> {
-                    MangaPanelCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("order_step_${entry.id}"),
-                        backgroundColor = colors.surface,
-                        borderColor = colors.lines,
-                        borderWidth = 1.dp,
-                        onClick = onClick,
-                        contentPadding = PaddingValues(12.dp)
-                    ) {
-                        OrderStepContent(
-                            title = entry.title,
-                            subtitle = entry.subtitle,
-                            note = entry.note,
-                            badgeText = entry.kind.badgeLabel,
-                            titleColor = colors.text,
-                            subtitleColor = colors.mutedText,
-                            noteColor = colors.red,
-                            badgeBg = colors.surfaceMuted,
-                            badgeFg = colors.text,
-                            badgeBorder = Color.Transparent
-                        )
-                    }
-                }
+            Text(text = entry.subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.mutedText)
+            entry.note?.takeIf { it.isNotBlank() }?.let { note ->
+                Text(text = note, style = MaterialTheme.typography.bodyMedium, color = colors.mutedText)
             }
+        }
+        when {
+            entry.isCompleted -> Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = "Finished",
+                tint = colors.mutedText,
+                modifier = Modifier.size(22.dp)
+            )
+            // "Main" is the normal case, so only the others get a label
+            entry.kind != WatchOrderKind.MAIN -> Text(
+                text = entry.kind.badgeLabel,
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.mutedText
+            )
         }
     }
 }
@@ -898,89 +820,6 @@ private fun AlternativeVersionCard(
             badgeFg = badgeFg,
             badgeBorder = Color.Transparent
         )
-    }
-}
-
-@Composable
-private fun TimelineNodeBadge(
-    entry: WatchOrderEntry,
-    accentColor: Color
-) {
-    val colors = CanonlyTheme.colors
-    val size = 32.dp
-    val accentFg = accentColor.readableInk()
-
-    when {
-        entry.kind == WatchOrderKind.RECAP_SKIP -> {
-            Box(
-                modifier = Modifier
-                    .size(size)
-                    .clip(CircleShape)
-                    .background(colors.surface)
-                    .border(2.dp, colors.cardBorder, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.FastForward,
-                    contentDescription = "Skip recap",
-                    tint = colors.text,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-        entry.isCompleted -> {
-            Box(
-                modifier = Modifier
-                    .size(size)
-                    .clip(CircleShape)
-                    .background(colors.invertedSurface)
-                    .border(2.dp, colors.cardBorder, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = "Completed",
-                    tint = colors.onInvertedSurface,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-        entry.isCurrent -> {
-            Box(
-                modifier = Modifier
-                    .size(size)
-                    .clip(CircleShape)
-                    .background(accentColor)
-                    .border(2.dp, colors.cardBorder, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = entry.stepNumber.toString(),
-                    fontFamily = DisplayFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    color = accentFg
-                )
-            }
-        }
-        else -> {
-            Box(
-                modifier = Modifier
-                    .size(size)
-                    .clip(CircleShape)
-                    .background(colors.surface)
-                    .border(2.dp, colors.cardBorder, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = entry.stepNumber.toString(),
-                    fontFamily = DisplayFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    color = colors.text
-                )
-            }
-        }
     }
 }
 

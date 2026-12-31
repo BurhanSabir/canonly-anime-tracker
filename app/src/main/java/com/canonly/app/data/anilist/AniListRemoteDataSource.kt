@@ -1,6 +1,9 @@
 package com.canonly.app.data.anilist
 
 import com.canonly.app.BuildConfig
+import java.io.IOException
+import java.net.UnknownHostException
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -13,8 +16,6 @@ import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
-import java.io.IOException
-import java.util.concurrent.TimeUnit
 
 enum class AniListSearchFilter(val format: String? = null, val genre: String? = null) {
     ALL,
@@ -55,6 +56,13 @@ interface AniListDataSource {
         filter: AniListSearchFilter
     ): List<AniListMediaDto>
 
+    /** One page of search results, or of what is trending when [query] is empty. Pages start at 1. */
+    suspend fun searchPage(query: String, filter: AniListSearchFilter, page: Int): AniListSearchPage =
+        AniListSearchPage(
+            media = if (page == 1) searchOrTrending(query, filter) else emptyList(),
+            hasNextPage = false
+        )
+
     suspend fun fetchAnimeDetail(anilistId: Int): AniListMediaDto?
 
     suspend fun fetchAnimeRelationsBatch(ids: List<Int>): List<AniListMediaDto> = emptyList()
@@ -94,15 +102,24 @@ class AniListRemoteDataSource(
     override suspend fun searchOrTrending(
         query: String,
         filter: AniListSearchFilter
-    ): List<AniListMediaDto> {
-        val cleanQuery = query.trim()
-        val variables = buildSearchVariables(cleanQuery, filter)
+    ): List<AniListMediaDto> = searchPage(query, filter, page = 1).media
+
+    override suspend fun searchPage(
+        query: String,
+        filter: AniListSearchFilter,
+        page: Int
+    ): AniListSearchPage {
+        val variables = buildSearchVariables(query.trim(), filter, page)
         val request = GraphQLRequest(
             query = SEARCH_OR_TRENDING_QUERY,
             variables = variables
         )
         val body = executeWith429Retry { api.executePageQuery(request) }
-        return body.data?.page?.media.orEmpty()
+        val result = body.data?.page
+        return AniListSearchPage(
+            media = result?.media.orEmpty(),
+            hasNextPage = result?.pageInfo?.hasNextPage == true
+        )
     }
 
     override suspend fun fetchAnimeDetail(anilistId: Int): AniListMediaDto? {
@@ -319,11 +336,7 @@ class AniListRemoteDataSource(
         allowNotFound: Boolean = false,
         call: suspend () -> Response<GraphQLResponse<T>>
     ): GraphQLResponse<T> {
-        var response = try {
-            call()
-        } catch (e: IOException) {
-            throw AniListNetworkException("Network error calling AniList", e)
-        }
+        var response = callTwiceWhenUnstable(call)
 
         if (response.code() == 429) {
             val waitMillis = parseRetryAfterMillis(response.headers()["Retry-After"])
@@ -378,14 +391,36 @@ class AniListRemoteDataSource(
         return body
     }
 
+    /** One more try after a slow answer or a server fault. Without internet it fails at once. */
+    private suspend fun <T> callTwiceWhenUnstable(
+        call: suspend () -> Response<GraphQLResponse<T>>
+    ): Response<GraphQLResponse<T>> {
+        try {
+            val first = call()
+            if (first.code() < 500) return first
+        } catch (e: UnknownHostException) {
+            throw AniListNetworkException("No connection to AniList", e)
+        } catch (_: IOException) {
+            // A dropped or slow connection often works the second time
+        }
+        sleeper(SECOND_TRY_DELAY_MS)
+        return try {
+            call()
+        } catch (e: IOException) {
+            throw AniListNetworkException("Network error calling AniList", e)
+        }
+    }
+
     internal fun buildSearchVariables(
         cleanQuery: String,
-        filter: AniListSearchFilter
+        filter: AniListSearchFilter,
+        page: Int = 1
     ): JsonObject = buildJsonObject {
-        put("page", 1)
-        put("perPage", 25)
+        put("page", page)
+        put("perPage", SEARCH_PAGE_SIZE)
         if (cleanQuery.isNotEmpty()) {
             put("search", cleanQuery)
+            put("sort", buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive("SEARCH_MATCH")) })
         } else {
             put("sort", buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive("TRENDING_DESC")) })
         }
@@ -400,6 +435,8 @@ class AniListRemoteDataSource(
         private const val DEFAULT_RETRY_AFTER_MS = 1_000L
         private const val MAX_RETRY_AFTER_MS = 10_000L
         private const val BATCH_PACING_MS = 700L
+        private const val SEARCH_PAGE_SIZE = 25
+        private const val SECOND_TRY_DELAY_MS = 600L
         private const val MAX_AIRING_PAGES = 6
 
         internal fun parseRetryAfterMillis(headerValue: String?): Long {
@@ -451,6 +488,9 @@ class AniListRemoteDataSource(
               ${'$'}sort: [MediaSort]
             ) {
               Page(page: ${'$'}page, perPage: ${'$'}perPage) {
+                pageInfo {
+                  hasNextPage
+                }
                 media(
                   type: ANIME,
                   isAdult: false,
@@ -483,6 +523,7 @@ class AniListRemoteDataSource(
                   }
                   genres
                   averageScore
+                  popularity
                 }
               }
             }
@@ -524,6 +565,9 @@ class AniListRemoteDataSource(
                   name
                   rank
                   isMediaSpoiler
+                }
+                streamingEpisodes {
+                  title
                 }
                 nextAiringEpisode {
                   episode
@@ -692,6 +736,7 @@ class AniListRemoteDataSource(
                     format
                     episodes
                     genres
+                    popularity
                   }
                 }
               }

@@ -4,17 +4,20 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.canonly.app.data.AnimeRepository
 import com.canonly.app.data.ContentFilter
+import com.canonly.app.data.ListWithEpisodes
 import com.canonly.app.data.jikan.EpisodeGuideRepository
-import com.canonly.app.data.watchlist.AdvanceResult
+import com.canonly.app.data.observeListWithEpisodes
 import com.canonly.app.data.watchlist.ListEntryEntity
-import com.canonly.app.data.watchlist.WatchedEpisodeEntity
 import com.canonly.app.data.watchlist.WatchlistRepository
 import com.canonly.app.data.watchlist.WatchlistUndoSnapshot
 import com.canonly.app.data.watchlist.toWatchlistAnime
 import com.canonly.app.data.watchlist.toWatchlistTarget
 import com.canonly.app.model.Anime
-import com.canonly.app.model.Episode
 import com.canonly.app.model.WatchStatus
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -23,12 +26,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
-import kotlin.coroutines.CoroutineContext
-import kotlin.coroutines.EmptyCoroutineContext
 
 enum class MyListTab(val label: String, val status: WatchStatus) {
     WATCHING("Watching", WatchStatus.WATCHING),
@@ -65,61 +66,71 @@ class MyListViewModel(
     computeContext: CoroutineContext = EmptyCoroutineContext
 ) : ViewModel() {
 
-    private val tabFlow = MutableStateFlow(MyListTab.WATCHING)
-    private val sortFlow = MutableStateFlow(MyListSort.RECENT)
-    private val pendingCompletionFlow = MutableStateFlow<PendingCompletionPrompt?>(null)
-    private val pendingRatingFlow = MutableStateFlow<PendingRatingPrompt?>(null)
-
     private val _events = MutableSharedFlow<ProgressSnackbarEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<ProgressSnackbarEvent> = _events.asSharedFlow()
 
-    private val listDataFlow = combine(
-        watchlistRepository.entries,
-        watchlistRepository.allWatchedEpisodes,
+    private val actions = WatchlistActions(
+        scope = viewModelScope,
+        watchlistRepository = watchlistRepository,
+        isSkipFillerOn = { repository.preferences.value.skipFillerEnabled },
+        showMessage = { _events.tryEmit(it) }
+    )
+
+    private val tabFlow = MutableStateFlow(MyListTab.WATCHING)
+    private val sortFlow = MutableStateFlow(MyListSort.RECENT)
+
+    /** Only the shows of the open tab are read with their episodes, and only those that need them. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val tabDataFlow: Flow<TabData> = combine(
+        tabFlow.flatMapLatest { tab ->
+            observeListWithEpisodes(watchlistRepository, episodeGuideRepository) { entry ->
+                entry.watchStatus == tab.status && !entry.needsOnlyItsTotal
+            }.map { list -> tab to list }
+        },
         repository.animeCatalog,
-        episodeGuideRepository?.watchlistGuidesByAnimeFlow ?: flowOf(emptyMap()),
         repository.cachedMaxAiredEpisodes
-    ) { entries, watched, catalog, guides, maxAired -> ListData(entries, watched, catalog, guides, maxAired) }
+    ) { (tab, list), catalog, maxAired -> TabData(tab, list, catalog, maxAired) }
 
     val uiState: StateFlow<MyListUiState> = combine(
-        listDataFlow,
-        combine(tabFlow, sortFlow) { tab, sort -> tab to sort },
+        combine(tabDataFlow, sortFlow) { data, sort -> Triple(data, sort, buildShows(data, sort)) },
         repository.preferences,
-        combine(pendingCompletionFlow, pendingRatingFlow) { completion, rating -> completion to rating }
-    ) { data, (tab, sort), prefs, (completion, rating) ->
+        actions.state
+    ) { (data, sort, shows), prefs, actionState ->
         MyListUiState(
             isLoading = false,
-            selectedTab = tab,
+            selectedTab = data.tab,
             sort = sort,
-            shows = buildShows(data, tab, sort),
+            shows = shows,
             countByTab = MyListTab.entries.associateWith { candidate ->
-                data.entries.count { it.watchStatus == candidate.status }
+                data.list.entries.count { it.watchStatus == candidate.status }
             },
             skipFillerEnabled = prefs.skipFillerEnabled,
-            pendingCompletion = completion,
-            pendingRatingPrompt = rating
+            pendingCompletion = actionState.pendingCompletion,
+            pendingRatingPrompt = actionState.pendingRating
         )
     }.flowOn(computeContext)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MyListUiState())
 
-    private fun buildShows(data: ListData, tab: MyListTab, sort: MyListSort): List<Anime> {
-        val inTab = data.entries.filter { it.watchStatus == tab.status }
+    /** Such a cover says "24 episodes" and nothing else, so its episodes are not needed. */
+    private val ListEntryEntity.needsOnlyItsTotal: Boolean
+        get() = (totalEpisodes ?: 0) > 0 &&
+            watchStatus != WatchStatus.WATCHING &&
+            (watchStatus == WatchStatus.COMPLETED || currentEpisode == 0)
+
+    private fun buildShows(data: TabData, sort: MyListSort): List<Anime> {
+        val inTab = data.list.entries.filter { it.watchStatus == data.tab.status }
         val sorted = when (sort) {
-            MyListSort.RECENT -> inTab.sortedByDescending { it.updatedAt }
+            MyListSort.RECENT -> inTab // The list already has the newest change first
             MyListSort.TITLE -> inTab.sortedBy { it.title.lowercase() }
             MyListSort.RATING -> inTab.sortedByDescending { it.rating ?: 0 }
         }
-        val idsInTab = inTab.mapTo(HashSet()) { it.anilistId }
-        val watchedByAnime = data.watched
-            .filter { it.anilistId in idsInTab }
-            .groupBy({ it.anilistId }, { it.episodeNumber })
         val sampleById = contentFilter.filterAnimeList(data.catalog)
             .filter { it.anilistId != null }
             .associateBy { it.anilistId }
         return sorted.map { entry ->
-            val guide = data.guides[entry.anilistId].orEmpty()
+            val guide = data.list.guides[entry.anilistId].orEmpty()
             entry.toWatchlistAnime(
-                watchedEpisodeNumbers = watchedByAnime[entry.anilistId].orEmpty().toSet(),
+                watchedEpisodeNumbers = data.list.watchedNumbers[entry.anilistId].orEmpty(),
                 sampleBase = sampleById[entry.anilistId],
                 maxAiredEpisode = data.maxAired[entry.anilistId],
                 guideEpisodes = guide,
@@ -137,73 +148,19 @@ class MyListViewModel(
     }
 
     fun markNextEpisodeWatched(anime: Anime) {
-        val target = anime.toWatchlistTarget() ?: return
-        viewModelScope.launch {
-            val skipFiller = repository.preferences.value.skipFillerEnabled
-            when (val result = watchlistRepository.advanceOneEpisode(target, skipFiller)) {
-                is AdvanceResult.Success -> {
-                    val skippedNote = if (result.skippedCount > 0) " · ${result.skippedCount} filler skipped" else ""
-                    _events.tryEmit(
-                        ProgressSnackbarEvent.Undoable(
-                            message = "Marked Ep ${result.markedEpisode} watched$skippedNote",
-                            snapshot = result.undoSnapshot
-                        )
-                    )
-                    if (result.isLastEpisode) {
-                        pendingCompletionFlow.value = PendingCompletionPrompt(target.anilistId, target.title)
-                    }
-                }
-                is AdvanceResult.ReachedCap -> {
-                    val message = if (result.isAiringCap) {
-                        "Aired up to Ep ${result.capEpisode}"
-                    } else {
-                        "All ${result.capEpisode} episodes watched"
-                    }
-                    _events.tryEmit(ProgressSnackbarEvent.Info(message))
-                }
-            }
-        }
+        actions.markNextEpisode(anime.toWatchlistTarget() ?: return)
     }
 
-    fun undoProgress(snapshot: WatchlistUndoSnapshot) {
-        viewModelScope.launch { watchlistRepository.undo(snapshot) }
-    }
+    fun undoProgress(snapshot: WatchlistUndoSnapshot) = actions.undo(snapshot)
+    fun confirmMarkCompleted() = actions.confirmCompletion()
+    fun dismissMarkCompleted() = actions.dismissCompletion()
+    fun saveQuickRating(rating: Int) = actions.saveRating(rating)
+    fun skipQuickRating() = actions.skipRating()
 
-    fun confirmMarkCompleted() {
-        val pending = pendingCompletionFlow.value ?: return
-        pendingCompletionFlow.value = null
-        viewModelScope.launch {
-            val entry = watchlistRepository.entries.first().firstOrNull { it.anilistId == pending.anilistId } ?: return@launch
-            watchlistRepository.markAsCompleted(pending.anilistId)
-            pendingRatingFlow.value = PendingRatingPrompt(
-                anilistId = pending.anilistId,
-                title = pending.title,
-                coverImageUrl = entry.coverImageUrl,
-                accentColor = entry.accentColor,
-                initialRating = entry.rating
-            )
-        }
-    }
-
-    fun dismissMarkCompleted() {
-        pendingCompletionFlow.value = null
-    }
-
-    fun saveQuickRating(rating: Int) {
-        val prompt = pendingRatingFlow.value ?: return
-        pendingRatingFlow.value = null
-        viewModelScope.launch { watchlistRepository.updateRating(prompt.anilistId, rating) }
-    }
-
-    fun skipQuickRating() {
-        pendingRatingFlow.value = null
-    }
-
-    private class ListData(
-        val entries: List<ListEntryEntity>,
-        val watched: List<WatchedEpisodeEntity>,
+    private class TabData(
+        val tab: MyListTab,
+        val list: ListWithEpisodes,
         val catalog: List<Anime>,
-        val guides: Map<Int, List<Episode>>,
         val maxAired: Map<Int, Int>
     )
 }

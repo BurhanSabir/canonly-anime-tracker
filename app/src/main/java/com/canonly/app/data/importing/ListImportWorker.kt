@@ -45,7 +45,7 @@ class ListImportWorker(
                     }
                     setProgress(workDataOf(KEY_PROCESSED to 0, KEY_TOTAL to 0, KEY_PHASE to "Fetching AniList list\u2026"))
                     engine.importFromAniList(username) { processed, total ->
-                        if (shouldReport(processed, total)) setProgress(
+                        setProgress(
                             workDataOf(
                                 KEY_PROCESSED to processed,
                                 KEY_TOTAL to total,
@@ -73,7 +73,7 @@ class ListImportWorker(
                         )
                     )
                     engine.importFromMalEntries(malEntries) { processed, total ->
-                        if (shouldReport(processed, total)) setProgress(
+                        setProgress(
                             workDataOf(
                                 KEY_PROCESSED to processed,
                                 KEY_TOTAL to total,
@@ -118,10 +118,6 @@ class ListImportWorker(
         }
     }
 
-    /** Each report is written to storage, so a long list reports in steps, not for every anime. */
-    private fun shouldReport(processed: Int, total: Int): Boolean =
-        processed == 0 || processed == total || processed % PROGRESS_STEP == 0
-
     private fun openMalInputStream(tempPath: String?, uriString: String?) = when {
         !tempPath.isNullOrBlank() && File(tempPath).exists() -> File(tempPath).inputStream()
         !uriString.isNullOrBlank() -> applicationContext.contentResolver.openInputStream(Uri.parse(uriString))
@@ -133,8 +129,6 @@ class ListImportWorker(
 
     companion object {
         const val UNIQUE_WORK_NAME = "canonly_list_import"
-
-        private const val PROGRESS_STEP = 10
 
         const val KEY_SOURCE = "source"
         const val SOURCE_ANILIST = "anilist"

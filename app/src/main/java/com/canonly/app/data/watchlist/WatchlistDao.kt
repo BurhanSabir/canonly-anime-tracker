@@ -7,23 +7,54 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 
+/**
+ * A long list has hundreds of shows but tens of thousands of episodes. So a query may read every show, but it
+ * must never read every episode: ask for the shows that the screen needs, or let the database count.
+ */
 @Dao
 interface WatchlistDao {
     @Query("SELECT * FROM ListEntry WHERE isDeleted = 0 ORDER BY updatedAt DESC")
     fun observeAllEntries(): Flow<List<ListEntryEntity>>
 
+    @Query("SELECT * FROM ListEntry WHERE isDeleted = 0 ORDER BY updatedAt DESC")
+    suspend fun getActiveEntries(): List<ListEntryEntity>
+
     @Query("SELECT * FROM ListEntry WHERE anilistId = :anilistId AND isDeleted = 0 LIMIT 1")
     fun observeEntry(anilistId: Int): Flow<ListEntryEntity?>
 
-    @Query("SELECT * FROM WatchedEpisode ORDER BY episodeNumber ASC")
-    fun observeAllWatchedEpisodes(): Flow<List<WatchedEpisodeEntity>>
+    /** At most [MAX_IDS_PER_QUERY] shows. */
+    @Query("SELECT * FROM WatchedEpisode WHERE anilistId IN (:anilistIds) ORDER BY anilistId, episodeNumber")
+    fun observeWatchedEpisodesOf(anilistIds: List<Int>): Flow<List<WatchedEpisodeEntity>>
 
     @Query("SELECT * FROM WatchedEpisode WHERE anilistId = :anilistId ORDER BY episodeNumber ASC")
     fun observeWatchedEpisodes(anilistId: Int): Flow<List<WatchedEpisodeEntity>>
 
-    @Query("SELECT * FROM EpisodeGuide ORDER BY anilistId ASC, episodeNumber ASC")
-    fun observeAllEpisodeGuides(): Flow<List<EpisodeGuideEntity>>
+    /** At most [MAX_IDS_PER_QUERY] shows. */
+    @Query("SELECT * FROM EpisodeGuide WHERE anilistId IN (:anilistIds) ORDER BY anilistId, episodeNumber")
+    fun observeEpisodeGuidesOf(anilistIds: List<Int>): Flow<List<EpisodeGuideEntity>>
+
+    /** Filler counts as skipped when the user is past it and did not tick it. */
+    @Query(
+        """
+        SELECT
+            (SELECT COUNT(*) FROM WatchedEpisode AS w
+                INNER JOIN ListEntry AS e ON e.anilistId = w.anilistId
+                WHERE e.isDeleted = 0) AS totalEpisodesWatched,
+            (SELECT COUNT(*) FROM EpisodeGuide AS g
+                INNER JOIN ListEntry AS e ON e.anilistId = g.anilistId
+                WHERE e.isDeleted = 0
+                    AND (g.isFiller = 1 OR g.isRecap = 1)
+                    AND g.episodeNumber <= e.currentEpisode
+                    AND NOT EXISTS (
+                        SELECT 1 FROM WatchedEpisode AS w
+                        WHERE w.anilistId = g.anilistId AND w.episodeNumber = g.episodeNumber
+                    )) AS totalFillerSkipped
+        """
+    )
+    fun observeStats(): Flow<WatchlistStats>
 
     @Query("SELECT * FROM EpisodeGuide WHERE anilistId = :anilistId ORDER BY episodeNumber ASC")
     fun observeEpisodeGuides(anilistId: Int): Flow<List<EpisodeGuideEntity>>
@@ -36,6 +67,23 @@ interface WatchlistDao {
 
     @Query("SELECT * FROM ListEntry WHERE needsSync = 1")
     suspend fun getPendingSyncEntries(): List<ListEntryEntity>
+
+    @Query(
+        """
+        SELECT w.* FROM WatchedEpisode AS w
+        INNER JOIN ListEntry AS e ON e.anilistId = w.anilistId
+        WHERE e.needsSync = 1 AND e.isDeleted = 0
+        ORDER BY w.anilistId, w.episodeNumber
+        """
+    )
+    suspend fun getPendingSyncWatchedEpisodes(): List<WatchedEpisodeEntity>
+
+    /** Everything that waits for the backup, read at one moment. */
+    @Transaction
+    suspend fun getPendingSyncShows(): List<ListEntryWithEpisodes> {
+        val episodes = getPendingSyncWatchedEpisodes().groupBy { it.anilistId }
+        return getPendingSyncEntries().map { ListEntryWithEpisodes(it, episodes[it.anilistId].orEmpty()) }
+    }
 
     @Query("SELECT * FROM ListEntry")
     suspend fun getAllEntriesIncludingDeleted(): List<ListEntryEntity>
@@ -81,6 +129,16 @@ interface WatchlistDao {
 
     @Query("UPDATE ListEntry SET needsSync = 0 WHERE anilistId = :anilistId AND updatedAt = :syncedUpdatedAt")
     suspend fun clearNeedsSyncIfUnchanged(anilistId: Int, syncedUpdatedAt: Long)
+
+    @Transaction
+    suspend fun markAllNeedSync(anilistIds: Collection<Int>) {
+        anilistIds.forEach { markNeedsSync(it) }
+    }
+
+    @Transaction
+    suspend fun clearNeedsSyncIfUnchanged(uploaded: Collection<ListEntryEntity>) {
+        uploaded.forEach { clearNeedsSyncIfUnchanged(it.anilistId, syncedUpdatedAt = it.updatedAt) }
+    }
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertEpisodeGuides(episodes: List<EpisodeGuideEntity>)
@@ -168,5 +226,37 @@ interface WatchlistDao {
                 insertWatchedEpisodes(watchedEpisodes)
             }
         }
+    }
+
+    /** Saves shows from the backup in one go. A show that changed on this phone in the meantime stays as it is. */
+    @Transaction
+    suspend fun replaceOlderShows(shows: List<ListEntryWithEpisodes>) {
+        shows.forEach { show ->
+            val local = getEntry(show.entry.anilistId)
+            if (local == null || local.updatedAt < show.entry.updatedAt) {
+                replaceEntryAndWatchedEpisodes(show.entry.anilistId, show.entry, show.watchedEpisodes)
+            }
+        }
+    }
+
+    /** Adds shows in one go and leaves out those that are already in the list. Returns how many it added. */
+    @Transaction
+    suspend fun addMissingShows(shows: List<ListEntryWithEpisodes>): Int = shows.count { show ->
+        val isMissing = getEntry(show.entry.anilistId)?.isDeleted != false
+        if (isMissing) replaceEntryAndWatchedEpisodes(show.entry.anilistId, show.entry, show.watchedEpisodes)
+        isMissing
+    }
+}
+
+/** Android phones before version 11 take at most 999 values in one query. */
+const val MAX_IDS_PER_QUERY = 900
+
+/** Runs [query] for any number of shows. */
+internal fun <T> observeInParts(anilistIds: Collection<Int>, query: (List<Int>) -> Flow<List<T>>): Flow<List<T>> {
+    val parts = anilistIds.distinct().chunked(MAX_IDS_PER_QUERY).map(query)
+    return when (parts.size) {
+        0 -> flowOf(emptyList())
+        1 -> parts.single()
+        else -> combine(parts) { rows -> rows.flatMap { it } }
     }
 }

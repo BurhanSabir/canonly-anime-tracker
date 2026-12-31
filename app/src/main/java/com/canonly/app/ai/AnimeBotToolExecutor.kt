@@ -1,7 +1,5 @@
 package com.canonly.app.ai
 
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import com.canonly.app.data.AniListRepository
 import com.canonly.app.data.AnimeBlockedException
 import com.canonly.app.data.AnimeRepository
@@ -174,13 +172,12 @@ class AnimeBotToolExecutor(
             emptyList()
         }
         val episodes = guideEpisodes.ifEmpty { fallbackSampleEpisodes }
-        val hasOverrides = episodeGuideRepository?.hasOverridesFor(anilistId) == true
+        val hasCorrections = episodeGuideRepository?.hasCorrectionsFor(anilistId) == true
 
         val sourceLabel = when {
             episodes.isEmpty() -> "None"
-            isFromMal && hasOverrides -> "MyAnimeList via Jikan + Canonly overrides"
-            isFromMal -> "MyAnimeList via Jikan"
-            hasOverrides -> "Canonly overrides"
+            isFromMal && hasCorrections -> "MyAnimeList via Tenrai + Canonly corrections"
+            isFromMal -> "MyAnimeList via Tenrai"
             anime?.isMalGuideSource == true -> "MyAnimeList"
             else -> "Canonly guide"
         }
@@ -256,7 +253,7 @@ class AnimeBotToolExecutor(
         }
 
         val sourceLabel = if (order.isFromGuide) "Hand-checked Canonly guide" else "AniList relations"
-        val releaseItems = order.releaseTimeline.take(25)
+        val releaseItems = order.releaseTimeline.mainFirst(25)
         val cards = mutableListOf<BotAnimeCard>()
         val rootNode = (order.releaseTimeline + order.alternatives).firstOrNull { it.anilistId == anilistId }
         if (rootNode != null) {
@@ -269,9 +266,11 @@ class AnimeBotToolExecutor(
             put("hasWatchOrder", true)
             put("source", sourceLabel)
             put("hasStoryOrder", order.hasDualOrder)
+            if (order.isStoryOrderBest) put("bestOrderForNewViewers", "storyOrder")
+            if (order.hiddenCount > 0) put("titlesHiddenByContentRules", order.hiddenCount)
             put("releaseOrder", buildNodesJsonArray(releaseItems))
             if (order.hasDualOrder) {
-                put("storyOrder", buildNodesJsonArray(order.storyTimeline.take(25)))
+                put("storyOrder", buildNodesJsonArray(order.storyTimeline.mainFirst(25)))
             }
             if (order.alternatives.isNotEmpty()) {
                 put("alternatives", buildNodesJsonArray(order.alternatives.take(10)))
@@ -282,8 +281,7 @@ class AnimeBotToolExecutor(
 
     suspend fun getUserProgress(anilistId: Int): ToolExecutionResult {
         val hideTitles = animeRepository.preferences.value.hideEpisodeTitles
-        val entry = watchlistRepository.entries.first()
-            .firstOrNull { !it.isDeleted && it.anilistId == anilistId }
+        val entry = watchlistRepository.getEntry(anilistId)
         val payload = if (entry == null) {
             buildJsonObject {
                 put("anilistId", anilistId)
@@ -315,7 +313,7 @@ class AnimeBotToolExecutor(
                 }
             )
         }
-        val entries = watchlistRepository.entries.first()
+        val entries = watchlistRepository.getEntries()
         val watchlistIds = entries.filter { !it.isDeleted }.mapTo(HashSet()) { it.anilistId }
         val recs = recommendationsRepository.fetchFansAlsoLikedForDetail(
             anilistId = basedOnAnilistId,
@@ -349,6 +347,13 @@ class AnimeBotToolExecutor(
             )
         }
         return ToolExecutionResult(payload = payload, discoveredCards = cards)
+    }
+
+    /** At most [limit] entries, in the same order, dropping side stories before any main part. */
+    private fun List<WatchOrderNodeItem>.mainFirst(limit: Int): List<WatchOrderNodeItem> {
+        if (size <= limit) return this
+        val keep = sortedBy { it.kind != WatchOrderKind.MAIN }.take(limit).toSet()
+        return filter { it in keep }
     }
 
     private fun buildNodesJsonArray(nodes: List<WatchOrderNodeItem>): JsonArray {

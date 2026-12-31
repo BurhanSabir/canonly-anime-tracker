@@ -15,8 +15,8 @@ suggestions, and AnimeBot (Gemini chat).
 - No people or character images in the app's own design (icon, onboarding, empty states).
   Anime cover images from AniList are fine.
 - No manga support for now. No ads: that decision is deferred.
-- Skip Filler and Hide Episode Titles are ON by default.
-- Never guess filler lists, episode numbers or watch orders. Use AniList, Jikan or a
+- Skip Filler is ON by default. Hide Episode Titles is OFF: episode names are shown unless the user hides them.
+- Never guess filler lists, episode numbers or watch orders. Use AniList, Tenrai or a
   checked source, and say so when unsure.
 - The app works without an account. Google is the only sign-in; it is needed for cloud sync
   and AnimeBot.
@@ -24,32 +24,78 @@ suggestions, and AnimeBot (Gemini chat).
 
 ## Design
 
-"Printed manga page" look: paper background, black ink, thick borders with a hard shadow,
-one red accent, plus one accent colour per anime. Mockups: `public/assets/aistudio/`.
+Big cover art and a clean page, like a streaming app with Apple's calm. No theme and no metaphor:
+earlier manga and themed designs were rejected.
 
-- Two fonts: `DisplayFontFamily` (heavy poster letters) only for screen titles, big numbers and
-  monograms; `TextFontFamily` for everything else. Each weight is a real font file. Never map one
-  file to many weights: bold text then stops being bold.
-- The hard shadow is only for the one most important thing on a screen (hero card, main button,
-  current step). Other cards use `cardBorder`; long lists use thin `lines` borders.
-- Text on an anime's accent colour uses `accent.readableInk()`, never plain white.
+- Soft greys and ONE accent: the coral of the app icon (`primary`). It marks the main action, what is
+  selected and switches that are on. On a show, the cover's own colour takes its place. No pure black
+  page and no pure white page: Burhan found both hard on the eyes.
+- Every page starts with `ScreenHeader`: one row, title 26sp, the skip mark from the icon after it.
+  Never give a page its own title size or a second line. Home has `FloatingHomeBar` instead, which
+  stays above the covers on a solid ground. Search has its text box in that place.
+- Pages with nothing to show use `EmptyState`, in the middle of the free space.
+- The signature is the big episode number (`RollingEpisodeNumber`). It rolls when an episode is marked,
+  so a filler jump can be seen: 142 rolls past 77 filler episodes to 220. Do not add a second effect
+  that competes with it.
+- Home is a deck (`HomeDeck.kt`): swipe between the shows being watched, with a row of small covers
+  below. Shows with nothing left to watch go last and offer "Move to Completed". With no show to
+  continue, `DiscoverDeck.kt` shows covers of good first shows, so Home is never empty. Its list
+  (`STARTER_IDS`) is chosen by hand: covers led by male characters, by Burhan's wish for the first screen.
+- "Airing soon" on Home has at most ten covers: the user's shows, then the best known ones.
+- My list is a wall of covers. Calendar opens with the next show to air; its rows have the name
+  first and the time on the right. It loads two weeks, and up to four when the days are scrolled.
+- `ArtworkHero` puts the cover edge to edge at the top of Home, the show page and Watch order.
+  Text on it is white in both themes.
+- `AnimeTint` gives a show's own page a soft night tint. Only the hue comes from the cover, so
+  contrast stays the same for every show. In the day the page stays light grey.
+- One main button per screen. On a show it takes the show's colour through `withAccent()`, which keeps
+  the text readable for every cover (`HomeDeckTest` checks this). Elsewhere it is coral. Other buttons
+  use `surface` or `surfaceMuted`. `danger` is only for deleting and errors.
+- No outlines or shadows on cards: they are told apart by their fill. Long lists use thin `lines`.
+- One font, Inter. `DisplayFontFamily` (extra bold, large sizes) is for screen titles and big
+  numbers; `TextFontFamily` for everything else. Each weight is a real font file.
+- Story and filler are told apart by shape too: tall blocks and a thin line in `FillerMapBar`.
+- Episode rows: name in 14sp, below it `SmallTag`s. "Story" has the show's colour, "Watched" is green (`done`),
+  filler and recap stay grey as in the map bar, and "Up next" is the only filled tag.
+- An icon next to text is level with the middle of the first line, also with large text.
+- Covers in a row have one line for the name and one below it, so all cards have the same height.
+- Never name AniList, MyAnimeList or Tenrai on a screen (Burhan's wish; neither AniList nor Tenrai asks for
+  a credit, checked 31 Dec 2026). The one exception is the import sheet, where users pick their own account there.
+- Plain words, whole sentences: "Then skip 77 filler episodes to reach 220."
 - Long anime titles use `posterTitleSize()`, so no word is cut.
 - Look at both themes after a UI change: every branch push draws all main screens and saves the
   pictures on the `ui-screens` branch, in a folder named after the branch.
-- Use the tokens in `ui/theme/CanonlyTheme.kt` and the parts in
-  `ui/components/MangaComponents.kt`. Do not hard-code new colours or fonts.
-- Support day and night themes. Touch targets are at least 48dp.
+- App icon: a C with a skip mark, coral on near black.
+- Use the tokens in `ui/theme/CanonlyTheme.kt` and the parts in `ui/components/ArtworkComponents.kt`
+  and `MangaComponents.kt` (old file name, new look). Do not hard-code new colours or fonts.
+- Touch targets are at least 48dp.
 - Tabs: Home, My list, Calendar, AnimeBot, Profile. Search, Detail and Watch Order are normal
   screens, so the back button goes back one step.
 
 ## Code map (`app/src/main/java/com/canonly/app/`)
 
-- `data/CanonlyContainer.kt`: manual dependency injection. No Hilt or Koin.
+- `data/CanonlyContainer.kt`: manual dependency injection. No Hilt or Koin. Every part is `by lazy`, so a
+  background job starts only what it uses. `init()` is for jobs and the widget, `onAppOpened()` for the app itself.
+- `data/ListChangeWatcher.kt`: work that follows changes in the list while the app is open (alerts, suggestions,
+  missing covers).
+- `data/ListWithEpisodes.kt`: how Home and My list read the list. See "Built to grow".
 - `data/ContentFilter.kt`: the always-on content block.
 - `data/anilist/`: AniList GraphQL for search, detail, airing, relations, suggestions and
   watch order. AniList responses are cached in memory only, never saved to disk.
-- `data/jikan/`: episode and filler data. All calls go through `JikanRateLimiter`
-  (3 per second, 60 per minute).
+- `data/jikan/`: episode names and filler data. The public Jikan service closed on 1 October 2026, so
+  the address is now Tenrai (`api.tenrai.org/v1`), which has the same format. All calls go through
+  `JikanRateLimiter` (4 per second, 110 per minute). It is a free service run by volunteers: when it
+  fails, the show page must still list the episodes and offer "Try again".
+- Episode names come from Tenrai. The names on AniList belong to another season in about one show in five,
+  so `AniListTextUtils.episodeNames` uses them only when they cover the show exactly and it has no prequel.
+- Episode lists on the service have holes and extra rows. Always use `upToTotal()` and
+  `withMissingEpisodes()`, or "next episode" jumps over real episodes.
+- Search loads 25 results a page (`searchAnimePage`). `SearchViewModel` adds pages while scrolling and drops
+  doubles. New long lists from AniList must load in pages too: the limit is about 30 requests a minute.
+- Covers: use `coverImage?.bestUrl` (null for AniList's grey "no picture" file) and draw them with
+  `MangaCoverArtwork` or `CoverImage`, which try again after a failed download.
+- Show `Anime.episodeCountLabel` ("12 eps", "Ongoing", "Not out yet"). No total does not mean ongoing.
+- `data/watchlist/WatchlistDetailsRepair.kt`: fills in shows that were saved without a cover.
 - `data/watchlist/`: Room database (version 4), the source of truth for the user's list.
 - `data/sync/`: Google sign-in and Firestore sync. Deletes are tombstones (`isDeleted`),
   uploads use `needsSync`, downloads use the `serverUpdatedAt` cursor.
@@ -58,17 +104,44 @@ one red accent, plus one accent colour per anime. Mockups: `public/assets/aistud
   Remote Config. No Gemini API key belongs in the app.
 - `notifications/`: WorkManager jobs. Do not add exact-alarm permissions.
 - `widget/`: Glance "Up Next" home screen widget.
-- `ui/viewmodel/CanonlyViewModels.kt`: most ViewModels in one file (about 3,000 lines).
-  `MyListViewModel.kt` is separate; put new ones in their own file too.
+- `ui/viewmodel/`: one file for each screen's ViewModel, made by `CanonlyViewModelFactory`.
+  `WatchlistActions.kt` has what a user can do with a show on every screen (mark the next episode, sheet, finish,
+  rate). Use it in a new screen, do not write it again.
 - Episode limits: for an airing show use `Anime.nextEpisodeNumber()` and `maxAiredEpisode`. The
   length of a filler guide is not the number of episodes.
 - `data/SampleAnimeRepository.kt`: left from step 1, but `AniListRepository` still uses it.
   Do not delete it without checking its uses.
 
-Hand-made data is in `app/src/main/assets/`: `filler_overrides.json` and
-`watch_order_guides.json`, both keyed by AniList ID. A hand-made watch order REPLACES the
-automatic one, so it must list every season and movie. Sequels that start after the whole guide are added by
-the app.
+### Built to grow
+
+A long list has hundreds of shows but tens of thousands of episodes, and one day many phones ask the same free
+services. `BigListTest` opens each screen with 500 shows and 23,000 watched episodes and fails when one tick reads
+too much. The "UI screens" run prints its numbers.
+
+- Never load the episodes of all shows. Ask for the shows on screen (`observeListWithEpisodes`,
+  `observeWatchedEpisodeNumbers(ids)`, `observeGuides(ids)`) or let the database count (`observeStats`).
+- To read the list once, use `getEntries()` or `getEntry(id)`, not `entries.first()`. `entries` is shared by all screens.
+- Save many shows in one transaction (`replaceOlderShows`, `addMissingShows`). Each save makes every open screen load again.
+- A query with a list of IDs goes through `observeInParts`: old phones take at most 999 values.
+- Give every memory cache a limit: `withNewest(..., limit)` or `lastUsedMap(limit)`.
+- Build lists on `Dispatchers.Default` (`computeContext`), but not in a ViewModel that feeds a text field.
+- Background jobs: catch `Exception` and pass on `CancellationException`, stop after a few tries (`retryAFewTimes`),
+  and never let all phones ask at the same second (`ALERT_SPREAD_MS`).
+- The backup listens for changes only while the app is on screen. Uploads are a job of their own.
+- AniList and Tenrai count requests per internet address, and phones on one mobile network can share an address.
+  So ask in groups (50 IDs in one request) and keep answers in memory.
+
+Hand-made data is in `app/src/main/assets/`, all keyed by AniList ID:
+
+- `filler_overrides.json`: a copy of the live filler marks for six well-known shows (last copied 30 Dec 2026).
+  It is only a backup for when the live guide has not loaded. Live marks win over it.
+- `filler_corrections.json`: marks that win over live data. Add one only when a second source shows that
+  the live mark is wrong. Now it has one: episode 1 of Fullmetal Alchemist: Brotherhood is not filler.
+- `watch_order_guides.json`: 16 watch orders. A guide REPLACES the automatic order, so it must list every
+  season and movie (`matchIds` is for adverts and the like, which stay out of the list), also blocked ones: the app hides those and says how many. `story` must have the same titles
+  as `release`. `storyIsBestOrder` opens the page on "Best order", for series where release order is a poor first
+  watch (Fate, Dragon Ball, Psycho-Pass). Later sequels and movies are added by the app. Check each ID on
+  AniList and each "watch after" note against a source, and leave the note out when sources do not settle it.
 
 ## Build and test
 
@@ -77,6 +150,11 @@ The owner works without a laptop, so builds run on GitHub Actions
 Push a branch, check the run with `gh run list` and `gh run view --log-failed`, and merge
 only when it passes. Each run has two APKs: `canonly-debug-apk`, and `canonly-fast-apk`, which
 is optimised like the Play Store build. Use the fast one to judge speed and scrolling.
+
+`phone-test.yml` runs the fast APK on an Android emulator with real AniList and Tenrai data. The script
+`.github/ci/phone_test.py` taps through the app (search, add, mark, offline, restart, sideways, large
+text) and lists what failed. A failed step can be a mistake in the script, so look at the picture. Its
+pictures go to the `phone-screens` branch: they show real covers, so delete that branch after looking.
 
 Repository secrets used by the build:
 - `GOOGLE_SERVICES_JSON`: full text of the Firebase `google-services.json`. Without it a

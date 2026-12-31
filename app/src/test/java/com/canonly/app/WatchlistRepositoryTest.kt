@@ -3,9 +3,11 @@ package com.canonly.app
 import com.canonly.app.data.ContentFilter
 import com.canonly.app.data.SampleAnimeRepository
 import com.canonly.app.data.watchlist.AdvanceResult
+import com.canonly.app.data.watchlist.EpisodeGuideEntity
 import com.canonly.app.data.watchlist.WatchlistRepository
 import com.canonly.app.data.watchlist.WatchlistTarget
 import com.canonly.app.data.watchlist.toWatchlistTarget
+import com.canonly.app.model.EpisodeType
 import com.canonly.app.model.WatchStatus
 import com.canonly.app.ui.viewmodel.HomeViewModel
 import com.canonly.app.ui.viewmodel.MyListTab
@@ -59,7 +61,7 @@ class WatchlistRepositoryTest {
             runTest(dispatcher) {
                 val (sampleRepo, _, watchlistRepo) = createEnv()
                 val homeVm = HomeViewModel(sampleRepo, watchlistRepo, ContentFilter())
-                val profileVm = ProfileViewModel(sampleRepo, watchlistRepo, ContentFilter())
+                val profileVm = ProfileViewModel(sampleRepo, watchlistRepo)
                 val listVm = MyListViewModel(sampleRepo, watchlistRepo, ContentFilter())
 
                 val homeJob = launch { homeVm.uiState.collect {} }
@@ -185,7 +187,7 @@ class WatchlistRepositoryTest {
         val naruto = sampleRepo.animeCatalog.value.first { it.id == "naruto" }
         val target = naruto.toWatchlistTarget()!!
 
-        // Mark up to canon Ep 135 (Ep 136..141 are Filler, Ep 142 is Canon)
+        // Mark up to canon Ep 135 (Ep 136..140 are Filler, Ep 141 is Canon)
         val rangeResult = watchlistRepo.markEpisodesUpTo(
             target = target,
             targetEpisode = 135,
@@ -193,33 +195,39 @@ class WatchlistRepositoryTest {
         )
         assertEquals(135, rangeResult.markedUpTo)
 
-        // Advance +1 with Skip Filler ON -> should jump over 136..141 (6 eps) to Ep 142
+        // Advance +1 with Skip Filler ON -> should jump over 136..140 (5 eps) to Ep 141
         val advanceResult = watchlistRepo.advanceOneEpisode(target, skipFillerEnabled = true)
         assertTrue(advanceResult is AdvanceResult.Success)
         advanceResult as AdvanceResult.Success
-        assertEquals(142, advanceResult.markedEpisode)
-        assertEquals(6, advanceResult.skippedCount)
+        assertEquals(141, advanceResult.markedEpisode)
+        assertEquals(5, advanceResult.skippedCount)
 
         val watchedNums = dao.getWatchedEpisodes(target.anilistId).map { it.episodeNumber }.toSet()
-        assertTrue(142 in watchedNums)
-        for (fillerEp in 136..141) {
+        assertTrue(141 in watchedNums)
+        for (fillerEp in 136..140) {
             assertFalse("Filler ep $fillerEp should not be saved as watched", fillerEp in watchedNums)
         }
 
-        val stats = watchlistRepo.computeStats(
-            entries = watchlistRepo.entries.first(),
-            watchedEpisodes = watchlistRepo.allWatchedEpisodes.first()
+        dao.saveEpisodeGuidesIfWatchlisted(
+            anilistId = target.anilistId,
+            episodes = naruto.episodes.map { ep ->
+                EpisodeGuideEntity(
+                    malId = 20, anilistId = target.anilistId, episodeNumber = ep.number, title = ep.title,
+                    isFiller = ep.type == EpisodeType.FILLER, isRecap = ep.type == EpisodeType.RECAP, fetchedAt = 1L
+                )
+            }
         )
-        // Naruto filler in 1..142: Ep 26 (1) + 97 (1) + 101..106 (6) + 136..141 (6) = 14 skipped eps
+        val stats = watchlistRepo.stats.first()
+        // Naruto filler in 1..141: Ep 26 (1) + 97 (1) + 101..106 (6) + 136..140 (5) = 13 skipped eps
         assertEquals(128, stats.totalEpisodesWatched)
-        assertEquals(14, stats.totalFillerSkipped)
-        assertEquals((14 * 23) / 60, stats.totalHoursSaved)
+        assertEquals(13, stats.totalFillerSkipped)
+        assertEquals((13 * 23) / 60, stats.totalHoursSaved)
 
-        // Unmark from Ep 135 onward clears 135 and 142, drops currentEpisode to 134
+        // Unmark from Ep 135 onward clears 135 and 141, drops currentEpisode to 134
         val unmark = watchlistRepo.unmarkFromEpisode(target, fromEpisode = 135)
         assertEquals(134, unmark.newCurrentEpisode)
         assertFalse(135 in dao.getWatchedEpisodes(target.anilistId).map { it.episodeNumber })
-        assertFalse(142 in dao.getWatchedEpisodes(target.anilistId).map { it.episodeNumber })
+        assertFalse(141 in dao.getWatchedEpisodes(target.anilistId).map { it.episodeNumber })
     }
 
     @Test
@@ -258,7 +266,7 @@ class WatchlistRepositoryTest {
             runTest(dispatcher) {
                 val (sampleRepo, _, watchlistRepo) = createEnv()
                 val homeVm = HomeViewModel(sampleRepo, watchlistRepo, ContentFilter())
-                val profileVm = ProfileViewModel(sampleRepo, watchlistRepo, ContentFilter())
+                val profileVm = ProfileViewModel(sampleRepo, watchlistRepo)
                 val listVm = MyListViewModel(sampleRepo, watchlistRepo, ContentFilter())
 
                 val homeJob = launch { homeVm.uiState.collect {} }
@@ -349,7 +357,7 @@ class WatchlistRepositoryTest {
     fun completedRevertsToWatchingAndClearsCompletedAtWhenEpisodesUnmarked() = runBlocking {
         val (sampleRepo, dao, watchlistRepo) = createEnv()
         val fma = sampleRepo.animeCatalog.value.first { it.id == "fma_brotherhood" }.toWatchlistTarget()!!
-        // FMA Brotherhood has 64 episodes; Ep 1 is FILLER and Ep 27 is RECAP -> 62 canon
+        // FMA Brotherhood has 64 episodes; Ep 27 is RECAP -> 63 canon
         watchlistRepo.saveWatchlistItem(
             target = fma,
             status = WatchStatus.COMPLETED,
@@ -363,8 +371,8 @@ class WatchlistRepositoryTest {
         assertEquals(64, completedEntry.currentEpisode)
         assertNotNull(completedEntry.completedAt)
         val watchedNumbers = dao.getWatchedEpisodes(fma.anilistId).map { it.episodeNumber }.toSet()
-        assertEquals(62, watchedNumbers.size)
-        assertFalse(1 in watchedNumbers)
+        assertEquals(63, watchedNumbers.size)
+        assertTrue(1 in watchedNumbers)
         assertFalse(27 in watchedNumbers)
 
         // Stepping "-" from 64 -> 63 reverts status to Watching and clears completedAt

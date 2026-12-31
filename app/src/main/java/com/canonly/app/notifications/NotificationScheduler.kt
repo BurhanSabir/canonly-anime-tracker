@@ -11,6 +11,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import java.util.concurrent.TimeUnit
+import kotlin.random.Random
 
 object NotificationScheduler {
 
@@ -99,7 +100,7 @@ object NotificationScheduler {
         val delayMillis = NotificationLogic.computeInitialDelayMillis(
             airingAtSeconds = airingAtSeconds,
             nowMillis = nowMillis
-        )
+        ) + Random.nextLong(NotificationLogic.ALERT_SPREAD_MS)
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()

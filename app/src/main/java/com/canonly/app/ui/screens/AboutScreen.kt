@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -53,6 +54,7 @@ import com.canonly.app.BuildConfig
 import com.canonly.app.R
 import com.canonly.app.ui.components.CanonlyLogoBadge
 import com.canonly.app.ui.components.MangaPanelCard
+import com.canonly.app.ui.components.ScreenHeader
 import com.canonly.app.ui.theme.CanonlyTheme
 import kotlinx.coroutines.launch
 
@@ -88,51 +90,18 @@ fun AboutScreen(
             contentPadding = PaddingValues(
                 start = spacing.screenHorizontal,
                 end = spacing.screenHorizontal,
-                top = spacing.md,
+                top = 0.dp,
                 bottom = spacing.xxl
             ),
             verticalArrangement = Arrangement.spacedBy(spacing.sectionGap)
         ) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        MangaPanelCard(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("about_back_button"),
-                            hasShadow = false,
-                            cornerRadius = 14.dp,
-                            contentPadding = PaddingValues(0.dp),
-                            onClick = onBack
-                        ) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = stringResource(R.string.action_back),
-                                    tint = colors.text,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                        Text(
-                            text = stringResource(R.string.about_title),
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = colors.text
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                }
+                ScreenHeader(
+                    title = stringResource(R.string.about_title),
+                    onBack = onBack,
+                    backTestTag = "about_back_button",
+                    modifier = Modifier.offset(x = (-14).dp)
+                )
             }
 
             item {
@@ -177,7 +146,7 @@ fun AboutScreen(
                         AboutActionRow(
                             icon = Icons.Rounded.Policy,
                             title = stringResource(R.string.about_privacy_policy),
-                            subtitle = AboutConstants.PRIVACY_POLICY_URL,
+                            subtitle = AboutConstants.PRIVACY_POLICY_URL.removePrefix("https://"),
                             trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
                             testTag = "about_privacy_row",
                             onClick = {
@@ -191,7 +160,7 @@ fun AboutScreen(
                         AboutActionRow(
                             icon = Icons.Rounded.DeleteOutline,
                             title = stringResource(R.string.about_account_deletion),
-                            subtitle = AboutConstants.ACCOUNT_DELETION_URL,
+                            subtitle = AboutConstants.ACCOUNT_DELETION_URL.removePrefix("https://"),
                             trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
                             testTag = "about_account_deletion_row",
                             onClick = {
@@ -242,28 +211,6 @@ fun AboutScreen(
                             trailingIcon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                             testTag = "about_licenses_row",
                             onClick = onOpenLicenses
-                        )
-                    }
-                }
-            }
-
-            item {
-                MangaPanelCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("about_attribution_card"),
-                    contentPadding = PaddingValues(16.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = stringResource(R.string.about_attribution_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.text
-                        )
-                        Text(
-                            text = stringResource(R.string.about_attribution_body),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.mutedText
                         )
                     }
                 }
@@ -319,7 +266,7 @@ private fun AboutActionRow(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = colors.red,
+                tint = colors.primary,
                 modifier = Modifier.size(20.dp)
             )
             Column(

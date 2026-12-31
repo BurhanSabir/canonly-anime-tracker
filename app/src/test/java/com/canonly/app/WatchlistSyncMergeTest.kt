@@ -64,11 +64,11 @@ class WatchlistSyncMergeTest {
         repo.advanceOneEpisode(sampleTarget(20, "Naruto", 220), skipFillerEnabled = true)
 
         // Stale sync completion for timestamp 10_000L must NOT clear needsSync
-        repo.markEntrySyncedIfUnchanged(20, syncedUpdatedAt = 10_000L)
+        dao.clearNeedsSyncIfUnchanged(20, syncedUpdatedAt = 10_000L)
         assertTrue(dao.getEntry(20)!!.needsSync)
 
         // Matching timestamp 15_000L clears needsSync cleanly
-        repo.markEntrySyncedIfUnchanged(20, syncedUpdatedAt = 15_000L)
+        dao.clearNeedsSyncIfUnchanged(20, syncedUpdatedAt = 15_000L)
         assertFalse(dao.getEntry(20)!!.needsSync)
     }
 
@@ -81,8 +81,8 @@ class WatchlistSyncMergeTest {
         // Local has Naruto (updatedAt = 2_000) and Bleach (updatedAt = 2_000)
         repo.saveWatchlistItem(sampleTarget(20, "Naruto", 220), WatchStatus.WATCHING, 8, 5, true)
         repo.saveWatchlistItem(sampleTarget(269, "Bleach", 366), WatchStatus.WATCHING, null, 2, true)
-        repo.markEntrySyncedIfUnchanged(20, 2_000L)
-        repo.markEntrySyncedIfUnchanged(269, 2_000L)
+        dao.clearNeedsSyncIfUnchanged(20, 2_000L)
+        dao.clearNeedsSyncIfUnchanged(269, 2_000L)
 
         // Cloud has:
         // - Naruto with NEWER updatedAt (5_000) -> Cloud wins
@@ -150,7 +150,7 @@ class WatchlistSyncMergeTest {
         val repo = WatchlistRepository(dao = dao, clock = { now })
 
         repo.saveWatchlistItem(sampleTarget(11061, "Hunter x Hunter", 148), WatchStatus.WATCHING, 10, 10, true)
-        repo.markEntrySyncedIfUnchanged(11061, 3_000L)
+        dao.clearNeedsSyncIfUnchanged(11061, 3_000L)
 
         // Another phone removes Hunter x Hunter at t = 6_000
         repo.applyCloudSnapshot(
@@ -237,7 +237,6 @@ class WatchlistSyncMergeTest {
                 val profileVm = ProfileViewModel(
                     repository = SampleAnimeRepository(ContentFilter()),
                     watchlistRepository = repo,
-                    contentFilter = ContentFilter(),
                     accountSyncController = fakeSync
                 )
                 val job = launch { profileVm.uiState.collect {} }
@@ -277,7 +276,6 @@ class WatchlistSyncMergeTest {
                 val profileVm = ProfileViewModel(
                     repository = SampleAnimeRepository(ContentFilter()),
                     watchlistRepository = repo,
-                    contentFilter = ContentFilter(),
                     accountSyncController = fakeSync
                 )
                 val emittedMessages = mutableListOf<String>()
@@ -358,8 +356,8 @@ class WatchlistSyncMergeTest {
             legacyCloudBatch[0].copy(serverUpdatedAtMillis = 80_000L),
             legacyCloudBatch[1].copy(serverUpdatedAtMillis = 82_000L)
         )
-        repo.markEntrySyncedIfUnchanged(20, 5_000L)
-        repo.markEntrySyncedIfUnchanged(21, 7_500L)
+        dao.clearNeedsSyncIfUnchanged(20, 5_000L)
+        dao.clearNeedsSyncIfUnchanged(21, 7_500L)
         repo.applyCloudSnapshot(confirmedBatch, markLocalOnlyForUpload = false)
         confirmedBatch.mapNotNull { it.serverUpdatedAtMillis }.maxOrNull()?.let {
             cursorStore.setLastPulledAt(uid, it)

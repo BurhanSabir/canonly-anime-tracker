@@ -66,6 +66,20 @@ data class EpisodeGuideEntity(
     val fetchedAt: Long
 )
 
+/** A show and the episodes ticked in it. They are always written together. */
+class ListEntryWithEpisodes(
+    val entry: ListEntryEntity,
+    val watchedEpisodes: List<WatchedEpisodeEntity>
+)
+
+/** One show from a list that the user imports. */
+class ImportedShow(
+    val target: WatchlistTarget,
+    val status: WatchStatus,
+    val rating: Int?,
+    val episodeProgress: Int
+)
+
 data class CloudWatchlistRecord(
     val anilistId: Int,
     val title: String,
@@ -151,6 +165,10 @@ data class StepResult(
 
 data class WatchlistStats(
     val totalEpisodesWatched: Int = 0,
-    val totalFillerSkipped: Int = 0,
-    val totalHoursSaved: Int = 0
-)
+    val totalFillerSkipped: Int = 0
+) {
+    val totalHoursSaved: Int
+        get() = totalFillerSkipped * USUAL_EPISODE_MINUTES / 60
+}
+
+private const val USUAL_EPISODE_MINUTES = 23

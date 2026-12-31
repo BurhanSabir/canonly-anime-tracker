@@ -70,9 +70,9 @@ class MyListTest {
 
     @Test
     fun progressTextIsPlain() {
-        assertEquals("Next: Ep 76 of 148", myListProgressText(WatchStatus.WATCHING, 75, 148, 76))
-        assertEquals("Up to date · Ep 1155", myListProgressText(WatchStatus.WATCHING, 1155, 0, null))
-        assertEquals("All 12 episodes watched", myListProgressText(WatchStatus.COMPLETED, 12, 12, null))
+        assertEquals("Episode 76 of 148", myListProgressText(WatchStatus.WATCHING, 75, 148, 76))
+        assertEquals("Up to date", myListProgressText(WatchStatus.WATCHING, 1155, 0, null))
+        assertEquals("12 episodes", myListProgressText(WatchStatus.COMPLETED, 12, 12, null))
         assertEquals("Not started", myListProgressText(WatchStatus.PLAN_TO_WATCH, 0, 0, null))
     }
 

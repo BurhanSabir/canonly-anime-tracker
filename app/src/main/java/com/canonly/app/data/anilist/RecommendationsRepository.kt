@@ -3,16 +3,17 @@ package com.canonly.app.data.anilist
 import com.canonly.app.data.AnimeRepository
 import com.canonly.app.data.ContentFilter
 import com.canonly.app.data.watchlist.ListEntryEntity
+import com.canonly.app.model.Anime
 import com.canonly.app.model.RecommendedAnimeItem
+import com.canonly.app.util.lastUsedMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.concurrent.ConcurrentHashMap
 
 data class ForYouFetchState(
     val isLoading: Boolean = false,
@@ -22,6 +23,8 @@ data class ForYouFetchState(
 data class DiscoveryState(
     val popularThisSeason: List<RecommendedAnimeItem> = emptyList(),
     val allTimeFavourites: List<RecommendedAnimeItem> = emptyList(),
+    /** Well-known shows for the front page of someone with an empty list. */
+    val starterShows: List<Anime> = emptyList(),
     val isLoading: Boolean = false,
     val errorMessage: String? = null
 )
@@ -51,8 +54,7 @@ class RecommendationsRepository(
     private val finishedMutex = Mutex()
 
     // Strictly in-memory AniList caches
-    private val mediaCache = ConcurrentHashMap<Int, AniListMediaDto>()
-    private val detailWithRecsCache = ConcurrentHashMap<Int, AniListMediaDto>()
+    private val detailWithRecsCache = lastUsedMap<Int, AniListMediaDto>(MAX_CACHED_DETAILS)
     private val cachedAnimeState = MutableStateFlow<Map<Int, AniListMediaDto>>(emptyMap())
 
     private val _forYouFetchState = MutableStateFlow(ForYouFetchState())
@@ -143,7 +145,8 @@ class RecommendationsRepository(
                 },
                 allTimeFavourites = state.allTimeFavourites.filter {
                     it.anilistId !in watchlistIds && it.anilistId !in prefs.notInterestedIds
-                }
+                },
+                starterShows = state.starterShows.filter { it.anilistId !in watchlistIds }
             )
         }
     }
@@ -179,18 +182,17 @@ class RecommendationsRepository(
                 seedResponses.forEach { seedMedia ->
                     detailWithRecsCache[seedMedia.id] = seedMedia
                     if (RecommendationEngine.isSafeAnimeCandidate(seedMedia, contentFilter)) {
-                        mediaCache[seedMedia.id] = seedMedia
                         newCacheEntries[seedMedia.id] = seedMedia
                     }
                     seedMedia.recommendations?.nodes.orEmpty().forEach { node ->
                         val rec = node.mediaRecommendation ?: return@forEach
                         if (RecommendationEngine.isSafeAnimeCandidate(rec, contentFilter)) {
-                            mediaCache[rec.id] = rec
                             newCacheEntries[rec.id] = rec
                         }
                     }
                 }
                 if (newCacheEntries.isNotEmpty()) {
+                    animeRepository.rememberSummaries(newCacheEntries.values)
                     cachedAnimeState.value = cachedAnimeState.value + newCacheEntries
                 }
 
@@ -237,8 +239,12 @@ class RecommendationsRepository(
                 val favDtos = remoteDataSource.fetchAllTimeFavourites(perPage = 12)
                     .filter { RecommendationEngine.isSafeAnimeCandidate(it, contentFilter) }
 
-                val newEntries = (seasonDtos + favDtos).associateBy { it.id }
-                mediaCache.putAll(newEntries)
+                val startersById = remoteDataSource.fetchMediaByIdsBatch(STARTER_IDS)
+                    .filter { RecommendationEngine.isSafeAnimeCandidate(it, contentFilter) }
+                    .associateBy { it.id }
+
+                val newEntries = (seasonDtos + favDtos + startersById.values).associateBy { it.id }
+                animeRepository.rememberSummaries(newEntries.values)
                 cachedAnimeState.value = cachedAnimeState.value + newEntries
 
                 _discoveryState.value = DiscoveryState(
@@ -256,6 +262,8 @@ class RecommendationsRepository(
                             reasonText = "All-time favourite"
                         )
                     },
+                    starterShows = STARTER_IDS.mapNotNull { startersById[it] }
+                        .map(RecommendationEngine::mapRecommendationDtoToAnime),
                     isLoading = false,
                     errorMessage = null
                 )
@@ -294,11 +302,12 @@ class RecommendationsRepository(
                         .mapNotNull { it.mediaRecommendation }
                         .filter { RecommendationEngine.isSafeAnimeCandidate(it, contentFilter) }
                     val merged = (listOf(dto) + recDtos).associateBy { it.id }
-                    mediaCache.putAll(merged)
                     cachedAnimeState.value = cachedAnimeState.value + merged
                 }
-            } catch (_: Throwable) {
-                // Keep home resilient offline
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Offline: Home does without this row
             } finally {
                 _becauseFinishedLoading.value = false
             }
@@ -313,23 +322,28 @@ class RecommendationsRepository(
             ?: animeRepository.getCachedMediaDto(anilistId)?.takeIf { it.recommendations != null }
         if (cached != null) {
             detailWithRecsCache[anilistId] = cached
-            cacheRecommendationsForMedia(cached)
+            rememberRecommendationsOf(cached)
             return RecommendationEngine.filterFansAlsoLiked(cached, watchlistIds, contentFilter)
         }
-        val fetched = runCatching { remoteDataSource.fetchAnimeDetail(anilistId) }.getOrNull()
-            ?: return emptyList()
+        val fetched = try {
+            remoteDataSource.fetchAnimeDetail(anilistId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } ?: return emptyList()
         detailWithRecsCache[fetched.id] = fetched
-        cacheRecommendationsForMedia(fetched)
+        rememberRecommendationsOf(fetched)
         return RecommendationEngine.filterFansAlsoLiked(fetched, watchlistIds, contentFilter)
     }
 
-    private fun cacheRecommendationsForMedia(media: AniListMediaDto) {
-        val recDtos = media.recommendations?.nodes.orEmpty()
-            .mapNotNull { it.mediaRecommendation }
-            .filter { RecommendationEngine.isSafeAnimeCandidate(it, contentFilter) }
-        val merged = (listOf(media) + recDtos).associateBy { it.id }
-        mediaCache.putAll(merged)
-        cachedAnimeState.value = cachedAnimeState.value + merged
+    /** The covers on a show page open their own page at once. They are not part of the user's own suggestions. */
+    private fun rememberRecommendationsOf(media: AniListMediaDto) {
+        animeRepository.rememberSummaries(
+            media.recommendations?.nodes.orEmpty()
+                .mapNotNull { it.mediaRecommendation }
+                .filter { RecommendationEngine.isSafeAnimeCandidate(it, contentFilter) }
+        )
     }
 
     suspend fun markNotInterested(anilistId: Int) {
@@ -347,9 +361,6 @@ class RecommendationsRepository(
         }
     }
 
-    fun getCachedDetailDto(anilistId: Int): AniListMediaDto? =
-        detailWithRecsCache[anilistId] ?: mediaCache[anilistId]
-
     private suspend fun hydrateMissingCachedDtos(picks: List<CachedForYouPick>) {
         val missingIds = picks.flatMap { listOf(it.anilistId, it.reasonSeedId) }
             .distinct()
@@ -365,7 +376,6 @@ class RecommendationsRepository(
                 .filter { RecommendationEngine.isSafeAnimeCandidate(it, contentFilter) }
             if (fetched.isNotEmpty()) {
                 val map = fetched.associateBy { it.id }
-                mediaCache.putAll(map)
                 cachedAnimeState.value = cachedAnimeState.value + map
             }
             if (allPicksMissing) {
@@ -389,5 +399,13 @@ class RecommendationsRepository(
 
     companion object {
         private const val MAX_STORED_FOR_YOU_PICKS = 40
+        private const val MAX_CACHED_DETAILS = 60
+
+        /**
+         * Chosen by hand, because the first of these fills the whole front page: easy first shows,
+         * with covers led by male characters. AniList ids: Fullmetal Alchemist: Brotherhood, Naruto,
+         * Attack on Titan, Hunter x Hunter, Death Note, Vinland Saga, Haikyu, One Punch Man.
+         */
+        val STARTER_IDS = listOf(5114, 20, 16498, 11061, 1535, 101348, 20464, 21087)
     }
 }

@@ -42,7 +42,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -51,7 +50,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.Response
@@ -62,15 +60,15 @@ import java.lang.reflect.Proxy
 class JikanFillerGuideTest {
 
     @Test
-    fun bundledOverrides_preserveAllSixSampleFillerGuidesAndBeatJikan() = runBlocking {
+    fun bundledFillerLists_areABackupAndLiveMarksWin() = runBlocking {
         val overrides = FillerOverridesStore.createDefault()
         val sampleRepo = SampleAnimeRepository(ContentFilter(), fillerOverridesStore = overrides)
         val catalog = sampleRepo.animeCatalog.value
 
         val naruto = catalog.first { it.id == "naruto" }
         assertEquals(220, naruto.episodes.size)
-        assertEquals(91, naruto.skippableCount)
-        assertEquals(129, naruto.canonCount)
+        assertEquals(90, naruto.skippableCount)
+        assertEquals(130, naruto.canonCount)
         assertEquals(EpisodeType.RECAP, naruto.episodes.first { it.number == 26 }.type)
         assertEquals(EpisodeType.FILLER, naruto.episodes.first { it.number == 97 }.type)
         assertEquals(EpisodeType.CANON, naruto.episodes.first { it.number == 98 }.type)
@@ -80,7 +78,7 @@ class JikanFillerGuideTest {
         assertEquals(6, coreShows.size)
         assertTrue(coreShows.all { it.episodes.isNotEmpty() })
 
-        // Verify Jikan data overridden cleanly by assets/filler_overrides.json for Naruto (20)
+        // The live guide wins over the bundled list, also where they disagree
         val fakeJikan = FakeJikanDataSource(
             pagesByMalId = mapOf(
                 20 to listOf(
@@ -89,11 +87,9 @@ class JikanFillerGuideTest {
                         hasNextPage = false,
                         lastVisiblePage = 1,
                         episodes = listOf(
-                            // Jikan claims Ep 26 is canon, override says recap
                             JikanEpisodeDto(malId = 26, title = "Special Report", filler = false, recap = false),
-                            // Jikan claims Ep 97 is canon, override says filler
                             JikanEpisodeDto(malId = 97, title = "Kidnapped", filler = false, recap = false),
-                            JikanEpisodeDto(malId = 98, title = "Warning", filler = false, recap = false)
+                            JikanEpisodeDto(malId = 98, title = "Warning", filler = true, recap = false)
                         )
                     )
                 )
@@ -116,9 +112,35 @@ class JikanFillerGuideTest {
         )
 
         val merged = repo.getMergedGuideEpisodes(20)
-        assertEquals(EpisodeType.RECAP, merged.first { it.number == 26 }.type)
-        assertEquals(EpisodeType.FILLER, merged.first { it.number == 97 }.type)
-        assertEquals(EpisodeType.CANON, merged.first { it.number == 98 }.type)
+        assertEquals(EpisodeType.CANON, merged.first { it.number == 26 }.type)
+        assertEquals(EpisodeType.CANON, merged.first { it.number == 97 }.type)
+        assertEquals(EpisodeType.FILLER, merged.first { it.number == 98 }.type)
+    }
+
+    @Test
+    fun aKnownMistakeInTheLiveMarksIsCorrected() = runBlocking {
+        // MyAnimeList calls episode 1 of Brotherhood filler, so Skip Filler would skip the first episode
+        val live = FakeJikanDataSource(
+            pagesByMalId = mapOf(
+                5114 to listOf(
+                    JikanEpisodePage(
+                        page = 1, hasNextPage = false, lastVisiblePage = 1,
+                        episodes = listOf(
+                            JikanEpisodeDto(malId = 1, title = "Fullmetal Alchemist", filler = true, recap = false),
+                            JikanEpisodeDto(malId = 27, title = "Interlude Party", filler = false, recap = true)
+                        )
+                    )
+                )
+            )
+        )
+        val repo = EpisodeGuideRepository(
+            dao = InMemoryTestWatchlistDao(), jikanDataSource = live, ioDispatcher = Dispatchers.Unconfined
+        )
+        repo.ensureGuideLoaded(5114, malId = 5114, format = "TV", knownTotalEpisodes = 64, durationMinutes = 24)
+
+        val merged = repo.getMergedGuideEpisodes(5114)
+        assertEquals(EpisodeType.CANON, merged.first { it.number == 1 }.type)
+        assertEquals(EpisodeType.RECAP, merged.first { it.number == 27 }.type)
     }
 
     @Test
@@ -451,12 +473,7 @@ class JikanFillerGuideTest {
                 assertEquals(18, adv.skippedCount)
 
                 // Profile stats include Bleach's 18 skipped filler episodes
-                val profileVm = ProfileViewModel(
-                    repository = fakeAnimeRepo,
-                    watchlistRepository = watchlistRepo,
-                    contentFilter = ContentFilter(),
-                    episodeGuideRepository = guideRepo
-                )
+                val profileVm = ProfileViewModel(repository = fakeAnimeRepo, watchlistRepository = watchlistRepo)
                 val profileJob = launch { profileVm.uiState.collect {} }
                 advanceUntilIdle()
                 assertEquals(18, profileVm.uiState.value.totalFillerSkipped)
@@ -486,7 +503,8 @@ class JikanFillerGuideTest {
                 val detailJob = launch { bleachDetailVm.uiState.collect {} }
                 advanceUntilIdle()
                 assertTrue(bleachDetailVm.uiState.value.anime!!.hasFillerGuide)
-                assertTrue(bleachDetailVm.uiState.value.preferences.hideEpisodeTitles)
+                assertFalse(bleachDetailVm.uiState.value.preferences.hideEpisodeTitles)
+                assertEquals("Soul Society Ep 1", bleachDetailVm.uiState.value.anime!!.episodes.first().title)
                 assertEquals(18, bleachDetailVm.uiState.value.anime!!.fillerCount)
                 assertEquals(1, bleachDetailVm.uiState.value.anime!!.recapCount)
 

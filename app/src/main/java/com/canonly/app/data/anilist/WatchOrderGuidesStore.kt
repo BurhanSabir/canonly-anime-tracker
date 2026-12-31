@@ -17,7 +17,9 @@ data class WatchOrderGuideDto(
     val title: String = "",
     val matchIds: List<Int> = emptyList(),
     val release: List<WatchOrderGuideItemDto> = emptyList(),
-    val story: List<WatchOrderGuideItemDto> = emptyList()
+    val story: List<WatchOrderGuideItemDto> = emptyList(),
+    /** True when a new viewer should follow `story`, not the release order. */
+    val storyIsBestOrder: Boolean = false
 )
 
 @Serializable
@@ -38,7 +40,8 @@ data class WatchOrderGuideSpec(
     val title: String,
     val matchIds: Set<Int>,
     val release: List<WatchOrderGuideStepSpec>,
-    val story: List<WatchOrderGuideStepSpec>
+    val story: List<WatchOrderGuideStepSpec>,
+    val storyIsBestOrder: Boolean = false
 ) {
     val allAniListIds: List<Int>
         get() = (release.map { it.anilistId } + story.map { it.anilistId }).distinct()
@@ -116,7 +119,8 @@ class WatchOrderGuidesStore(
                         title = dto.title,
                         matchIds = dto.matchIds.filter { it > 0 }.toSet(),
                         release = releaseSteps,
-                        story = storySteps
+                        story = storySteps,
+                        storyIsBestOrder = dto.storyIsBestOrder && storySteps.isNotEmpty()
                     )
                 }
             }

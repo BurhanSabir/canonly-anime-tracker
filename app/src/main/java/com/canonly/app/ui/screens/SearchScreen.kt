@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,9 +20,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -34,31 +40,30 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,9 +76,9 @@ import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.MangaPanelCard
 import com.canonly.app.ui.components.QuickRatingBottomSheet
+import com.canonly.app.ui.components.RoundArtworkButton
 import com.canonly.app.ui.components.WatchlistStatusBottomSheet
 import com.canonly.app.ui.theme.CanonlyTheme
-import com.canonly.app.ui.theme.readableInk
 import com.canonly.app.ui.viewmodel.SearchContentState
 import com.canonly.app.ui.viewmodel.SearchFilterChip
 import com.canonly.app.ui.viewmodel.SearchUiState
@@ -87,6 +92,7 @@ fun SearchScreen(
     onClearRecentSearches: () -> Unit = {},
     onSelectChip: (SearchFilterChip) -> Unit,
     onRetry: () -> Unit,
+    onLoadMore: () -> Unit = {},
     onOpenAnimeDetail: (String) -> Unit,
     onOpenWatchlistSheet: (Anime) -> Unit,
     onSaveWatchlistSheet: (WatchStatus, Int?, Int) -> Unit,
@@ -105,6 +111,7 @@ fun SearchScreen(
         is SearchContentState.Success -> when {
             state.isRefreshing -> "Searching..."
             state.isTrending -> "Find a show by any part of its name"
+            state.hasMore -> "More than ${state.results.size} results"
             state.results.size == 1 -> "1 result"
             else -> "${state.results.size} results"
         }
@@ -146,121 +153,97 @@ fun SearchScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = spacing.sm)
         ) {
-            // Header
+            // The search box is the header: no separate title, so more room for results
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = spacing.screenHorizontal),
+                    .defaultMinSize(minHeight = 60.dp)
+                    .padding(start = 14.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Surface(
+                RoundArtworkButton(
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
                     onClick = onBack,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("search_back_button"),
-                    shape = RoundedCornerShape(14.dp),
-                    color = colors.surface,
-                    border = BorderStroke(spacing.borderThick, colors.cardBorder)
+                    modifier = Modifier.testTag("search_back_button"),
+                    isOverArtwork = false
+                )
+                MangaPanelCard(
+                    modifier = Modifier.weight(1f),
+                    cornerRadius = 24.dp,
+                    contentPadding = PaddingValues(start = 16.dp, end = 4.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            tint = colors.text,
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Search anime",
+                            tint = colors.mutedText,
                             modifier = Modifier.size(22.dp)
                         )
-                    }
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Search",
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = colors.text
-                    )
-                    Text(
-                        text = subtitleText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.mutedText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Printed-manga Search Input
-            MangaPanelCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = spacing.screenHorizontal),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = "Search anime",
-                        tint = colors.mutedText,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (input.text.isEmpty()) {
-                            Text(
-                                text = "Search anime by name...",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = colors.mutedText
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (input.text.isEmpty()) {
+                                Text(
+                                    text = "Search anime by name...",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = colors.mutedText
+                                )
+                            }
+                            BasicTextField(
+                                value = input,
+                                onValueChange = changeInput,
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(
+                                    onSearch = {
+                                        onRememberSearch()
+                                        keyboard?.hide()
+                                    }
+                                ),
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.text),
+                                cursorBrush = SolidColor(colors.primary),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(focusRequester)
+                                    .testTag("search_input")
                             )
                         }
-                        BasicTextField(
-                            value = input,
-                            onValueChange = changeInput,
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(
-                                onSearch = {
-                                    onRememberSearch()
-                                    keyboard?.hide()
+                        if (input.text.isNotEmpty()) {
+                            Surface(
+                                onClick = { changeInput(TextFieldValue("")) },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("search_clear_button"),
+                                color = Color.Transparent
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Clear search",
+                                        tint = colors.text,
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
-                            ),
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.text),
-                            cursorBrush = SolidColor(colors.red),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequester)
-                                .testTag("search_input")
-                        )
-                    }
-                    if (input.text.isNotEmpty()) {
-                        Surface(
-                            onClick = { changeInput(TextFieldValue("")) },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("search_clear_button"),
-                            color = Color.Transparent
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Clear search",
-                                    tint = colors.text,
-                                    modifier = Modifier.size(20.dp)
-                                )
                             }
                         }
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = subtitleText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.mutedText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = spacing.screenHorizontal, vertical = 4.dp)
+            )
 
             // AniList Filter Chips
             LazyRow(
@@ -275,7 +258,7 @@ fun SearchScreen(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("search_chip_${chip.name.lowercase()}"),
                         shape = RoundedCornerShape(999.dp),
-                        color = if (selected) colors.invertedSurface else colors.surface,
+                        color = if (selected) colors.primary else colors.surface,
                         border = BorderStroke(spacing.borderThick, colors.cardBorder)
                     ) {
                         Box(
@@ -285,7 +268,7 @@ fun SearchScreen(
                             Text(
                                 text = chip.label,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) colors.onInvertedSurface else colors.text
+                                color = if (selected) colors.onPrimary else colors.text
                             )
                         }
                     }
@@ -303,8 +286,7 @@ fun SearchScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         MangaPanelCard(
-                            modifier = Modifier.testTag("search_loading_card"),
-                            shadowOffset = 4.dp
+                            modifier = Modifier.testTag("search_loading_card")
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -312,7 +294,7 @@ fun SearchScreen(
                                 modifier = Modifier.padding(20.dp)
                             ) {
                                 CircularProgressIndicator(
-                                    color = colors.red,
+                                    color = colors.primary,
                                     strokeWidth = 3.dp,
                                     modifier = Modifier.size(32.dp)
                                 )
@@ -338,8 +320,7 @@ fun SearchScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         MangaPanelCard(
-                            modifier = Modifier.testTag("search_empty_card"),
-                            shadowOffset = 4.dp
+                            modifier = Modifier.testTag("search_empty_card")
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -349,7 +330,7 @@ fun SearchScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.FilterList,
                                     contentDescription = "No anime found",
-                                    tint = colors.red,
+                                    tint = colors.primary,
                                     modifier = Modifier.size(36.dp)
                                 )
                                 Text(
@@ -359,10 +340,11 @@ fun SearchScreen(
                                     textAlign = TextAlign.Center
                                 )
                                 Text(
-                                    text = if (uiState.selectedChip == SearchFilterChip.ALL) {
-                                        "Check the spelling or try another name."
-                                    } else {
-                                        "You are only searching in ${uiState.selectedChip.label}."
+                                    text = when {
+                                        uiState.selectedChip != SearchFilterChip.ALL ->
+                                            "You are only searching in ${uiState.selectedChip.label}."
+                                        uiState.query.trim().length == 1 -> "Type a few more letters."
+                                        else -> "Check the spelling or try another name."
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = colors.mutedText,
@@ -372,7 +354,6 @@ fun SearchScreen(
                                     MangaActionButton(
                                         text = "Search all anime",
                                         onClick = { onSelectChip(SearchFilterChip.ALL) },
-                                        hasShadow = false,
                                         modifier = Modifier.testTag("search_all_button")
                                     )
                                 }
@@ -404,7 +385,7 @@ fun SearchScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.WifiOff,
                                     contentDescription = content.message,
-                                    tint = colors.red,
+                                    tint = colors.primary,
                                     modifier = Modifier.size(36.dp)
                                 )
                                 Text(
@@ -416,15 +397,14 @@ fun SearchScreen(
                                 MangaActionButton(
                                     text = "Tap to retry",
                                     onClick = onRetry,
-                                    containerColor = colors.red,
-                                    contentColor = colors.onRed,
-                                    hasShadow = false,
+                                    containerColor = colors.primary,
+                                    contentColor = colors.onPrimary,
                                     modifier = Modifier.testTag("search_retry_button"),
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.Rounded.Refresh,
                                             contentDescription = null,
-                                            tint = colors.onRed,
+                                            tint = colors.onPrimary,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -435,7 +415,31 @@ fun SearchScreen(
                 }
 
                 is SearchContentState.Success -> {
+                    val listState = rememberLazyListState()
+                    var shownKey by rememberSaveable { mutableStateOf(content.searchKey) }
+                    // The list holds on to the row it shows, so better results that arrive above
+                    // that row would stay out of sight. A new search always starts from the top.
+                    SideEffect {
+                        if (shownKey != content.searchKey) {
+                            shownKey = content.searchKey
+                            listState.requestScrollToItem(0)
+                        }
+                    }
+                    // Loads the next page a little before the end, so scrolling does not stop
+                    val resultCount = content.results.size
+                    val isNearEnd by remember(listState, resultCount) {
+                        derivedStateOf {
+                            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                            lastVisible >= resultCount - LOAD_MORE_DISTANCE
+                        }
+                    }
+                    val canLoadMore = content.hasMore && !content.isLoadingMore &&
+                        !content.isRefreshing && !content.hasLoadMoreFailed
+                    LaunchedEffect(isNearEnd, canLoadMore, resultCount) {
+                        if (isNearEnd && canLoadMore) onLoadMore()
+                    }
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier
                             .fillMaxSize()
                             .alpha(if (content.isRefreshing) 0.55f else 1f),
@@ -480,6 +484,11 @@ fun SearchScreen(
                                 }
                             )
                         }
+                        if (content.hasMore) {
+                            item(key = "load_more") {
+                                LoadMoreFooter(hasFailed = content.hasLoadMoreFailed, onRetry = onLoadMore)
+                            }
+                        }
                     }
                 }
             }
@@ -515,6 +524,47 @@ fun SearchScreen(
     }
 }
 
+/** How many rows before the end the next page starts to load. */
+private const val LOAD_MORE_DISTANCE = 8
+
+@Composable
+private fun LoadMoreFooter(hasFailed: Boolean, onRetry: () -> Unit) {
+    val colors = CanonlyTheme.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 72.dp)
+            .padding(vertical = 8.dp)
+            .testTag("search_load_more"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
+    ) {
+        if (hasFailed) {
+            Text(
+                text = stringResource(R.string.search_more_failed),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.mutedText
+            )
+            MangaActionButton(
+                text = stringResource(R.string.search_more_retry),
+                onClick = onRetry,
+                containerColor = colors.surface,
+                contentColor = colors.text,
+                modifier = Modifier.testTag("search_load_more_retry")
+            )
+        } else {
+            val label = stringResource(R.string.search_more_loading)
+            CircularProgressIndicator(
+                color = colors.primary,
+                strokeWidth = 3.dp,
+                modifier = Modifier
+                    .size(28.dp)
+                    .semantics { contentDescription = label }
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RecentSearches(
@@ -536,7 +586,7 @@ private fun RecentSearches(
                 color = Color.Transparent
             ) {
                 Box(contentAlignment = Alignment.CenterEnd) {
-                    Text(text = "Clear", style = MaterialTheme.typography.labelLarge, color = colors.red)
+                    Text(text = "Clear", style = MaterialTheme.typography.labelLarge, color = colors.primary)
                 }
             }
         }
@@ -576,23 +626,15 @@ private fun SearchResultCard(
     onOpenSheet: () -> Unit
 ) {
     val colors = CanonlyTheme.colors
-    val yearLabel = if (anime.year > 0) anime.year.toString() else "TBA"
-    val episodesLabel = if (anime.totalEpisodes > 0) "${anime.totalEpisodes} eps" else "Ongoing"
-    val metaLine = "$yearLabel · ${anime.format} · $episodesLabel"
-    val genreLine = buildString {
-        if (anime.genres.isNotEmpty()) {
-            append(anime.genres.take(2).joinToString(" · "))
-        }
-        anime.averageScore?.let { score ->
-            if (isNotEmpty()) append(" · ")
-            append("${score}%")
-        }
-    }
+    val metaLine = listOfNotNull(anime.year.takeIf { it > 0 }?.toString(), anime.format, anime.episodeCountLabel)
+        .joinToString(" · ")
+    // The score comes first, so a long genre never hides it
+    val genreLine = (listOfNotNull(anime.averageScore?.let { "$it%" }) + anime.genres.take(2)).joinToString(" · ")
     val inList = anime.watchStatus != WatchStatus.NONE
-    val buttonBg = if (inList) colors.invertedSurface else anime.accentColor
+    val buttonBg = if (inList) colors.invertedSurface else colors.surfaceMuted
     val buttonFg = if (inList) {
         colors.onInvertedSurface
-    } else anime.accentColor.readableInk()
+    } else colors.text
 
     MangaPanelCard(
         modifier = Modifier
@@ -630,7 +672,7 @@ private fun SearchResultCard(
                     text = metaLine,
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.mutedText,
-                    maxLines = 1,
+                    maxLines = 2, // "Not out yet" does not fit next to the button
                     overflow = TextOverflow.Ellipsis
                 )
                 if (anime.hasFillerGuide) {
@@ -641,14 +683,14 @@ private fun SearchResultCard(
                         Icon(
                             imageVector = if (anime.skippableCount > 0) Icons.Rounded.FastForward else Icons.Rounded.Check,
                             contentDescription = null,
-                            tint = if (anime.skippableCount > 0) colors.red else anime.accentColor,
+                            tint = colors.mutedText,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = when {
                                 anime.isLongShowWithNoMalFillerMarked -> stringResource(R.string.no_filler_marked_mal)
-                                anime.skippableCount > 0 -> "${anime.canonCount} canon · ${anime.skippableCount} filler"
-                                else -> "${anime.canonCount} canon · 0 filler"
+                                anime.skippableCount > 0 -> "${anime.skippableCount} filler to skip"
+                                else -> "No filler"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.text,

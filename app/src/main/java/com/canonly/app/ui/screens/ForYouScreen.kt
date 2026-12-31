@@ -42,7 +42,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -59,9 +58,10 @@ import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaCoverArtwork
 import com.canonly.app.ui.components.MangaPanelCard
 import com.canonly.app.ui.components.QuickRatingBottomSheet
+import com.canonly.app.ui.components.RoundArtworkButton
+import com.canonly.app.ui.components.ScreenHeader
 import com.canonly.app.ui.components.WatchlistStatusBottomSheet
 import com.canonly.app.ui.theme.CanonlyTheme
-import com.canonly.app.ui.theme.readableInk
 import com.canonly.app.ui.theme.DisplayFontFamily
 import com.canonly.app.ui.viewmodel.ForYouUiState
 import kotlinx.coroutines.flow.Flow
@@ -108,73 +108,18 @@ fun ForYouScreen(
             .navigationBarsPadding()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top Bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = spacing.screenHorizontal, vertical = spacing.md),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ScreenHeader(
+                title = stringResource(R.string.for_you_title),
+                onBack = onBack,
+                backTestTag = "for_you_back_button"
             ) {
-                Surface(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("for_you_back_button"),
-                    shape = RoundedCornerShape(14.dp),
-                    color = colors.surface,
-                    border = BorderStroke(spacing.borderThick, colors.cardBorder)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            tint = colors.text,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.for_you_title),
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = colors.text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = if (uiState.isNewUser) {
-                            "Season hits & all-time favourites"
-                        } else {
-                            stringResource(R.string.for_you_subtitle)
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.mutedText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Surface(
+                RoundArtworkButton(
+                    icon = Icons.Rounded.Refresh,
+                    contentDescription = "Refresh suggestions",
                     onClick = onRefresh,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("for_you_refresh_button"),
-                    shape = RoundedCornerShape(14.dp),
-                    color = colors.surface,
-                    border = BorderStroke(spacing.borderThick, colors.cardBorder)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Refresh suggestions",
-                            tint = colors.text,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-
+                    modifier = Modifier.testTag("for_you_refresh_button"),
+                    isOverArtwork = false
+                )
             }
 
             LazyColumn(
@@ -300,9 +245,8 @@ fun ForYouScreen(
                                         MangaActionButton(
                                             text = "Refresh picks",
                                             onClick = onRefresh,
-                                            containerColor = colors.red,
-                                            contentColor = colors.onRed,
-                                            hasShadow = false
+                                            containerColor = colors.primary,
+                                            contentColor = colors.onPrimary
                                         )
                                     }
                                 }
@@ -384,7 +328,6 @@ fun RateThreeAnimeCard(
     val colors = CanonlyTheme.colors
     MangaPanelCard(
         modifier = modifier.fillMaxWidth(),
-        backgroundColor = colors.invertedSurface,
         onClick = onOpenSearch,
         contentPadding = PaddingValues(16.dp)
     ) {
@@ -396,13 +339,13 @@ fun RateThreeAnimeCard(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .background(colors.red, RoundedCornerShape(10.dp)),
+                        .background(colors.surfaceMuted, RoundedCornerShape(10.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.AutoAwesome,
                         contentDescription = null,
-                        tint = colors.onRed,
+                        tint = colors.text,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -410,26 +353,25 @@ fun RateThreeAnimeCard(
                     Text(
                         text = stringResource(R.string.rate_three_card_title),
                         style = MaterialTheme.typography.titleMedium,
-                        color = colors.onInvertedSurface
+                        color = colors.text
                     )
                 }
             }
             Text(
                 text = stringResource(R.string.rate_three_card_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
-                color = colors.onInvertedSurface.copy(alpha = 0.80f)
+                color = colors.mutedText
             )
             MangaActionButton(
                 text = stringResource(R.string.find_an_anime),
                 onClick = onOpenSearch,
-                containerColor = colors.red,
-                contentColor = colors.onRed,
-                hasShadow = false,
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.Search,
                         contentDescription = null,
-                        tint = colors.onRed,
+                        tint = colors.onPrimary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -448,11 +390,10 @@ private fun ForYouSuggestionRowCard(
 ) {
     val colors = CanonlyTheme.colors
     val anime = item.anime
-    val epsLabel = if (anime.totalEpisodes > 0) "${anime.totalEpisodes} eps" else "Ongoing"
-    val scoreLabel = anime.averageScore?.let { " · $it%" }.orEmpty()
-    val metaLine = "${anime.format} · $epsLabel$scoreLabel"
-    val addBg = anime.accentColor
-    val addFg = anime.accentColor.readableInk()
+    val metaLine = listOfNotNull(anime.format, anime.episodeCountLabel, anime.averageScore?.let { "$it%" })
+        .joinToString(" · ")
+    val addBg = colors.primary
+    val addFg = colors.onPrimary
 
     MangaPanelCard(
         modifier = Modifier
@@ -518,7 +459,7 @@ private fun ForYouSuggestionRowCard(
                         Text(
                             text = reason,
                             style = MaterialTheme.typography.labelMedium,
-                            color = colors.red,
+                            color = colors.primary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -626,7 +567,7 @@ private fun SuggestionsLoadingCard(
         ) {
             CircularProgressIndicator(
                 modifier = Modifier.size(26.dp),
-                color = colors.red,
+                color = colors.primary,
                 strokeWidth = 3.dp
             )
             Text(
@@ -659,7 +600,7 @@ private fun SuggestionsErrorCard(
             Icon(
                 imageVector = Icons.Rounded.WifiOff,
                 contentDescription = message,
-                tint = colors.red,
+                tint = colors.primary,
                 modifier = Modifier.size(32.dp)
             )
             Text(
@@ -671,15 +612,14 @@ private fun SuggestionsErrorCard(
             MangaActionButton(
                 text = "Tap to retry",
                 onClick = onRetry,
-                containerColor = colors.red,
-                contentColor = colors.onRed,
-                hasShadow = false,
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
                 modifier = Modifier.testTag("for_you_retry_button"),
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = null,
-                        tint = colors.onRed,
+                        tint = colors.onPrimary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
