@@ -527,7 +527,7 @@ class JikanFillerGuideTest {
 
                 // Report a mistake email payload verification
                 val mailto = buildReportMistakeMailtoString("Bleach", 269, 33)
-                assertTrue(mailto.startsWith("mailto:support@canonly.app?"))
+                assertTrue(mailto.startsWith("mailto:burhansabir35@gmail.com?"))
                 assertTrue(mailto.contains("Bleach"))
                 assertTrue(mailto.contains("269"))
                 assertTrue(mailto.contains("33"))

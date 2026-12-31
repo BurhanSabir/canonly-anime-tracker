@@ -84,9 +84,10 @@ class Step11ReleaseReadinessTest {
 
     @Test
     fun aboutSupportHelpersIncludeVersionDeviceModelAndOfficialUrls() {
-        assertEquals("https://canonly.web.app/privacy", AboutConstants.PRIVACY_POLICY_URL)
-        assertEquals("https://canonly.web.app/delete-account", AboutConstants.ACCOUNT_DELETION_URL)
-        assertEquals("support@canonly.app", AboutConstants.SUPPORT_EMAIL)
+        assertEquals("https://canonly.pages.dev/privacy", AboutConstants.PRIVACY_POLICY_URL)
+        assertEquals("https://canonly.pages.dev/delete-account", AboutConstants.ACCOUNT_DELETION_URL)
+        assertEquals("https://canonly.pages.dev/terms", AboutConstants.TERMS_URL)
+        assertEquals("burhansabir35@gmail.com", AboutConstants.SUPPORT_EMAIL)
         assertFalse(OpenSourceCatalog.libraries.isEmpty())
 
         val body = AboutSupportHelpers.buildProblemReportBody(
@@ -109,7 +110,7 @@ class Step11ReleaseReadinessTest {
             androidRelease = "16",
             sdkInt = 36
         )
-        assertTrue(mailto.startsWith("mailto:support@canonly.app?"))
+        assertTrue(mailto.startsWith("mailto:burhansabir35@gmail.com?"))
         assertTrue(mailto.contains("Canonly%20Problem%20Report"))
     }
 

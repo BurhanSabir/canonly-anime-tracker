@@ -143,6 +143,17 @@ Hand-made data is in `app/src/main/assets/`, all keyed by AniList ID:
   watch (Fate, Dragon Ball, Psycho-Pass). Later sequels and movies are added by the app. Check each ID on
   AniList and each "watch after" note against a source, and leave the note out when sources do not settle it.
 
+## Web pages
+
+`website/` has the privacy policy, account deletion and terms pages. They are live on https://canonly.pages.dev, the
+Cloudflare Pages project `canonly` in Burhan's own account. A push does NOT publish them: upload the folder with the
+Cloudflare connector or `npx wrangler pages deploy website --project-name=canonly`.
+
+- The app links to these addresses (`AboutConstants`) and Google Play needs them, so never remove or rename a page.
+- The privacy policy must match the code. Update it and its date in the same change when the app collects something new,
+  sends data to a new service, or deletes less. Services must be named there, also AniList and Tenrai.
+- Contact address everywhere: burhansabir35@gmail.com. `canonly.app` belongs to someone else: never use it.
+
 ## Build and test
 
 The owner works without a laptop, so builds run on GitHub Actions
