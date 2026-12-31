@@ -433,8 +433,15 @@ swipe_up()
 tap("Naruto", exact=True)
 see("Story guide", wait=20, where="(Naruto from My list)")
 if tap("Watching", exact=True):
-    field = next((n for n in nodes() if n.get("class") == "android.widget.EditText"), None)
-    if field is not None:
+    field = None
+    for _ in range(8):  # The sheet needs a moment to open
+        field = next((n for n in nodes() if n.get("class") == "android.widget.EditText"), None)
+        if field is not None:
+            break
+        time.sleep(1)
+    if field is None:
+        problem("no box to type the progress in")
+    else:
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", field.get("bounds")))
         sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
         sh("input keyevent --longpress 67 67 67 67")

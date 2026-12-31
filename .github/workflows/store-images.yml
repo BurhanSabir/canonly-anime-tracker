@@ -1,0 +1,47 @@
+name: Store images
+
+# Draws the app's screens large and sharp for the Google Play page. The pictures use drawn covers, not
+# real anime covers. They go to the "store" folder on the ui-screens branch.
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main, ui-screens, phone-screens]
+    paths: [.github/workflows/store-images.yml]
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.m2/repository
+          key: gradle-v2-${{ hashFiles('gradle/**', '**/*.gradle.kts') }}
+          restore-keys: gradle-v2-
+      - name: Draw screens
+        env:
+          PICTURE_SCALE: "1.5"
+        run: |
+          cp .github/ci/google-services.placeholder.json app/google-services.json
+          ./gradlew :app:testDebugUnitTest --tests '*ScreenGalleryTest'
+      - name: Save pictures
+        run: |
+          mkdir /tmp/pictures && cp app/build/ui-screens/*.png /tmp/pictures/
+          git config user.name "github-actions" && git config user.email "actions@github.com"
+          for i in 1 2 3 4; do
+            git fetch origin ui-screens --depth 1 && git checkout -f -B ui-screens FETCH_HEAD
+            rm -rf store && mkdir store && cp /tmp/pictures/*.png store/
+            git add store && (git diff --cached --quiet || git commit -qm "Store pictures")
+            git push origin ui-screens && break
+            sleep 5
+          done
