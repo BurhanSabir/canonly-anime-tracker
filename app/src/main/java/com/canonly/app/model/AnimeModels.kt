@@ -380,7 +380,10 @@ data class BotMessage(
     val fillerEmbed: BotFillerEmbed? = null,
     val recommendations: List<BotRecommendation> = emptyList(),
     val animeCards: List<BotAnimeCard> = emptyList(),
-    val isError: Boolean = false
+    val isError: Boolean = false,
+    /** What the user asked, on an answer of the AI. Only these answers can be reported. */
+    val question: String? = null,
+    val isReported: Boolean = false
 )
 
 data class AppPreferences(

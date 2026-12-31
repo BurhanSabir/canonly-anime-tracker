@@ -274,3 +274,28 @@ test("botUsage allows only users/{uid}/meta/botUsage for owner with strict schem
   await assertSucceeds(aliceUsageRef.delete());
 });
 
+test("botReports: signed-in users can only send a valid report, and nobody can read them", async () => {
+  const report = (overrides = {}) => ({
+    question: "Is episode 26 filler?",
+    answer: "Yes, it is.",
+    reason: "wrong",
+    appVersion: "1.0.0",
+    createdAt: FieldValue.serverTimestamp(),
+    ...overrides,
+  });
+  const reports = testEnv.authenticatedContext(ALICE_UID).firestore().collection("botReports");
+  const signedOut = testEnv.unauthenticatedContext().firestore().collection("botReports");
+
+  await assertSucceeds(reports.doc("r1").set(report()));
+  await assertFails(signedOut.doc("r2").set(report()));
+  await assertFails(reports.doc("r1").get());
+  await assertFails(reports.get());
+  await assertFails(reports.doc("r1").update({ reason: "other" }));
+  await assertFails(reports.doc("r1").delete());
+
+  await assertFails(reports.doc("r3").set(report({ reason: "because" })));
+  await assertFails(reports.doc("r3").set(report({ question: "" })));
+  await assertFails(reports.doc("r3").set(report({ answer: "a".repeat(8001) })));
+  await assertFails(reports.doc("r3").set(report({ userId: ALICE_UID })));
+  await assertFails(reports.doc("r3").set(report({ createdAt: Timestamp.fromMillis(0) })));
+});

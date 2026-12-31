@@ -137,6 +137,25 @@ service cloud.firestore {
       allow delete: if isOwner(userId) && isValidAnimeId(anilistId);
     }
 
+    // Reports about AnimeBot answers. They hold no user ID. Anyone signed in can send one and nobody can
+    // read them in the app: open them in the Firebase console.
+    match /botReports/{reportId} {
+      allow create: if isSignedIn() &&
+                       incoming().keys().hasAll(['question', 'answer', 'reason', 'appVersion', 'createdAt']) &&
+                       incoming().keys().hasOnly(['question', 'answer', 'reason', 'appVersion', 'createdAt']) &&
+                       incoming().question is string &&
+                       incoming().question.size() >= 1 &&
+                       incoming().question.size() <= 1000 &&
+                       incoming().answer is string &&
+                       incoming().answer.size() >= 1 &&
+                       incoming().answer.size() <= 8000 &&
+                       incoming().reason in ['offensive', 'sexual', 'harmful', 'wrong', 'other'] &&
+                       incoming().appVersion is string &&
+                       incoming().appVersion.size() <= 30 &&
+                       incoming().createdAt == request.time;
+      allow read, update, delete: if false;
+    }
+
     function isValidBotUsage(data) {
       return data.date is string &&
              data.date.size() == 10 &&

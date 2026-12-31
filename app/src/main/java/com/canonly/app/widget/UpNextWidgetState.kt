@@ -15,6 +15,7 @@ import com.canonly.app.model.Episode
 import com.canonly.app.model.EpisodeType
 import com.canonly.app.model.WatchStatus
 import com.canonly.app.model.findNextEpisodeNumber
+import com.canonly.app.model.lowerEpisodeLimit
 import com.canonly.app.data.watchlist.upToTotal
 
 data class WidgetWatchingItem(
@@ -40,6 +41,7 @@ object UpNextWidgetStateBuilder {
     suspend fun load(
         dao: WatchlistDao,
         skipFillerEnabled: Boolean,
+        lastAiredProvider: suspend (List<Int>) -> Map<Int, Int> = { emptyMap() },
         guideProvider: suspend (Int) -> List<Episode>
     ): UpNextWidgetState {
         val watchingEntries = dao.getActiveEntries()
@@ -50,6 +52,7 @@ object UpNextWidgetStateBuilder {
             return UpNextWidgetState()
         }
 
+        val lastAired = lastAiredProvider(watchingEntries.map { it.anilistId })
         val items = watchingEntries.map { entry ->
             val watchedSet = dao.getWatchedEpisodes(entry.anilistId)
                 .mapTo(HashSet()) { it.episodeNumber }
@@ -58,7 +61,8 @@ object UpNextWidgetStateBuilder {
                 entry = entry,
                 watchedSet = watchedSet,
                 guide = guide,
-                skipFillerEnabled = skipFillerEnabled
+                skipFillerEnabled = skipFillerEnabled,
+                lastAired = lastAired[entry.anilistId]
             )
         }
 
@@ -72,11 +76,14 @@ object UpNextWidgetStateBuilder {
         entry: ListEntryEntity,
         watchedSet: Set<Int>,
         guide: List<Episode>,
-        skipFillerEnabled: Boolean
+        skipFillerEnabled: Boolean,
+        lastAired: Int? = null
     ): WidgetWatchingItem {
         val accentColor = Color(entry.accentColor.toInt())
         val inkColor = accentColor.readableInk()
 
+        // Never offer an episode that is not out yet
+        val limit = lowerEpisodeLimit(entry.totalEpisodes?.takeIf { it > 0 }, lastAired)
         val nextEp: Episode?
         val nextNum: Int?
         if (guide.isNotEmpty()) {
@@ -84,15 +91,14 @@ object UpNextWidgetStateBuilder {
                 guide = guide.upToTotal(entry.totalEpisodes),
                 isWatched = { it.number in watchedSet },
                 currentEpisode = entry.currentEpisode,
-                limit = entry.totalEpisodes?.takeIf { it > 0 },
+                limit = limit,
                 skipFiller = skipFillerEnabled
             )
             nextEp = guide.firstOrNull { it.number == nextNum }
         } else {
             nextEp = null
             val candidate = entry.currentEpisode + 1
-            val cap = entry.totalEpisodes?.takeIf { it > 0 }
-            nextNum = if (cap != null && candidate > cap) null else candidate
+            nextNum = if (limit != null && candidate > limit) null else candidate
         }
 
         val badgeLabel = when {
@@ -123,6 +129,7 @@ object WidgetMarkWatchedHandler {
         dao: WatchlistDao,
         watchlistRepository: WatchlistRepository,
         episodeGuideRepository: EpisodeGuideRepository? = null,
+        lastAired: Int? = null,
         coreGuideProvider: (Int) -> List<Episode> = { emptyList() }
     ): AdvanceResult? {
         val existing = dao.getEntry(anilistId)?.takeIf { !it.isDeleted } ?: return null
@@ -135,7 +142,7 @@ object WidgetMarkWatchedHandler {
             coverImageUrl = existing.coverImageUrl,
             accentColor = existing.accentColor,
             totalEpisodes = existing.totalEpisodes,
-            maxAiredEpisode = existing.totalEpisodes,
+            maxAiredEpisode = lastAired ?: existing.totalEpisodes,
             guideEpisodes = guide
         )
 

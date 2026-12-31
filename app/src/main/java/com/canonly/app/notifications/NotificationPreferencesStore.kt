@@ -14,7 +14,9 @@ import kotlinx.coroutines.flow.map
 data class NotificationPreferences(
     val notificationsEnabled: Boolean = true,
     val mutedAnilistIds: Set<Int> = emptySet(),
-    val notifiedSequelIds: Set<Int> = emptySet()
+    val notifiedSequelIds: Set<Int> = emptySet(),
+    /** The app offers alerts once, when the user starts to follow a first show. */
+    val hasOfferedAlerts: Boolean = false
 )
 
 interface NotificationPreferencesStore {
@@ -24,6 +26,7 @@ interface NotificationPreferencesStore {
     suspend fun toggleMuted(anilistId: Int): Boolean
     suspend fun setMuted(anilistId: Int, muted: Boolean)
     suspend fun markSequelsNotified(sequelAnilistIds: Collection<Int>)
+    suspend fun markAlertsOffered() = Unit
 }
 
 private val Context.notificationDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -38,6 +41,7 @@ class DataStoreNotificationPreferencesStore(
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val MUTED_ANILIST_IDS = stringSetPreferencesKey("muted_anilist_ids")
         val NOTIFIED_SEQUEL_IDS = stringSetPreferencesKey("notified_sequel_ids")
+        val HAS_OFFERED_ALERTS = booleanPreferencesKey("has_offered_alerts")
     }
 
     override val preferencesFlow: Flow<NotificationPreferences> =
@@ -49,11 +53,16 @@ class DataStoreNotificationPreferencesStore(
                     .toSet(),
                 notifiedSequelIds = prefs[Keys.NOTIFIED_SEQUEL_IDS].orEmpty()
                     .mapNotNull { it.toIntOrNull() }
-                    .toSet()
+                    .toSet(),
+                hasOfferedAlerts = prefs[Keys.HAS_OFFERED_ALERTS] ?: false
             )
         }
 
     override suspend fun getSnapshot(): NotificationPreferences = preferencesFlow.first()
+
+    override suspend fun markAlertsOffered() {
+        context.notificationDataStore.edit { prefs -> prefs[Keys.HAS_OFFERED_ALERTS] = true }
+    }
 
     override suspend fun setNotificationsEnabled(enabled: Boolean) {
         context.notificationDataStore.edit { prefs ->

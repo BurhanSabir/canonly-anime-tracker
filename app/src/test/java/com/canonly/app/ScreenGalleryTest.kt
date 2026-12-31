@@ -107,7 +107,8 @@ class ScreenGalleryTest {
 
     @Before
     fun useDrawnCovers() {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        org.robolectric.Shadows.shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         Coil.setImageLoader(
             ImageLoader.Builder(context).components {
                 add(object : Interceptor {
@@ -382,7 +383,8 @@ class ScreenGalleryTest {
                         "No. 90 of the 220 episodes are filler or recap. Skip 136-140 and 143-219, then start Shippuden.",
                         animeCards = listOf(anime("naruto").let {
                             BotAnimeCard(it.id, 20, it.title, "TV", 2002, it.coverImageUrl, it.accentColor)
-                        })
+                        }),
+                        question = "Do I really need to watch Naruto filler?"
                     )
                 ),
                 questionsRemaining = 3, isSignedIn = true, isNightMode = night
@@ -392,6 +394,18 @@ class ScreenGalleryTest {
             onRequestRemoveFromSheet = {}, onConfirmRemoveFromSheet = {}, onDismissRemoveConfirm = {},
             onDismissWatchlistSheet = {}, onSaveQuickRating = {}, onSkipQuickRating = {}
         )
+    }
+
+    @Test
+    fun botReport() = shoot("24_animebot_report") { _ ->
+        com.canonly.app.ui.screens.ReportAnswerDialog(
+            onSend = {}, onDismiss = {}, initialReason = com.canonly.app.ai.BotReportReason.WRONG
+        )
+    }
+
+    @Test
+    fun alertOffer() = shoot("25_alert_offer") { _ ->
+        com.canonly.app.ui.components.AlertOfferDialog(onAccept = {}, onDecline = {})
     }
 
     @Test
@@ -524,7 +538,7 @@ class ScreenGalleryTest {
 
     @Test
     fun detailWithLargeText() = shoot("14_detail_large_text", fontScale = 1.3f) { night ->
-        Detail(watched("frieren", 5), night)
+        Detail(watched("frieren", 5).copy(userRating = 9), night)
     }
 
     @Test

@@ -71,6 +71,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.canonly.app.data.CanonlyContainer
+import com.canonly.app.ui.components.AlertOffer
 import com.canonly.app.ui.screens.AboutScreen
 import com.canonly.app.ui.screens.AnimeBotScreen
 import com.canonly.app.ui.screens.AnimeDetailScreen
@@ -167,6 +168,8 @@ fun CanonlyApp(
     }
 
     val showBottomBar = currentRoute in tabRoutes
+
+    AlertOffer()
 
     val navigateToTab: (String) -> Unit = { route ->
         navController.navigate(route) {
@@ -358,6 +361,7 @@ fun CanonlyApp(
                     onDraftChange = vm::onDraftChange,
                     onSendDraft = vm::sendCurrentDraft,
                     onSendSuggestion = vm::sendSuggestion,
+                    onReportAnswer = vm::reportAnswer,
                     onSignInWithGoogle = vm::signInWithGoogle,
                     onOpenAnimeDetail = { animeId ->
                         navController.navigate(CanonlyRoutes.animeDetail(animeId))

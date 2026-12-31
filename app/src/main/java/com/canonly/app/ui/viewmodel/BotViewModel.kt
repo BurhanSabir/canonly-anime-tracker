@@ -11,6 +11,10 @@ import com.canonly.app.ai.BotRemoteConfigProvider
 import com.canonly.app.ai.BotUsageRepository
 import com.canonly.app.ai.FirebaseAnimeBotGateway
 import com.canonly.app.ai.StaticBotRemoteConfigProvider
+import com.canonly.app.ai.BotAnswerReport
+import com.canonly.app.ai.BotReportReason
+import com.canonly.app.ai.BotReportResult
+import com.canonly.app.ai.BotReportSender
 import com.canonly.app.analytics.CanonlyAnalytics
 import com.canonly.app.data.AnimeRepository
 import com.canonly.app.data.sync.AccountSyncController
@@ -62,7 +66,8 @@ class BotViewModel(
     private val botUsageRepository: BotUsageRepository,
     private val remoteConfigProvider: BotRemoteConfigProvider = StaticBotRemoteConfigProvider(),
     private val botGateway: AnimeBotGateway,
-    private val sessionStore: AnimeBotSessionStore = AnimeBotSessionStore()
+    private val sessionStore: AnimeBotSessionStore = AnimeBotSessionStore(),
+    private val reportSender: BotReportSender = BotReportSender { BotReportResult.FAILED }
 ) : ViewModel() {
 
     private val draftFlow = MutableStateFlow("")
@@ -181,6 +186,24 @@ class BotViewModel(
         sendQuestion(prompt)
     }
 
+    fun reportAnswer(messageId: String, reason: BotReportReason) {
+        val message = sessionStore.messages.value.firstOrNull { it.id == messageId } ?: return
+        val question = message.question ?: return
+        if (message.isReported) return
+        sessionStore.markReported(messageId) // At once, so a second tap cannot send it twice
+        viewModelScope.launch {
+            val text = when (reportSender.send(BotAnswerReport(question, message.text, reason))) {
+                BotReportResult.SENT -> "Report sent. Thank you."
+                BotReportResult.WAITS_FOR_INTERNET -> "Thank you. The report is sent when you are online."
+                BotReportResult.FAILED -> {
+                    sessionStore.markReported(messageId, isReported = false)
+                    "Could not send the report. Please try again."
+                }
+            }
+            _events.tryEmit(text)
+        }
+    }
+
     private fun sendQuestion(rawQuestion: String) {
         val trimmed = rawQuestion.trim()
         if (trimmed.isEmpty() || isSendingFlow.value) return
@@ -227,7 +250,8 @@ class BotViewModel(
                     id = "bot_${System.nanoTime()}",
                     sender = BotSender.BOT,
                     text = reply.text,
-                    animeCards = reply.animeCards
+                    animeCards = reply.animeCards,
+                    question = question
                 )
             )
             botUsageRepository.recordSuccessfulReply(uid)

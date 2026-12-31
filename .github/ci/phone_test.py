@@ -224,6 +224,12 @@ tap("Home", exact=True)
 tap("Search", exact=True)
 shot("search_empty")
 add("naruto", "Naruto")
+# The first show to watch: the app offers alerts, and the phone asks for the permission
+if see("Turn on alerts", wait=10, where="(first show added)"):
+    shot("alert_offer")
+    tap("Turn on alerts", exact=True)
+    tap("Allow", exact=True, wait=8)
+    time.sleep(1)
 add("one piece", "One Piece")
 add("attack on titan", "Attack on Titan")
 

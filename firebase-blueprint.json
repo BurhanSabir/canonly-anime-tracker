@@ -23,7 +23,13 @@
         },
         "status": {
           "type": "string",
-          "enum": ["WATCHING", "COMPLETED", "PLAN_TO_WATCH", "ON_HOLD", "DROPPED"],
+          "enum": [
+            "WATCHING",
+            "COMPLETED",
+            "PLAN_TO_WATCH",
+            "ON_HOLD",
+            "DROPPED"
+          ],
           "description": "User watch status."
         },
         "currentEpisode": {
@@ -90,7 +96,53 @@
           "description": "Server timestamp populated by FieldValue.serverTimestamp()."
         }
       },
-      "required": ["date", "count", "updatedAt"]
+      "required": [
+        "date",
+        "count",
+        "updatedAt"
+      ]
+    },
+    "BotReport": {
+      "title": "BotReport",
+      "description": "A report about an AnimeBot answer. Holds no user ID.",
+      "type": "object",
+      "properties": {
+        "question": {
+          "type": "string",
+          "description": "What the user asked, at most 1000 characters."
+        },
+        "answer": {
+          "type": "string",
+          "description": "The AnimeBot answer, at most 8000 characters."
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "offensive",
+            "sexual",
+            "harmful",
+            "wrong",
+            "other"
+          ],
+          "description": "Why it was reported."
+        },
+        "appVersion": {
+          "type": "string",
+          "description": "App version name."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp."
+        }
+      },
+      "required": [
+        "question",
+        "answer",
+        "reason",
+        "appVersion",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -105,6 +157,12 @@
         "$ref": "#/entities/BotUsage"
       },
       "description": "Per-user daily AnimeBot usage count."
+    },
+    "/botReports/{reportId}": {
+      "schema": {
+        "$ref": "#/entities/BotReport"
+      },
+      "description": "Reports about AnimeBot answers. Create only."
     }
   }
 }

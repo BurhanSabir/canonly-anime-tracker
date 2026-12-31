@@ -13,6 +13,9 @@ import com.canonly.app.ai.DailyBotUsage
 import com.canonly.app.ai.FirebaseAnimeBotGateway
 import com.canonly.app.ai.InMemoryBotUsageStore
 import com.canonly.app.ai.StaticBotRemoteConfigProvider
+import com.canonly.app.ai.BotAnswerReport
+import com.canonly.app.ai.BotReportReason
+import com.canonly.app.ai.BotReportResult
 import com.canonly.app.data.AniListRepository
 import com.canonly.app.data.ContentFilter
 import com.canonly.app.data.SampleAnimeRepository
@@ -432,6 +435,8 @@ class AnimeBotStep9Test {
                 var gatewayCalls = 0
                 var shouldThrowNetworkError = false
                 var lastHistorySize = -1
+                val reports = mutableListOf<BotAnswerReport>()
+                var reportResult = BotReportResult.FAILED
                 val fakeGateway = object : AnimeBotGateway {
                     override suspend fun ask(
                         userMessage: String,
@@ -466,7 +471,11 @@ class AnimeBotStep9Test {
                     botUsageRepository = usageRepo,
                     remoteConfigProvider = remoteConfigProvider,
                     botGateway = fakeGateway,
-                    sessionStore = sessionStore
+                    sessionStore = sessionStore,
+                    reportSender = { report ->
+                        reports += report
+                        reportResult
+                    }
                 )
                 val collectJob = launch { vm.uiState.collect {} }
                 advanceUntilIdle()
@@ -495,6 +504,22 @@ class AnimeBotStep9Test {
                 assertEquals(1, gatewayCalls)
                 assertEquals(1, vm.uiState.value.questionsRemaining) // 2 - 1 = 1
                 assertEquals(1, vm.uiState.value.messages.last().animeCards.size)
+
+                // An answer can be reported once. A report that fails can be sent again.
+                val answer = vm.uiState.value.messages.last()
+                vm.reportAnswer(answer.id, BotReportReason.WRONG)
+                advanceUntilIdle()
+                assertFalse(vm.uiState.value.messages.last().isReported)
+                reportResult = BotReportResult.SENT
+                repeat(3) { vm.reportAnswer(answer.id, BotReportReason.OFFENSIVE) }
+                advanceUntilIdle()
+                assertTrue(vm.uiState.value.messages.last().isReported)
+                assertEquals(listOf(BotReportReason.WRONG, BotReportReason.OFFENSIVE), reports.map { it.reason })
+                assertEquals(answer.text, reports.last().answer)
+                assertTrue(reports.last().question.isNotBlank())
+                vm.reportAnswer(vm.uiState.value.messages.first().id, BotReportReason.OTHER) // The welcome text is not an AI answer
+                advanceUntilIdle()
+                assertEquals(2, reports.size)
 
                 // 3. Network error does NOT consume quota
                 shouldThrowNetworkError = true

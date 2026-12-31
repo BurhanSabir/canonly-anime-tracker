@@ -1,10 +1,6 @@
 package com.canonly.app.ui.screens
 
-import android.Manifest
 import android.content.ActivityNotFoundException
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -94,7 +90,6 @@ import com.canonly.app.model.Episode
 import com.canonly.app.model.EpisodeType
 import com.canonly.app.model.RecommendedAnimeItem
 import com.canonly.app.model.WatchStatus
-import com.canonly.app.notifications.CanonlyNotifier
 import com.canonly.app.ui.components.ARTWORK_TOP_BAR_HEIGHT
 import com.canonly.app.ui.components.ArtworkHero
 import com.canonly.app.ui.components.ArtworkTopBar
@@ -117,6 +112,7 @@ import com.canonly.app.ui.components.WatchlistStatusBottomSheet
 import com.canonly.app.ui.components.artworkHeight
 import com.canonly.app.ui.components.buildReportMistakeIntent
 import com.canonly.app.ui.components.posterTitleSize
+import com.canonly.app.ui.components.rememberAlertPermission
 import com.canonly.app.ui.theme.AnimeTint
 import com.canonly.app.ui.theme.CanonlyTheme
 import com.canonly.app.ui.theme.DisplayFontFamily
@@ -260,24 +256,9 @@ private fun DetailContent(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            onEnableNotificationBell()
-        } else {
-            onNotificationPermissionDenied()
-        }
-    }
-
+    val alerts = rememberAlertPermission(onDenied = onNotificationPermissionDenied)
     val handleBellTap: () -> Unit = {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            !CanonlyNotifier.hasNotificationPermission(context)
-        ) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            onToggleNotificationBell()
-        }
+        alerts.use(onAllowed = onEnableNotificationBell, ifAllowed = onToggleNotificationBell)
     }
 
     LaunchedEffect(events) {
@@ -728,7 +709,7 @@ private fun DetailContent(
             trailing = {
                 val isWatching = anime.watchStatus == WatchStatus.WATCHING
                 if (isWatching || anime.nextAiringEpisode != null) {
-                    val bellActive = uiState.notificationsEnabled && isWatching && !uiState.isNotificationMuted
+                    val bellActive = alerts.isAllowed && uiState.notificationsEnabled && isWatching && !uiState.isNotificationMuted
                     RoundArtworkButton(
                         icon = if (bellActive) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsOff,
                         contentDescription = if (bellActive) "Mute episode notifications" else "Enable episode notifications",
@@ -1176,41 +1157,52 @@ private fun DetailHeader(
             }
         }
 
-        Row(
-            modifier = Modifier
-                .padding(start = 20.dp, end = 20.dp, top = if (colors.isNight) 4.dp else 16.dp)
-                .height(IntrinsicSize.Max),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            val canMark = isInList && nextEpisode != null
-            if (canMark) {
-                MangaActionButton(
-                    text = if (anime.totalEpisodes == 1) "Mark watched" else "Mark episode $nextEpisode",
-                    onClick = onMarkNextWatched,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("detail_mark_next_button"),
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = null,
-                            tint = colors.onPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                )
-            }
-            val rating = anime.userRating?.let { ", $it/10" }.orEmpty()
+        val canMark = isInList && nextEpisode != null
+        val rating = anime.userRating?.let { ", $it/10" }.orEmpty()
+        val markButton: @Composable (Modifier) -> Unit = { modifier ->
+            MangaActionButton(
+                text = if (anime.totalEpisodes == 1) "Mark watched" else "Mark episode $nextEpisode",
+                onClick = onMarkNextWatched,
+                modifier = modifier.testTag("detail_mark_next_button"),
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = colors.onPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            )
+        }
+        val statusButton: @Composable (Modifier) -> Unit = { modifier ->
             MangaActionButton(
                 text = if (isInList) "${anime.watchStatus.label}$rating" else "Add to my list",
                 onClick = onStatusAction,
                 containerColor = if (isInList) colors.surfaceMuted else colors.primary,
                 contentColor = if (isInList) colors.text else colors.onPrimary,
-                modifier = (if (canMark) Modifier else Modifier.weight(1f)).fillMaxHeight().testTag("detail_status_pill")
+                modifier = modifier.testTag("detail_status_pill")
             )
+        }
+        val edges = Modifier.padding(start = 20.dp, end = 20.dp, top = if (colors.isNight) 4.dp else 16.dp)
+        if (canMark && LocalDensity.current.fontScale > LARGE_TEXT) {
+            // Side by side, large text would be cut off
+            Column(modifier = edges, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                markButton(Modifier.fillMaxWidth())
+                statusButton(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(
+                modifier = edges.height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (canMark) markButton(Modifier.weight(1f))
+                statusButton((if (canMark) Modifier else Modifier.weight(1f)).fillMaxHeight())
+            }
         }
     }
 }
+
+private const val LARGE_TEXT = 1.2f
 
 // How high one line of labelLarge is drawn
 private val WARNING_LINE_HEIGHT = 17.sp
