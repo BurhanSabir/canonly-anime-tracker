@@ -18,6 +18,7 @@ suggestions, and AnimeBot (Gemini chat).
 - Skip Filler is ON by default. Hide Episode Titles is OFF: episode names are shown unless the user hides them.
 - Never guess filler lists, episode numbers or watch orders. Use AniList, Tenrai or a
   checked source, and say so when unsure.
+- The app is for ages 18 and over, because AnimeBot uses Gemini (Burhan kept AnimeBot, 1 Jan 2027).
 - The app works without an account. Google is the only sign-in; it is needed for cloud sync
   and AnimeBot.
 - Show airing times as "Airs in Japan", in the phone's time zone. Never say "available now".
@@ -69,6 +70,9 @@ earlier manga and themed designs were rejected.
 - Use the tokens in `ui/theme/CanonlyTheme.kt` and the parts in `ui/components/ArtworkComponents.kt`
   and `MangaComponents.kt` (old file name, new look). Do not hard-code new colours or fonts.
 - Touch targets are at least 48dp.
+- Every AI answer in AnimeBot has "Report" below it. Google Play asks for it, and it must work without leaving the app.
+- A bell or an alerts switch shows ON only when `rememberAlertPermission().isAllowed` is true as well. `AlertOffer` asks once,
+  after the first show is set to Watching.
 - Tabs: Home, My list, Calendar, AnimeBot, Profile. Search, Detail and Watch Order are normal
   screens, so the back button goes back one step.
 
@@ -102,6 +106,8 @@ earlier manga and themed designs were rejected.
 - `data/importing/`: watchlist import, including MAL XML.
 - `ai/`: AnimeBot through Firebase AI Logic with function calling, App Check and
   Remote Config. No Gemini API key belongs in the app.
+- `ai/BotReportSender.kt`: reports go to the Firestore collection `botReports`, with no user ID. Read them in the Firebase console.
+- `data/AiredEpisodes.kt`: the last episode that has aired, also offline. The widget must never offer or mark a later one.
 - `notifications/`: WorkManager jobs. Do not add exact-alarm permissions.
 - `widget/`: Glance "Up Next" home screen widget.
 - `ui/viewmodel/`: one file for each screen's ViewModel, made by `CanonlyViewModelFactory`.

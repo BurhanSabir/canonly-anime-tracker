@@ -19,11 +19,16 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25" # firebase-tools needs it
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
       - name: Test the rules
+        shell: bash
         run: |
           npm install --no-save --no-package-lock firebase-tools @firebase/rules-unit-testing firebase
-          npx firebase emulators:exec --only firestore --project demo-no-project "node --test firestore.test.js"
+          set -o pipefail
+          if ! npx firebase emulators:exec --only firestore --project demo-no-project "node --test firestore.test.js" 2>&1 | tee rules.log; then
+            grep -E "not ok|Error:|error:" rules.log | head -8 | while read -r line; do echo "::error::$line"; done
+            exit 1
+          fi

@@ -626,173 +626,177 @@ private fun BotMessageBubble(
             }
         }
     } else {
+        val canReport = message.question != null && !message.isError
         MangaPanelCard(
             modifier = Modifier.fillMaxWidth(),
             borderColor = if (message.isError) colors.danger else Color.Transparent,
-            contentPadding = PaddingValues(14.dp)
+            // The report link is 48dp high, so it brings its own space below the answer
+            contentPadding = PaddingValues(start = 14.dp, top = 14.dp, end = 14.dp, bottom = if (canReport) 0.dp else 14.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (message.isError) {
-                        Icon(
-                            imageVector = Icons.Rounded.ErrorOutline,
-                            contentDescription = "AnimeBot error notice",
-                            tint = colors.primary,
-                            modifier = Modifier
-                                .padding(top = 2.dp)
-                                .size(18.dp)
-                        )
-                    }
-                    Text(
-                        text = message.text,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = colors.text,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                // Tappable Anime Cards populated directly from Gemini tool results
-                if (message.animeCards.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        message.animeCards.forEach { card ->
-                            val isAdded = card.animeId in addedIds ||
-                                "anilist_${card.anilistId}" in addedIds
-                            BotToolAnimeCard(
-                                card = card,
-                                isAdded = isAdded,
-                                onOpenDetail = { onOpenDetail(card.animeId) },
-                                onAddClick = { onAddAnimeCard(card) }
+            Column {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (message.isError) {
+                            Icon(
+                                imageVector = Icons.Rounded.ErrorOutline,
+                                contentDescription = "AnimeBot error notice",
+                                tint = colors.primary,
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .size(18.dp)
                             )
                         }
+                        Text(
+                            text = message.text,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colors.text,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
-                }
 
-                // Legacy Embedded Filler Guide Link Card (kept for backwards compatibility)
-                message.fillerEmbed?.let { embed ->
-                    val sampleAnime = SampleAnimeRepository.buildSeedCatalog()
-                        .firstOrNull { it.id == embed.animeId }
-                    val embedInk = embed.accentColor.readableInk()
-
-                    Surface(
-                        onClick = { onOpenDetail(embed.animeId) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("bot_embed_${embed.animeId}"),
-                        shape = RoundedCornerShape(14.dp),
-                        color = embed.accentColor,
-                        border = BorderStroke(1.5.dp, colors.cardBorder)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (sampleAnime != null) {
-                                FillerMapBar(
-                                    episodes = sampleAnime.episodes,
-                                    height = 18.dp
+                    // Tappable Anime Cards populated directly from Gemini tool results
+                    if (message.animeCards.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            message.animeCards.forEach { card ->
+                                val isAdded = card.animeId in addedIds ||
+                                    "anilist_${card.anilistId}" in addedIds
+                                BotToolAnimeCard(
+                                    card = card,
+                                    isAdded = isAdded,
+                                    onOpenDetail = { onOpenDetail(card.animeId) },
+                                    onAddClick = { onAddAnimeCard(card) }
                                 )
                             }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                        }
+                    }
+
+                    // Legacy Embedded Filler Guide Link Card (kept for backwards compatibility)
+                    message.fillerEmbed?.let { embed ->
+                        val sampleAnime = SampleAnimeRepository.buildSeedCatalog()
+                            .firstOrNull { it.id == embed.animeId }
+                        val embedInk = embed.accentColor.readableInk()
+
+                        Surface(
+                            onClick = { onOpenDetail(embed.animeId) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("bot_embed_${embed.animeId}"),
+                            shape = RoundedCornerShape(14.dp),
+                            color = embed.accentColor,
+                            border = BorderStroke(1.5.dp, colors.cardBorder)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(
-                                    text = embed.title,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = embedInk,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (sampleAnime != null) {
+                                    FillerMapBar(
+                                        episodes = sampleAnime.episodes,
+                                        height = 18.dp
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     Text(
-                                        text = stringResource(R.string.bot_open_card),
+                                        text = embed.title,
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = embedInk
+                                        color = embedInk,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
                                     )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                        contentDescription = "Open filler guide",
-                                        tint = embedInk,
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = stringResource(R.string.bot_open_card),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = embedInk
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                            contentDescription = "Open filler guide",
+                                            tint = embedInk,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                // Legacy Embedded Recommendation Cards
-                if (message.recommendations.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        message.recommendations.forEach { rec ->
-                            val isAdded = rec.animeId in addedIds
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable { onOpenDetail(rec.animeId) },
-                                shape = RoundedCornerShape(14.dp),
-                                color = colors.background,
-                                border = BorderStroke(2.dp, colors.cardBorder)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    // Legacy Embedded Recommendation Cards
+                    if (message.recommendations.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            message.recommendations.forEach { rec ->
+                                val isAdded = rec.animeId in addedIds
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { onOpenDetail(rec.animeId) },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = colors.background,
+                                    border = BorderStroke(2.dp, colors.cardBorder)
                                 ) {
-                                    CoverPlaceholder(
-                                        monogram = "",
-                                        accentColor = rec.accentColor,
-                                        cornerRadius = 8.dp,
-                                        modifier = Modifier.size(width = 34.dp, height = 46.dp)
-                                    )
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    Row(
+                                        modifier = Modifier.padding(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Text(
-                                            text = rec.title,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = colors.text,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                        CoverPlaceholder(
+                                            monogram = "",
+                                            accentColor = rec.accentColor,
+                                            cornerRadius = 8.dp,
+                                            modifier = Modifier.size(width = 34.dp, height = 46.dp)
                                         )
-                                        Surface(
-                                            onClick = { onAddRecommendation(rec.animeId) },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .defaultMinSize(minHeight = 48.dp),
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = if (isAdded) colors.surfaceMuted else colors.invertedSurface,
-                                            border = BorderStroke(1.dp, colors.cardBorder)
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-                                                horizontalArrangement = Arrangement.Center,
-                                                verticalAlignment = Alignment.CenterVertically
+                                            Text(
+                                                text = rec.title,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = colors.text,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Surface(
+                                                onClick = { onAddRecommendation(rec.animeId) },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .defaultMinSize(minHeight = 48.dp),
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = if (isAdded) colors.surfaceMuted else colors.invertedSurface,
+                                                border = BorderStroke(1.dp, colors.cardBorder)
                                             ) {
-                                                Icon(
-                                                    imageVector = if (isAdded) Icons.Rounded.Check else Icons.Rounded.Add,
-                                                    contentDescription = null,
-                                                    tint = if (isAdded) colors.text else colors.onInvertedSurface,
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text(
-                                                    text = if (isAdded) "Added" else "Add",
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                    color = if (isAdded) colors.text else colors.onInvertedSurface
-                                                )
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                                    horizontalArrangement = Arrangement.Center,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (isAdded) Icons.Rounded.Check else Icons.Rounded.Add,
+                                                        contentDescription = null,
+                                                        tint = if (isAdded) colors.text else colors.onInvertedSurface,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(
+                                                        text = if (isAdded) "Added" else "Add",
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                        color = if (isAdded) colors.text else colors.onInvertedSurface
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -801,10 +805,7 @@ private fun BotMessageBubble(
                         }
                     }
                 }
-
-                if (message.question != null && !message.isError) {
-                    ReportAnswerLink(isReported = message.isReported, onReport = onReport)
-                }
+                if (canReport) ReportAnswerLink(isReported = message.isReported, onReport = onReport)
             }
         }
     }
