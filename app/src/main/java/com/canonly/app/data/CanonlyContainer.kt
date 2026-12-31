@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import androidx.lifecycle.ViewModelProvider
 import com.canonly.app.ai.AnimeBotGateway
+import com.canonly.app.ai.BotReportSender
+import com.canonly.app.ai.FirestoreBotReportSender
 import com.canonly.app.ai.AnimeBotSessionStore
 import com.canonly.app.ai.AnimeBotToolExecutor
 import com.canonly.app.ai.BotRemoteConfigProvider
@@ -79,6 +81,9 @@ object CanonlyContainer {
     val aniListDataSource: AniListDataSource by lazy {
         AniListRemoteDataSource(api = AniListRemoteDataSource.createDefaultApi())
     }
+
+    /** The last episode that is out, also for the widget and while the phone is offline. */
+    val airedEpisodes: AiredEpisodes by lazy { AiredEpisodes(DataStoreNextAiringStore(appContext), aniListDataSource) }
 
     /** One limiter for everything that asks the episode service: 4 a second and 120 a minute is what it allows. */
     private val episodeServiceLimiter by lazy { JikanRateLimiter(maxPerSecond = 4, maxPerMinute = 110) }
@@ -202,6 +207,8 @@ object CanonlyContainer {
         )
     }
 
+    val botReportSender: BotReportSender by lazy { FirestoreBotReportSender(appContext) }
+
     val animeBotGateway: AnimeBotGateway by lazy {
         FirebaseAnimeBotGateway(
             AnimeBotToolExecutor(
@@ -237,6 +244,7 @@ object CanonlyContainer {
             watchlistRepository = watchlistRepository,
             recommendationsRepository = recommendationsRepository,
             notificationPreferencesStore = notificationPreferencesStore,
+            airedEpisodes = airedEpisodes,
             detailsRepair = WatchlistDetailsRepair(aniListDataSource, watchlistRepository, contentFilter)
         ).start(appScope)
     }

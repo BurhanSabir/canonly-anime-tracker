@@ -27,6 +27,7 @@ class ListChangeWatcher(
     private val watchlistRepository: WatchlistRepository,
     private val recommendationsRepository: RecommendationsRepository,
     private val notificationPreferencesStore: NotificationPreferencesStore,
+    private val airedEpisodes: AiredEpisodes,
     private val detailsRepair: WatchlistDetailsRepair
 ) {
     fun start(scope: CoroutineScope) {
@@ -34,6 +35,7 @@ class ListChangeWatcher(
         scope.launch { detailsRepair.watch() }
         scope.launch { keepAlertsUpToDate() }
         scope.launch { keepSuggestionsUpToDate() }
+        scope.launch { keepAirTimesForWidget() }
     }
 
     private suspend fun planDailyJobs() {
@@ -55,6 +57,17 @@ class ListChangeWatcher(
             .drop(1)
             .debounce(LIST_SETTLE_MS)
             .collect { if (canAlert()) NotificationScheduler.syncMasterSchedule(appContext, true) }
+    }
+
+    /** The widget shows the three shows watched last. Their air times are fetched while the phone is likely online. */
+    private suspend fun keepAirTimesForWidget() {
+        watchlistRepository.entries
+            .map { entries ->
+                entries.filter { it.watchStatus == WatchStatus.WATCHING }.take(WIDGET_SHOWS).mapTo(HashSet()) { it.anilistId }
+            }
+            .distinctUntilChanged()
+            .debounce(LIST_SETTLE_MS)
+            .collect { ids -> if (ids.isNotEmpty()) airedEpisodes.lastAired(ids) }
     }
 
     private suspend fun keepSuggestionsUpToDate() {
@@ -81,5 +94,6 @@ class ListChangeWatcher(
     private companion object {
         // Imports and first downloads change the list many times in a row. Wait until it settles.
         const val LIST_SETTLE_MS = 2_000L
+        const val WIDGET_SHOWS = 3
     }
 }

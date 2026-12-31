@@ -99,6 +99,7 @@ class CanonlyUpNextWidget : GlanceAppWidget() {
         val state = UpNextWidgetStateBuilder.load(
             dao = CanonlyContainer.watchlistDao,
             skipFillerEnabled = skipFiller,
+            lastAiredProvider = CanonlyContainer.airedEpisodes::lastAired,
             guideProvider = { anilistId ->
                 CanonlyContainer.episodeGuideRepository.getMergedGuideEpisodes(anilistId)
                     .ifEmpty {
@@ -165,6 +166,7 @@ class MarkNextEpisodeWidgetAction : ActionCallback {
             dao = CanonlyContainer.watchlistDao,
             watchlistRepository = CanonlyContainer.watchlistRepository,
             episodeGuideRepository = CanonlyContainer.episodeGuideRepository,
+            lastAired = CanonlyContainer.airedEpisodes.lastAired(listOf(anilistId))[anilistId],
             coreGuideProvider = { id ->
                 CanonlyContainer.repository.animeCatalog.value
                     .firstOrNull { it.anilistId == id && it.hasSampleFillerGuide }
@@ -538,6 +540,7 @@ private fun MarkWatchedWidgetButton(
     context: Context,
     hero: WidgetWatchingItem
 ) {
+    if (hero.nextEpisodeNumber == null) return // Nothing to mark until the next episode is out
     val accent = Color(hero.accentColorInt)
     val ink = Color(hero.inkColorInt)
     Box(

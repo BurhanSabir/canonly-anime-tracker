@@ -37,6 +37,10 @@ object CanonlyNotifier {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
+    /** True when an alert would really show: the permission is there and the phone does not block the app. */
+    fun canShowAlerts(context: Context): Boolean =
+        hasNotificationPermission(context) && NotificationManagerCompat.from(context).areNotificationsEnabled()
+
     fun ensureChannelsCreated(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return

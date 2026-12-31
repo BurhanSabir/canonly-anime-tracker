@@ -24,12 +24,16 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bedtime
@@ -37,9 +41,12 @@ import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -48,7 +55,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,12 +68,14 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.canonly.app.R
+import com.canonly.app.ai.BotReportReason
 import com.canonly.app.data.SampleAnimeRepository
 import com.canonly.app.model.BotAnimeCard
 import com.canonly.app.model.BotMessage
@@ -93,6 +106,7 @@ fun AnimeBotScreen(
     onDraftChange: (String) -> Unit,
     onSendDraft: () -> Unit,
     onSendSuggestion: (String) -> Unit,
+    onReportAnswer: (messageId: String, reason: BotReportReason) -> Unit = { _, _ -> },
     onSignInWithGoogle: (Context) -> Unit,
     onOpenAnimeDetail: (String) -> Unit,
     onAddAnimeCard: (BotAnimeCard) -> Unit,
@@ -111,6 +125,7 @@ fun AnimeBotScreen(
     val context = LocalContext.current
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
+    var reportedMessageId by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(events) {
         events.collectLatest { message ->
@@ -299,7 +314,8 @@ fun AnimeBotScreen(
                             addedIds = uiState.addedAnimeIds,
                             onOpenDetail = onOpenAnimeDetail,
                             onAddAnimeCard = onAddAnimeCard,
-                            onAddRecommendation = onAddRecommendation
+                            onAddRecommendation = onAddRecommendation,
+                            onReport = { reportedMessageId = msg.id }
                         )
                     }
 
@@ -514,6 +530,16 @@ fun AnimeBotScreen(
         }
     }
 
+    reportedMessageId?.let { messageId ->
+        ReportAnswerDialog(
+            onSend = { reason ->
+                reportedMessageId = null
+                onReportAnswer(messageId, reason)
+            },
+            onDismiss = { reportedMessageId = null }
+        )
+    }
+
     uiState.sheetState?.let { sheet ->
         WatchlistStatusBottomSheet(
             target = sheet.target,
@@ -576,7 +602,8 @@ private fun BotMessageBubble(
     addedIds: Set<String>,
     onOpenDetail: (String) -> Unit,
     onAddAnimeCard: (BotAnimeCard) -> Unit,
-    onAddRecommendation: (String) -> Unit
+    onAddRecommendation: (String) -> Unit,
+    onReport: () -> Unit
 ) {
     val colors = CanonlyTheme.colors
 
@@ -599,173 +626,177 @@ private fun BotMessageBubble(
             }
         }
     } else {
+        val canReport = message.question != null && !message.isError
         MangaPanelCard(
             modifier = Modifier.fillMaxWidth(),
             borderColor = if (message.isError) colors.danger else Color.Transparent,
-            contentPadding = PaddingValues(14.dp)
+            // The report link is 48dp high, so it brings its own space below the answer
+            contentPadding = PaddingValues(start = 14.dp, top = 14.dp, end = 14.dp, bottom = if (canReport) 0.dp else 14.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (message.isError) {
-                        Icon(
-                            imageVector = Icons.Rounded.ErrorOutline,
-                            contentDescription = "AnimeBot error notice",
-                            tint = colors.primary,
-                            modifier = Modifier
-                                .padding(top = 2.dp)
-                                .size(18.dp)
-                        )
-                    }
-                    Text(
-                        text = message.text,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = colors.text,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                // Tappable Anime Cards populated directly from Gemini tool results
-                if (message.animeCards.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        message.animeCards.forEach { card ->
-                            val isAdded = card.animeId in addedIds ||
-                                "anilist_${card.anilistId}" in addedIds
-                            BotToolAnimeCard(
-                                card = card,
-                                isAdded = isAdded,
-                                onOpenDetail = { onOpenDetail(card.animeId) },
-                                onAddClick = { onAddAnimeCard(card) }
+            Column {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (message.isError) {
+                            Icon(
+                                imageVector = Icons.Rounded.ErrorOutline,
+                                contentDescription = "AnimeBot error notice",
+                                tint = colors.primary,
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .size(18.dp)
                             )
                         }
+                        Text(
+                            text = message.text,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colors.text,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
-                }
 
-                // Legacy Embedded Filler Guide Link Card (kept for backwards compatibility)
-                message.fillerEmbed?.let { embed ->
-                    val sampleAnime = SampleAnimeRepository.buildSeedCatalog()
-                        .firstOrNull { it.id == embed.animeId }
-                    val embedInk = embed.accentColor.readableInk()
-
-                    Surface(
-                        onClick = { onOpenDetail(embed.animeId) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("bot_embed_${embed.animeId}"),
-                        shape = RoundedCornerShape(14.dp),
-                        color = embed.accentColor,
-                        border = BorderStroke(1.5.dp, colors.cardBorder)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (sampleAnime != null) {
-                                FillerMapBar(
-                                    episodes = sampleAnime.episodes,
-                                    height = 18.dp
+                    // Tappable Anime Cards populated directly from Gemini tool results
+                    if (message.animeCards.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            message.animeCards.forEach { card ->
+                                val isAdded = card.animeId in addedIds ||
+                                    "anilist_${card.anilistId}" in addedIds
+                                BotToolAnimeCard(
+                                    card = card,
+                                    isAdded = isAdded,
+                                    onOpenDetail = { onOpenDetail(card.animeId) },
+                                    onAddClick = { onAddAnimeCard(card) }
                                 )
                             }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                        }
+                    }
+
+                    // Legacy Embedded Filler Guide Link Card (kept for backwards compatibility)
+                    message.fillerEmbed?.let { embed ->
+                        val sampleAnime = SampleAnimeRepository.buildSeedCatalog()
+                            .firstOrNull { it.id == embed.animeId }
+                        val embedInk = embed.accentColor.readableInk()
+
+                        Surface(
+                            onClick = { onOpenDetail(embed.animeId) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("bot_embed_${embed.animeId}"),
+                            shape = RoundedCornerShape(14.dp),
+                            color = embed.accentColor,
+                            border = BorderStroke(1.5.dp, colors.cardBorder)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(
-                                    text = embed.title,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = embedInk,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (sampleAnime != null) {
+                                    FillerMapBar(
+                                        episodes = sampleAnime.episodes,
+                                        height = 18.dp
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     Text(
-                                        text = stringResource(R.string.bot_open_card),
+                                        text = embed.title,
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = embedInk
+                                        color = embedInk,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
                                     )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                        contentDescription = "Open filler guide",
-                                        tint = embedInk,
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = stringResource(R.string.bot_open_card),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = embedInk
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                            contentDescription = "Open filler guide",
+                                            tint = embedInk,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                // Legacy Embedded Recommendation Cards
-                if (message.recommendations.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        message.recommendations.forEach { rec ->
-                            val isAdded = rec.animeId in addedIds
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable { onOpenDetail(rec.animeId) },
-                                shape = RoundedCornerShape(14.dp),
-                                color = colors.background,
-                                border = BorderStroke(2.dp, colors.cardBorder)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    // Legacy Embedded Recommendation Cards
+                    if (message.recommendations.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            message.recommendations.forEach { rec ->
+                                val isAdded = rec.animeId in addedIds
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { onOpenDetail(rec.animeId) },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = colors.background,
+                                    border = BorderStroke(2.dp, colors.cardBorder)
                                 ) {
-                                    CoverPlaceholder(
-                                        monogram = "",
-                                        accentColor = rec.accentColor,
-                                        cornerRadius = 8.dp,
-                                        modifier = Modifier.size(width = 34.dp, height = 46.dp)
-                                    )
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    Row(
+                                        modifier = Modifier.padding(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Text(
-                                            text = rec.title,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = colors.text,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                        CoverPlaceholder(
+                                            monogram = "",
+                                            accentColor = rec.accentColor,
+                                            cornerRadius = 8.dp,
+                                            modifier = Modifier.size(width = 34.dp, height = 46.dp)
                                         )
-                                        Surface(
-                                            onClick = { onAddRecommendation(rec.animeId) },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .defaultMinSize(minHeight = 48.dp),
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = if (isAdded) colors.surfaceMuted else colors.invertedSurface,
-                                            border = BorderStroke(1.dp, colors.cardBorder)
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-                                                horizontalArrangement = Arrangement.Center,
-                                                verticalAlignment = Alignment.CenterVertically
+                                            Text(
+                                                text = rec.title,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = colors.text,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Surface(
+                                                onClick = { onAddRecommendation(rec.animeId) },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .defaultMinSize(minHeight = 48.dp),
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = if (isAdded) colors.surfaceMuted else colors.invertedSurface,
+                                                border = BorderStroke(1.dp, colors.cardBorder)
                                             ) {
-                                                Icon(
-                                                    imageVector = if (isAdded) Icons.Rounded.Check else Icons.Rounded.Add,
-                                                    contentDescription = null,
-                                                    tint = if (isAdded) colors.text else colors.onInvertedSurface,
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text(
-                                                    text = if (isAdded) "Added" else "Add",
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                    color = if (isAdded) colors.text else colors.onInvertedSurface
-                                                )
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                                    horizontalArrangement = Arrangement.Center,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (isAdded) Icons.Rounded.Check else Icons.Rounded.Add,
+                                                        contentDescription = null,
+                                                        tint = if (isAdded) colors.text else colors.onInvertedSurface,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(
+                                                        text = if (isAdded) "Added" else "Add",
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                        color = if (isAdded) colors.text else colors.onInvertedSurface
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -774,9 +805,107 @@ private fun BotMessageBubble(
                         }
                     }
                 }
+                if (canReport) ReportAnswerLink(isReported = message.isReported, onReport = onReport)
             }
         }
     }
+}
+
+/** Small and quiet, at the end of every AI answer. */
+@Composable
+private fun ReportAnswerLink(isReported: Boolean, onReport: () -> Unit) {
+    val colors = CanonlyTheme.colors
+    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(enabled = !isReported, role = Role.Button, onClick = onReport)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .padding(horizontal = 4.dp)
+                .testTag("bot_report_answer"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = if (isReported) Icons.Rounded.Check else Icons.Outlined.Flag,
+                contentDescription = null,
+                tint = colors.mutedText,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = stringResource(if (isReported) R.string.bot_reported else R.string.bot_report),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.mutedText
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ReportAnswerDialog(
+    onSend: (BotReportReason) -> Unit,
+    onDismiss: () -> Unit,
+    initialReason: BotReportReason? = null
+) {
+    val colors = CanonlyTheme.colors
+    var reason by rememberSaveable { mutableStateOf(initialReason) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surface,
+        titleContentColor = colors.text,
+        textContentColor = colors.text,
+        title = { Text(stringResource(R.string.bot_report_title), style = MaterialTheme.typography.headlineMedium) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                BotReportReason.entries.forEach { option ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .selectable(selected = reason == option, role = Role.RadioButton) { reason = option }
+                            .testTag("bot_report_${option.key}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        RadioButton(
+                            selected = reason == option,
+                            onClick = null,
+                            colors = RadioButtonDefaults.colors(
+                                selectedColor = colors.primary,
+                                unselectedColor = colors.mutedText
+                            )
+                        )
+                        Text(option.label, style = MaterialTheme.typography.bodyLarge, color = colors.text)
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.bot_report_note),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.mutedText,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+        },
+        dismissButton = {
+            MangaActionButton(
+                text = "Cancel",
+                onClick = onDismiss,
+                containerColor = colors.background,
+                contentColor = colors.text
+            )
+        },
+        confirmButton = {
+            val chosen = reason
+            MangaActionButton(
+                text = "Send report",
+                onClick = { if (chosen != null) onSend(chosen) },
+                enabled = chosen != null,
+                containerColor = if (chosen != null) colors.primary else colors.surfaceMuted,
+                contentColor = if (chosen != null) colors.onPrimary else colors.mutedText,
+                modifier = Modifier.testTag("bot_report_send")
+            )
+        }
+    )
 }
 
 @Composable

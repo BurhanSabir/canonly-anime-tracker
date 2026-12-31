@@ -1,9 +1,7 @@
 package com.canonly.app.ui.screens
 
-import android.Manifest
 import android.content.Context
 import android.net.Uri
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -51,10 +49,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,7 +65,6 @@ import com.canonly.app.BuildConfig
 import com.canonly.app.R
 import com.canonly.app.data.sync.AuthUser
 import com.canonly.app.data.sync.SyncState
-import com.canonly.app.notifications.CanonlyNotifier
 import com.canonly.app.ui.components.ConfirmDeleteAccountDialog
 import com.canonly.app.ui.components.ConfirmSignOutUnsyncedDialog
 import com.canonly.app.ui.components.DayNightToggleButton
@@ -80,6 +74,7 @@ import com.canonly.app.ui.components.MangaActionButton
 import com.canonly.app.ui.components.MangaPanelCard
 import com.canonly.app.ui.components.ScreenHeader
 import com.canonly.app.ui.components.canonlySwitchColors
+import com.canonly.app.ui.components.rememberAlertPermission
 import com.canonly.app.ui.theme.CanonlyTheme
 import com.canonly.app.ui.theme.DisplayFontFamily
 import com.canonly.app.ui.viewmodel.ImportSourceTab
@@ -120,7 +115,6 @@ fun ProfileScreen(
     val spacing = CanonlyTheme.spacing
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
-    var pendingNotificationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     val malDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -128,28 +122,7 @@ fun ProfileScreen(
         onMalFilePicked(uri)
     }
 
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        val action = pendingNotificationAction
-        pendingNotificationAction = null
-        if (granted) {
-            action?.invoke()
-        } else {
-            onNotificationPermissionDenied()
-        }
-    }
-
-    val runWithNotificationPermission: (() -> Unit) -> Unit = { action ->
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            !CanonlyNotifier.hasNotificationPermission(context)
-        ) {
-            pendingNotificationAction = action
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            action()
-        }
-    }
+    val alerts = rememberAlertPermission(onDenied = onNotificationPermissionDenied)
 
     LaunchedEffect(events) {
         events.collectLatest { message ->
@@ -283,14 +256,12 @@ fun ProfileScreen(
                             SettingsSwitchRow(
                                 title = stringResource(R.string.episode_notifications_title),
                                 subtitle = stringResource(R.string.episode_notifications_subtitle),
-                                checked = uiState.notificationsEnabled,
+                                checked = uiState.notificationsEnabled && alerts.isAllowed,
                                 onToggle = {
-                                    if (!uiState.notificationsEnabled) {
-                                        runWithNotificationPermission {
-                                            onToggleEpisodeNotifications(true)
-                                        }
-                                    } else {
+                                    if (uiState.notificationsEnabled && alerts.isAllowed) {
                                         onToggleEpisodeNotifications(false)
+                                    } else {
+                                        alerts.use(onAllowed = { onToggleEpisodeNotifications(true) })
                                     }
                                 },
                                 testTag = "profile_notifications_switch"
@@ -299,9 +270,7 @@ fun ProfileScreen(
                                 HorizontalDivider(color = colors.lines, thickness = 1.dp)
                                 Surface(
                                     onClick = {
-                                        runWithNotificationPermission {
-                                            onSendDebugTestNotification()
-                                        }
+                                        alerts.use(onAllowed = onSendDebugTestNotification)
                                     },
                                     modifier = Modifier
                                         .fillMaxWidth()

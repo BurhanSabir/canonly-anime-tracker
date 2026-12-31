@@ -28,6 +28,10 @@ class AnimeBotSessionStore {
         _messages.update { it + message }
     }
 
+    fun markReported(messageId: String, isReported: Boolean = true) {
+        _messages.update { list -> list.map { if (it.id == messageId) it.copy(isReported = isReported) else it } }
+    }
+
     fun getHistoryForModel(): List<BotMessage> {
         return _messages.value
             .filter { it.id != WELCOME_MESSAGE_ID && !it.isError }

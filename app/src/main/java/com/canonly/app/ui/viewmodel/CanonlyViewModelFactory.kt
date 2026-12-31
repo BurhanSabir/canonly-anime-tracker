@@ -65,7 +65,8 @@ class CanonlyViewModelFactory(private val animeId: String = "") : ViewModelProvi
                     botUsageRepository = botUsageRepository,
                     remoteConfigProvider = botRemoteConfigProvider,
                     botGateway = animeBotGateway,
-                    sessionStore = animeBotSessionStore
+                    sessionStore = animeBotSessionStore,
+                    reportSender = botReportSender
                 )
                 ProfileViewModel::class.java -> ProfileViewModel(
                     repository = repository,

@@ -1,9 +1,5 @@
 package com.canonly.app.ui.screens
 
-import android.Manifest
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,7 +39,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,7 +58,6 @@ import com.canonly.app.R
 import com.canonly.app.model.AiringDay
 import com.canonly.app.model.AiringEntry
 import com.canonly.app.model.CalendarFilterMode
-import com.canonly.app.notifications.CanonlyNotifier
 import com.canonly.app.ui.components.ArtworkHero
 import com.canonly.app.ui.components.BigText
 import com.canonly.app.ui.components.EmptyState
@@ -73,6 +67,7 @@ import com.canonly.app.ui.components.MangaPanelCard
 import com.canonly.app.ui.components.RoundArtworkButton
 import com.canonly.app.ui.components.ScreenHeader
 import com.canonly.app.ui.components.bigTextSize
+import com.canonly.app.ui.components.rememberAlertPermission
 import com.canonly.app.ui.components.shortCountdown
 import com.canonly.app.ui.theme.CanonlyTheme
 import com.canonly.app.ui.theme.DisplayFontFamily
@@ -99,21 +94,8 @@ fun CalendarScreen(
     val spacing = CanonlyTheme.spacing
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
-    var pendingBellEntry by remember { mutableStateOf<AiringEntry?>(null) }
 
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        val pending = pendingBellEntry
-        pendingBellEntry = null
-        if (granted) {
-            if (pending != null) {
-                onEnableBell(pending)
-            }
-        } else {
-            onPermissionDenied()
-        }
-    }
+    val alerts = rememberAlertPermission(onDenied = onPermissionDenied)
 
     LaunchedEffect(events) {
         events.collectLatest { message ->
@@ -126,14 +108,7 @@ fun CalendarScreen(
     }
 
     val handleBellTap: (AiringEntry) -> Unit = { entry ->
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            !CanonlyNotifier.hasNotificationPermission(context)
-        ) {
-            pendingBellEntry = entry
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            onToggleBell(entry)
-        }
+        alerts.use(onAllowed = { onEnableBell(entry) }, ifAllowed = { onToggleBell(entry) })
     }
 
     val selectedDay = uiState.selectedDay
@@ -359,7 +334,7 @@ fun CalendarScreen(
                         if (upNext != null) {
                             item(key = "next_${upNext.id}") {
                                 NextToAirCard(
-                                    entry = upNext,
+                                    entry = upNext.copy(reminderEnabled = upNext.reminderEnabled && alerts.isAllowed),
                                     secondsLeft = ((upNext.airingAtSeconds ?: nowSeconds) - nowSeconds).toInt(),
                                     onOpenDetail = { onOpenAnimeDetail(upNext.animeId) },
                                     onToggleBell = { handleBellTap(upNext) }
@@ -368,7 +343,7 @@ fun CalendarScreen(
                         }
                         items(selectedDay.entries.filter { it !== upNext }, key = { it.id }) { entry ->
                             AiringEntryCard(
-                                entry = entry,
+                                entry = entry.copy(reminderEnabled = entry.reminderEnabled && alerts.isAllowed),
                                 onOpenDetail = { onOpenAnimeDetail(entry.animeId) },
                                 onToggleBell = { handleBellTap(entry) }
                             )
