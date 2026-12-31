@@ -27,7 +27,7 @@
     <string name="loading_episodes">Loading episodes\u2026</string>
     <string name="no_filler_marked_mal">No filler marked yet</string>
     <string name="report_mistake">Report a mistake</string>
-    <string name="report_mistake_email">support@canonly.app</string>
+    <string name="report_mistake_email">burhansabir35@gmail.com</string>
     <string name="watch_order_title">Watch order</string>
     <string name="watch_order_loading">Building franchise watch order\u2026</string>
     <string name="watch_order_no_sequels">This anime has no sequels or prequels</string>
@@ -77,7 +77,7 @@
     <string name="bot_resting_title">AnimeBot is resting, back soon</string>
     <string name="bot_resting_subtitle">The assistant is temporarily paused. You can still browse episode guides and watch orders anytime.</string>
     <string name="bot_limit_reached_banner">Daily limit reached — resets at local midnight.</string>
-    <string name="bot_disclaimer">AnimeBot can make mistakes.</string>
+    <string name="bot_disclaimer">AnimeBot can make mistakes. For ages 18 and over.</string>
     <string name="bot_thinking">Thinking\u2026</string>
     <string name="bot_input_placeholder">Ask about filler, watch order, what\u2019s next\u2026</string>
     <string name="bot_open_card">Open</string>
@@ -96,14 +96,12 @@
     <string name="about_title">About</string>
     <string name="about_subtitle">Version, legal, support &amp; open-source licenses</string>
     <string name="about_privacy_policy">Privacy policy</string>
+    <string name="about_terms">Terms and conditions</string>
     <string name="about_account_deletion">Account deletion</string>
     <string name="about_contact_email">Contact email</string>
-    <string name="about_support_email">support@canonly.app</string>
     <string name="about_report_problem">Report a problem</string>
     <string name="about_report_problem_subtitle">Email us, with app and phone version</string>
     <string name="about_open_source_licenses">Open-source licenses</string>
     <string name="about_open_source_licenses_subtitle">Libraries used in Canonly</string>
-    <string name="about_privacy_url">https://canonly.web.app/privacy</string>
-    <string name="about_delete_account_url">https://canonly.web.app/delete-account</string>
     <string name="action_back">Back</string>
 </resources>

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -153,6 +154,20 @@ fun AboutScreen(
                                 if (!AboutSupportHelpers.openExternalUrl(context, AboutConstants.PRIVACY_POLICY_URL)) {
                                     clipboardManager.setText(AnnotatedString(AboutConstants.PRIVACY_POLICY_URL))
                                     showMessage("No browser found. Privacy URL copied.")
+                                }
+                            }
+                        )
+                        HorizontalDivider(color = colors.lines, thickness = 1.dp)
+                        AboutActionRow(
+                            icon = Icons.Rounded.Gavel,
+                            title = stringResource(R.string.about_terms),
+                            subtitle = AboutConstants.TERMS_URL.removePrefix("https://"),
+                            trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
+                            testTag = "about_terms_row",
+                            onClick = {
+                                if (!AboutSupportHelpers.openExternalUrl(context, AboutConstants.TERMS_URL)) {
+                                    clipboardManager.setText(AnnotatedString(AboutConstants.TERMS_URL))
+                                    showMessage("No browser found. Terms URL copied.")
                                 }
                             }
                         )

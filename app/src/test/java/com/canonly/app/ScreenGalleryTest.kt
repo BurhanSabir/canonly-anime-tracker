@@ -150,10 +150,15 @@ class ScreenGalleryTest {
             compose.waitForIdle()
             val view = (compose.onAllNodes(isRoot()).fetchSemanticsNodes().last().root as ViewRootForTest).view
             val image = compose.runOnIdle {
-                Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also {
-                    view.draw(Canvas(it)) // The covers start their fade at the first draw
+                // The store pictures are drawn larger, so that text stays sharp
+                val scale = System.getenv("PICTURE_SCALE")?.toFloatOrNull() ?: 1f
+                val width = (view.width * scale).toInt()
+                val height = (view.height * scale).toInt()
+                Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+                    val canvas = Canvas(it).apply { scale(scale, scale) }
+                    view.draw(canvas) // The covers start their fade at the first draw
                     ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1))
-                    view.draw(Canvas(it))
+                    view.draw(canvas)
                 }
             }
             val dir = File("build/ui-screens").apply { mkdirs() }
@@ -332,7 +337,8 @@ class ScreenGalleryTest {
                 EpisodeDisplayRow.SingleEpisode(anime.episodes[134], isUpNext = false),
                 EpisodeDisplayRow.FoldedFillerBlock(136, 141, anime.episodes.subList(135, 141)),
                 EpisodeDisplayRow.SingleEpisode(anime.episodes[141], isUpNext = true),
-                EpisodeDisplayRow.FoldedFillerBlock(143, 219, anime.episodes.subList(142, 219))
+                EpisodeDisplayRow.FoldedFillerBlock(143, 219, anime.episodes.subList(142, 219)),
+                EpisodeDisplayRow.SingleEpisode(anime.episodes[219], isUpNext = false)
             )
         } else {
             emptyList()

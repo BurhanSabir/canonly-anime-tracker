@@ -6,9 +6,10 @@ import android.net.Uri
 import android.os.Build
 
 object AboutConstants {
-    const val PRIVACY_POLICY_URL = "https://canonly.web.app/privacy"
-    const val ACCOUNT_DELETION_URL = "https://canonly.web.app/delete-account"
-    const val SUPPORT_EMAIL = "support@canonly.app"
+    const val PRIVACY_POLICY_URL = "https://canonly.pages.dev/privacy"
+    const val ACCOUNT_DELETION_URL = "https://canonly.pages.dev/delete-account"
+    const val TERMS_URL = "https://canonly.pages.dev/terms"
+    const val SUPPORT_EMAIL = "burhansabir35@gmail.com"
 }
 
 data class OpenSourceLibraryNotice(

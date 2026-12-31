@@ -844,7 +844,7 @@ fun buildReportMistakeMailtoString(
     animeTitle: String,
     anilistId: Int,
     episodeNumber: Int,
-    recipientEmail: String = "support@canonly.app"
+    recipientEmail: String = "burhansabir35@gmail.com"
 ): String {
     val subject = "Filler guide mistake: $animeTitle (Ep $episodeNumber)"
     val body = buildString {
@@ -863,7 +863,7 @@ fun buildReportMistakeIntent(
     animeTitle: String,
     anilistId: Int,
     episodeNumber: Int,
-    recipientEmail: String = "support@canonly.app"
+    recipientEmail: String = "burhansabir35@gmail.com"
 ): Intent {
     val subject = "Filler guide mistake: $animeTitle (Ep $episodeNumber)"
     val body = buildString {

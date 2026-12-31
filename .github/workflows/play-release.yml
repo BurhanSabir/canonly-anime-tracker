@@ -1,0 +1,95 @@
+name: Play release
+
+# Makes the signed app bundle (.aab) for Google Play. Start it by hand on the Actions page, or push a
+# tag such as v1.0.0. The upload key comes from four repository secrets. Without them the run uses a
+# one-time key: that shows whether the release builds, but Google Play does not accept that file.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+    paths:
+      - .github/workflows/play-release.yml
+      - .github/ci/check_page_size.py
+      - app/build.gradle.kts
+      - app/proguard-rules.pro
+    branches-ignore: [main, ui-screens, phone-screens]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.m2/repository
+          key: gradle-v2-${{ hashFiles('gradle/**', '**/*.gradle.kts') }}
+          restore-keys: gradle-v2-
+
+      - name: Prepare Firebase config and keys
+        id: keys
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: |
+          umask 077
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          else
+            cp .github/ci/google-services.placeholder.json app/google-services.json
+          fi
+          KEY="$RUNNER_TEMP/upload.jks"
+          if [ -n "$GOOGLE_SERVICES_JSON" ] && [ -n "$UPLOAD_KEYSTORE_BASE64" ] && [ -n "$UPLOAD_KEY_PASSWORD" ]; then
+            printf '%s' "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$KEY"
+            PASSWORD="$UPLOAD_KEY_PASSWORD"
+            echo "name=canonly-google-play" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::A secret is missing, so this file is only a test. Google Play will not accept it."
+            PASSWORD="one-time-$(openssl rand -hex 12)"
+            keytool -genkeypair -keystore "$KEY" -storepass "$PASSWORD" -keypass "$PASSWORD" -alias upload \
+              -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Canonly one-time test"
+            echo "name=canonly-test-only-not-for-play" >> "$GITHUB_OUTPUT"
+          fi
+          echo "::add-mask::$PASSWORD"
+          { echo "KEYSTORE_PATH=$KEY"; echo "STORE_PASSWORD=$PASSWORD"; echo "KEY_PASSWORD=$PASSWORD"; } >> "$GITHUB_ENV"
+          # The build file also names the test key
+          keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android \
+            -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Unit tests
+        if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
+        run: ./gradlew :app:testDebugUnitTest
+
+      - name: Build the app bundle
+        run: ./gradlew :app:bundleRelease --stacktrace
+
+      - name: Check it for Google Play
+        run: |
+          AAB=app/build/outputs/bundle/release/app-release.aab
+          python3 .github/ci/check_page_size.py "$AAB"
+          jarsigner -verify "$AAB" | head -1
+          ls -l "$AAB"
+          echo "::notice::Version code $VERSION_CODE, $(stat -c %s "$AAB") bytes, all libraries ready for 16 KB pages"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.keys.outputs.name }}
+          path: app/build/outputs/bundle/release/app-release.aab
+          retention-days: 30
